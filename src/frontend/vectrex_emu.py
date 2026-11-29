@@ -5353,7 +5353,8 @@ class App:
                 self.pen_update(e)
                 self.mouse_button(1, True)
                 return 'break'
-        if self.mouse_stick and self.run.power and not hit:      # (steering with the mouse: a click on the picture fires)
+        if (self.mouse_stick or self.gun_mode()) and self.run.power and not hit:   # (steering with the mouse, the lightgun:
+                                                                #  a click on the picture fires)
             pl, pt, pr, pb = self.pic_rect()
             if pl <= e.x <= pr and pt <= e.y <= pb:
                 return self.mouse_button(1, True)

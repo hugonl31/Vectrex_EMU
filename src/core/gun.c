@@ -30,6 +30,11 @@ static const gun_prof gun_profs[] = {
 	                                           after the stick says: 24-39 one unit a frame, 40-55 two ... 127 seven) */
 };
 static double gun_x, gun_y; static int gun_mode;   /* (the pointer, in the lines' units; 0 off, 1 steer, 2 place) */
+/* a "position" game - the stick is the sight (Star Wars, The Empire Strikes Back: the arcade's yoke): where the sight is with
+ * the stick centred and how far it goes a stick unit each way - from the frontend, its calibration or its built-in list
+ * (vt_set_analog 34 on / off, 35 36 the centre, 37 38 left / right, 39 40 up / down - the lines' units). It wins over the
+ * table above: the pointer becomes the stick that puts the sight under it, in play or not (the stick only aims) */
+static int gun_pos; static double gun_ox, gun_oy, gun_kl = 150, gun_kr = 150, gun_ku = 150, gun_kd = 150;
 static int gun_seen = -2;                   /* (the profile found for the cartridge in: -1 none, -2 not looked yet) */
 static int gun_px, gun_py;                  /* (steer: the move asked last frame - the game makes it this frame) */
 
@@ -37,7 +42,11 @@ static void gun_set (int what, double v)
 {
 	if (what == 0) gun_x = v;
 	else if (what == 1) gun_y = v;
-	else { gun_mode = v < 0.5 ? 0 : v < 1.5 ? 1 : 2; gun_seen = -2; }
+	else if (what == 2) { gun_mode = v < 0.5 ? 0 : v < 1.5 ? 1 : 2; gun_seen = -2; }
+	else if (what == 3) gun_pos = v > 0.5;
+	else if (what == 4) gun_ox = v;
+	else if (what == 5) gun_oy = v;
+	else { v = v < 1 ? 1 : v; if (what == 6) gun_kl = v; else if (what == 7) gun_kr = v; else if (what == 8) gun_ku = v; else if (what == 9) gun_kd = v; }
 }
 static int gun_find (void)                  /* (the cartridge's profile, by its title) */
 {
@@ -55,6 +64,13 @@ static int gun_s8 (unsigned a) { const int v = e6809_read8 (a); return v > 127 ?
 void vt_gun_frame (unsigned char *m)
 {
 	if (!gun_mode) return;
+	if (gun_pos) {                                                     /* (a position game: the stick under the pointer) */
+		const double dx = gun_x - gun_ox, dy = gun_oy - gun_y;          /* (up: the lines' y falls) */
+		double sx = dx / (dx > 0 ? gun_kr : gun_kl), sy = dy / (dy > 0 ? gun_ku : gun_kd);
+		sx = sx > 127 ? 127 : sx < -127 ? -127 : sx; sy = sy > 127 ? 127 : sy < -127 ? -127 : sy;
+		m[0] = (unsigned char) (int) floor (sx + 128.5); m[1] = (unsigned char) (int) floor (sy + 128.5);
+		return;
+	}
 	if (gun_seen == -2) gun_seen = gun_find ();
 	if (gun_seen < 0) return;
 	const gun_prof *p = &gun_profs[gun_seen];

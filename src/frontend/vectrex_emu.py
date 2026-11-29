@@ -2342,6 +2342,11 @@ class Runner(threading.Thread):
         import random
         f = self.frames
         if os.environ.get('ARENA_DEMO_IDLE'): return 0, 0, 0    # (screenshots: stay on the title)
+        gseq = os.environ.get('VECTREX_DEMO_GUN')              # (tests: the lightgun 'frame:mode,x,y;...' - mode 0 off, 1 steer,
+        if gseq:                                                #  2 place; x, y in the lines' units - from that frame on)
+            for item in gseq.split(';'):
+                fr, v = item.split(':'); g = tuple(float(x) for x in v.split(','))
+                if f >= int(fr): self.gun = g if g[0] else None
         seq = os.environ.get('VECTREX_DEMO_SEQ')               # (tests: 'frame:jx,jy,btn;...' from that frame on)
         if seq:
             cur = (0, 0, 0)
@@ -2418,6 +2423,12 @@ class Runner(threading.Thread):
                     (jx, jy, btn), p2 = self.demo_input(), (0, 0, 0)
                 else:
                     (jx, jy, btn), p2 = self.inp.read()                 # (both players)
+                g = getattr(self, 'gun', None)          # (the lightgun: the pointer and the mode to the core each frame -
+                if g and self.net is None:              #  core gun.c; never online)
+                    self.core.set_analog(31, g[1]); self.core.set_analog(32, g[2]); self.core.set_analog(33, g[0])
+                    self.gun_sent = True
+                elif getattr(self, 'gun_sent', False):
+                    self.core.set_analog(33, 0.0); self.gun_sent = False
                 fl, self.flags = self.flags, getattr(self, 'then_flags', 0)
                 self.then_flags = 0                     # (a flag for the frame after: App.restart's RESET)
                 st_guest = False
@@ -2652,6 +2663,8 @@ class App:
         self.start_on = bool(c0.get('start_on', False))         # starts switched off: turn the knob, as on a Vectrex
         self.pad_shortcuts = bool(c0.get('pad_shortcuts', c0.get('pad_browser', True)))   # stick + all four buttons held 1 s
         self.mouse_stick = bool(c0.get('mouse_stick', False))   # Vectrex > Mouse / touchpad steers player 1
+        self.gun_on = False                                     # the lightgun (G): the mouse aims the game's own sight - gun.c
+        self.gun_style = c0.get('gun_style', 'steer') if c0.get('gun_style') in ('steer', 'place') else 'steer'
         self.smooth = bool(c0.get('smooth_motion', True))    # Smooth motion (on by default, 2026-10-28), see smooth_frame
         self.sm_buf = []
         self.sm_st = type('SmoothState', (), {})()     # (the alternate-halves check's memory)
@@ -3003,6 +3016,8 @@ class App:
             self.root.bind(k, lambda e: (self.toggle_art(), 'break')[1])
         for k in ('<Key-c>', '<Key-C>'):
             self.root.bind(k, lambda e: (self.toggle_case(), 'break')[1])
+        for k in ('<Key-g>', '<Key-G>'):                       # (G: the lightgun on / off - the owner, 2026-11-29)
+            self.root.bind(k, lambda e: (self.toggle_gun(), 'break')[1])
         self.items = []; self.item_col = []; self.shown = 0
         self.colors = ['#%02x%02x%02x' % (int(v * 190), int(v * 220), int(v * 255))
                        for v in [min(1.0, 0.30 + c / 127 * 0.85) for c in range(128)]]
@@ -3366,6 +3381,12 @@ class App:
                  "Which controller and which keys each player uses, the stick's dead zone, and a test field.")
             check(m, 'Mouse steers player 1', '', lambda: self.mouse_stick, self.toggle_mouse_stick,
                   "The pointer's place on the picture is the stick (from the middle); left button = button 4, right = button 1.")
+            check(m, 'Lightgun', 'G', lambda: self.gun_on, self.toggle_gun,
+                  "The mouse aims the game's own sight (Star Hawk): point and fire - left button = button 4, right = 3, "
+                  "middle = 2. Other games: the mouse steers the stick. G switches back to the stick. Not online.")
+            for k, lbl, tip in (('steer', 'Lightgun: steer', "The stick moves the sight to the pointer, as fast as the game lets it - the game as it is."),
+                                ('place', 'Lightgun: place', "The sight jumps to the pointer at once - as a real lightgun; the game's sight is set directly.")):
+                check(m, lbl, '', lambda k=k: self.gun_style == k, lambda k=k: self.set_gun_style(k), tip)
             check(m, 'TV mode shortcuts', '', lambda: self.pad_shortcuts, self.toggle_pad_shortcuts,
                   "From the sofa: hold the stick one way with all four buttons for a second - up: the ROM browser, down: RESET, left: port 2 VecVox / joystick, right: the overlay. Switch off for a game that uses that combination.")
             m.add_separator()
@@ -9187,6 +9208,7 @@ class App:
         d['start_on'] = getattr(self, 'start_on', False)
         d['pad_shortcuts'] = getattr(self, 'pad_shortcuts', True)
         d['mouse_stick'] = getattr(self, 'mouse_stick', False)
+        d['gun_style'] = getattr(self, 'gun_style', 'steer')
         d['usb_hid'] = getattr(self, 'usb_hid', True)
         d['uvm2_mode'] = getattr(self, 'uvm2_mode', 'exact')
         d['imager_note'] = getattr(self, 'imager_note', True)
@@ -9342,6 +9364,33 @@ class App:
             for w in (self.root, self.screen):
                 w.configure(cursor=c)
 
+    def gun_mode(self):
+        """the lightgun's mode for the core (gun.c): 0 off, 1 steer, 2 place - never online"""
+        if not self.gun_on or getattr(self, 'net_game', None) or getattr(self, 'net_pending', None):
+            return 0
+        return 2 if self.gun_style == 'place' else 1
+    def gun_send(self):
+        """the lightgun to the Runner: the mode and where the pointer is (the lines' units, as the light pen's)"""
+        mode = self.gun_mode()
+        xy = getattr(self, 'gun_xy', None)
+        self.run.gun = (float(mode), xy[0], xy[1]) if mode and xy else None
+    def toggle_gun(self):
+        """G: the lightgun on / off - the mouse aims the game's own sight (Tony via the owner, 2026-11-29)"""
+        if getattr(self, 'net_game', None) or getattr(self, 'net_pending', None):
+            self.gun_on = False; self.gun_send()
+            self.flash('LIGHTGUN', 'NOT IN ONLINE PLAY')
+            return
+        self.gun_on = not self.gun_on
+        self.mouse_btn = 0; self.inp.mouse = None
+        self.gun_send()
+        self.flash(*(('LIGHTGUN: %s' % self.gun_style.upper(), 'G: THE STICK AGAIN') if self.gun_on else ('STICK', 'G: THE LIGHTGUN')))
+        self.pointer_moved()
+    def set_gun_style(self, k):
+        self.gun_style = k
+        self.save_settings()
+        self.gun_send()
+        if self.gun_on:
+            self.flash('LIGHTGUN: %s' % k.upper(), 'G: THE STICK AGAIN')
     def toggle_mouse_stick(self):
         """Vectrex > Mouse / touchpad steers player 1: the pointer's place on the picture is the stick (from the
         middle; a third of the picture's width away = all the way), left button = button 4, right = button 1"""
@@ -9884,10 +9933,16 @@ class App:
                 self.pen_xy = None
             self.pen_update(self.px_event(e) if e is not None else None)
             return
-        if not self.mouse_stick or not self.run.power or self.browser or e is None:
+        steer = self.mouse_stick or self.gun_mode()             # (the lightgun: the pointer steers the stick too - menus,
+        if not steer or not self.run.power or self.browser or e is None:   #  games without a sight it knows)
             self.inp.mouse = None if not getattr(self, 'mouse_btn', 0) else (0, 0, self.mouse_btn)
             return
         e = self.px_event(e)
+        if self.gun_mode():                                     # (the lightgun: where the pointer is, as the light pen sees it)
+            x, y = self.ren.window_to_vectrex(e.x, e.y)
+            if getattr(self.core, 'picture', None) is not None:
+                x, y = picture_undo(self.core.picture, x, y)
+            self.gun_xy = (x, y); self.gun_send()
         pl, pt, pr, pb = self.pic_rect()
         rad = (pr - pl) / 3.0
         f = lambda d: int(max(-127, min(127, 0 if abs(d) < 0.08 else d * 127)))
@@ -9907,9 +9962,10 @@ class App:
             self.usb_btn = (self.usb_btn | bit) if down else (self.usb_btn & ~bit)
             self.core.usb_mouse_move(self.usb_btn)
             return None
-        if not self.mouse_stick or not self.run.power or self.browser:
+        if not (self.mouse_stick or self.gun_mode()) or not self.run.power or self.browser:
             return None
-        bit = 8 if b == 1 else 1
+        bit = (8 if b == 1 else 4 if b == 3 else 2) if self.gun_mode() else (8 if b == 1 else 1)   # (the lightgun: left 4 - fire, right 3,
+                                                                #  middle 2 - the owner, 2026-11-29)
         self.mouse_btn = (getattr(self, 'mouse_btn', 0) | bit) if down else (getattr(self, 'mouse_btn', 0) & ~bit)
         ms = self.inp.mouse or (0, 0, 0)
         self.inp.mouse = (ms[0], ms[1], self.mouse_btn)
@@ -9951,7 +10007,8 @@ class App:
             except (tk.TclError, AttributeError):
                 pass
         self.set_cursor('hand2' if getattr(self, 'hand_hover', False) or getattr(self, 'kdrag', None) else
-                        self.pen_cursor() if self.pen_live() else '')   # (the light pen: a pen, its tip the hot spot)
+                        self.pen_cursor() if self.pen_live() else 'crosshair' if self.gun_mode() else '')   # (the light pen: a pen,
+                                                                #  its tip the hot spot; the lightgun: a thin cross)
         if getattr(self, 'hide_job', None):
             self.root.after_cancel(self.hide_job); self.hide_job = None
         if self.full:

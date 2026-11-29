@@ -1309,6 +1309,7 @@ static double vt_wall (void) { LARGE_INTEGER f, t; QueryPerformanceFrequency (&f
 #include <time.h>
 static double vt_wall (void) { struct timespec ts; clock_gettime (CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 #endif
+static int sc_jx = 128, sc_jy = 128;      /* (the script's stick: "joy") */
 static int memmem_title (const unsigned char *c, size_t n, const char *w)
 {
 	size_t L = strlen (w), m = n < 64 ? n : 64;
@@ -1412,9 +1413,13 @@ int main (int argc, char **argv)
 		char *h = strchr (line, '#'); if (h) *h = 0;
 		if (sscanf (line, "%63s %255s %255s", cmd, a1, a2) < 1) continue;
 		char path[600];
-		if (!strcmp (cmd, "run")) { long k = atol (a1); for (long i = 0; i < k; i++) run_frame (); }
+		if (!strcmp (cmd, "run")) { long k = atol (a1);
+			for (long i = 0; i < k; i++) {                   /* (the lightgun - "analog 31 / 32 / 33" - steers the stick each frame, as live.c) */
+				extern void vt_gun_frame (unsigned char *m); unsigned char gm[7] = { (unsigned char) sc_jx, (unsigned char) sc_jy, 0, 0, 0, 0, 0 };
+				vt_gun_frame (gm); alg_jch0 = gm[0]; alg_jch1 = gm[1];
+				run_frame (); } }
 		else if (!strcmp (cmd, "cycles")) { long k = atol (a1); while (k > 0) { emu_chunk (k > 1000 ? 1000 : k); k -= 1000; } }
-		else if (!strcmp (cmd, "joy")) { int x = atoi (a1), y = atoi (a2); alg_jch0 = (unsigned) (x + 128); alg_jch1 = (unsigned) (y + 128); }
+		else if (!strcmp (cmd, "joy")) { int x = atoi (a1), y = atoi (a2); alg_jch0 = (unsigned) (x + 128); alg_jch1 = (unsigned) (y + 128); sc_jx = (int) alg_jch0; sc_jy = (int) alg_jch1; }
 		else if (!strcmp (cmd, "btn")) { int m = (int) strtol (a1, 0, 0); snd_regs[14] = 0xff & ~m; }
 		else if (!strcmp (cmd, "shot")) { snprintf (path, sizeof path, "%s/%s", outdir, a1); render_shot (path); }
 		else if (!strcmp (cmd, "analog")) { extern void vt_set_analog (int id, double v); vt_set_analog (atoi (a1), atof (a2)); }   /* analog ID V: a live setting, as --live sends it */

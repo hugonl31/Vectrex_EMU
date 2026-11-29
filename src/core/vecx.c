@@ -37,6 +37,7 @@ static unsigned snd_ioa = 0xff;               /* the AY's port A output latch (r
 extern int vt_imager; static void im_motor (int level); static unsigned long long im_pin_until;   /* (the 3D Imager, imager.c) */
 extern int vt_lightpen; static unsigned long long lp_pin_until; static void lp_set (int what, double v);   /* (the light pen, imager.c) */
 static void p2_set (int d);                 /* (port 2's device while running: after imager.c) */
+static void gun_set (int what, double v);   /* (the lightgun: x, y, mode - gun.c) */
 
 /* the via 6522 registers */
 
@@ -359,6 +360,7 @@ void vt_set_analog (int id, double v)
 	case 15: vt_lag_y = v < 0 ? -1 : v > 50 ? 50 : v; break;  /* (the Y deflection's lag; -1: as X) */
 	case 24: case 25: case 26: lp_set (id - 24, v); break;   /* (the light pen: x, y, touching - imager.c) */
 	case 27: p2_set ((int) (v + 0.5)); break;
+	case 31: case 32: case 33: gun_set (id - 31, v); break;   /* (the lightgun: the pointer's x, y in the lines' units; the mode - gun.c) */
 	case 30: { extern int vt_imager_centre; vt_imager_centre = v > 0.5; } break;   /* (the 3D Imager's centre view: vtest.c imager_centre) */                 /* (controller port 2's device, while running: p2_set) */
 	case 28: case 29:                                          /* (the integrators' rate up / down, right / left: see rate_by) */
 		if (rate_env < 0) rate_init ();
@@ -587,6 +589,7 @@ static einline void int_update (void)
 
 extern unsigned long long alg_cycles;
 #include "imager.c"                         /* the 3D Imager on port 2 (VT_IMAGER) */
+#include "gun.c"                            /* the lightgun: a pointer aims a game's own sight */
 
 /* CONTROLLER PORT 2 CHANGED WHILE THE GAME RUNS (vt_set_analog 27), as on a Vectrex - no power cycle: 0 the joystick,
  * 1 the VecVox, 2 the VecVoice, 3 / 4 / 5 the 3D Imager (Narrow Escape's, 3D Mine Storm's, Crazy Coaster's disc), 6 the

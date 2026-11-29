@@ -2663,7 +2663,8 @@ class App:
         self.start_on = bool(c0.get('start_on', False))         # starts switched off: turn the knob, as on a Vectrex
         self.pad_shortcuts = bool(c0.get('pad_shortcuts', c0.get('pad_browser', True)))   # stick + all four buttons held 1 s
         self.mouse_stick = bool(c0.get('mouse_stick', False))   # Vectrex > Mouse / touchpad steers player 1
-        self.gun_on = False                                     # the lightgun (G): the mouse aims the game's own sight - gun.c
+        self.gun_on = bool(os.environ.get('VECTREX_GUN_ON'))    # the lightgun (G): the mouse aims the game's own sight - gun.c
+                                                                # (off at the start; VECTREX_GUN_ON=1: on - tests)
         self.gun_style = c0.get('gun_style', 'steer') if c0.get('gun_style') in ('steer', 'place') else 'steer'
         self.smooth = bool(c0.get('smooth_motion', True))    # Smooth motion (on by default, 2026-10-28), see smooth_frame
         self.sm_buf = []
@@ -4706,12 +4707,16 @@ class App:
     def port1_state(self):
         """online: controller port 1 right of the cartridge (as on a Vectrex: P1 right, P2 left), its holder's name - in
         the room between the cartridge and RESET, so nothing in the strip moves when you go online"""
-        if not self.ports_shown() or not (self.ren and hasattr(self.ren, 'map')):
+        gun = not self.ports_shown() and self.gun_mode()       # (offline, the lightgun in: port 1 shows it - the owner, 2026-11-29)
+        if not (self.ports_shown() or gun) or not (self.ren and hasattr(self.ren, 'map')):
             return None
         if not (self.fps_on or self.cart_on or self.knob_on):
             return None
         x, y, r = self.cart_geom()
-        kx, ky, kr, rx = self.knob_geom()                       # (in the middle between the cartridge and RESET - where
+        kx, ky, kr, rx = self.knob_geom()
+        if gun:
+            cx = ((x + 1.3 * r) + (rx - 0.95 * kr)) / 2.0
+            return dict(cx=cx, cy=y, r=r, kind='lightgun', label='P1 PORT')                       # (in the middle between the cartridge and RESET - where
         cx = ((x + 1.3 * r) + (rx - 0.95 * kr)) / 2.0           #  nothing else is: the strip stays as it is)
         return dict(cx=cx, cy=y, r=r, kind='veclink' if self.vl_net() else 'off', label=self.port_label(1))
     def port_at(self, e):
@@ -4725,6 +4730,9 @@ class App:
         joystick -> VecVox -> VecVoice -> 3D Imager -> light pen -> joystick (without the speech ROM: joystick -> 3D
         Imager -> light pen -> joystick)"""
         k = self.port_at(e)
+        if k == 1 and not self.ports_shown() and self.gun_mode():   # (the lightgun in port 1: a click, the stick again - as G)
+            self.toggle_gun()
+            return 'break'
         if k and self.ports_shown():
             if getattr(self, 'net_game', None):
                 self.take_port(k)

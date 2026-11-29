@@ -5343,7 +5343,7 @@ class App:
         if self.osd_hit(e):                                     # (the OSD: the Config window)
             return self.open_deck()
         hit = self.knob_hit(e)
-        if not self.mouse_stick and not hit and self.usb_live():  # (a UVMC2: the USB mouse's left button)
+        if not (self.mouse_stick or self.gun_mode()) and not hit and self.usb_live():  # (a UVMC2: the USB mouse's left button)
             pl, pt, pr, pb = self.pic_rect()
             if pl <= e.x <= pr and pt <= e.y <= pb:
                 return self.mouse_button(1, True)
@@ -9921,7 +9921,7 @@ class App:
         self.pen_sent = touch
         self.pen_over = on
     def mouse_moved(self, e):
-        if e is not None and not self.mouse_stick and self.usb_live():     # (a UVMC2: the USB mouse moves)
+        if e is not None and not (self.mouse_stick or self.gun_mode()) and self.usb_live():     # (a UVMC2: the USB mouse moves)
             p = (e.x_root, e.y_root)
             if self.usb_last:
                 # (VecOS moves its pointer ~0.0015 picture heights per mouse step: scaled so it follows the PC's
@@ -9966,7 +9966,7 @@ class App:
             self.pen_btn = pb_
             self.inp.mouse = (0, 0, pb_) if pb_ else None
             return None
-        if not self.mouse_stick and self.usb_live():
+        if not (self.mouse_stick or self.gun_mode()) and self.usb_live():
             bit = {1: 1, 3: 2, 2: 4}.get(b, 0)
             self.usb_btn = (self.usb_btn | bit) if down else (self.usb_btn & ~bit)
             self.core.usb_mouse_move(self.usb_btn)

@@ -35,6 +35,10 @@ static double gun_x, gun_y; static int gun_mode;   /* (the pointer, in the lines
  * (vt_set_analog 34 on / off, 35 36 the centre, 37 38 left / right, 39 40 up / down - the lines' units). It wins over the
  * table above: the pointer becomes the stick that puts the sight under it, in play or not (the stick only aims) */
 static int gun_pos; static double gun_ox, gun_oy, gun_kl = 150, gun_kr = 150, gun_ku = 150, gun_kd = 150;
+/* (41: the game's own dead zone, in stick steps - Star Wars: the sight stays centred up to 16, then jumps to 17 x 187 units.
+ * A sight wanted inside it: the stick alternates between centred and just outside, in the share that averages to it - the
+ * game smooths its sight over some 40 frames, so it settles in between; gun_ex / gun_ey: what is owed so far) */
+static double gun_dz, gun_ex, gun_ey;
 static int gun_seen = -2;                   /* (the profile found for the cartridge in: -1 none, -2 not looked yet) */
 static int gun_px, gun_py;                  /* (steer: the move asked last frame - the game makes it this frame) */
 
@@ -46,6 +50,7 @@ static void gun_set (int what, double v)
 	else if (what == 3) gun_pos = v > 0.5;
 	else if (what == 4) gun_ox = v;
 	else if (what == 5) gun_oy = v;
+	else if (what == 10) gun_dz = v < 0 ? 0 : v;
 	else { v = v < 1 ? 1 : v; if (what == 6) gun_kl = v; else if (what == 7) gun_kr = v; else if (what == 8) gun_ku = v; else if (what == 9) gun_kd = v; }
 }
 static int gun_find (void)                  /* (the cartridge's profile, by its title) */
@@ -58,6 +63,15 @@ static int gun_find (void)                  /* (the cartridge's profile, by its 
 	}
 	return -1;
 }
+static double gun_dither (double s, double *e)  /* (a stick inside the game's dead zone: alternated, see gun_dz) */
+{
+	if (gun_dz < 0.5 || fabs (s) >= gun_dz) { *e = 0; return s; }
+	const double L = floor (gun_dz) + 1;
+	*e += s;
+	const double o = *e >= L / 2 ? L : *e <= -L / 2 ? -L : 0;
+	*e -= o;
+	return o;
+}
 static int gun_s8 (unsigned a) { const int v = e6809_read8 (a); return v > 127 ? v - 256 : v; }
 
 /* one frame's input, before the frame runs: the stick player 1 gives (m[0] X, m[1] Y, 128 the middle), steered or held */
@@ -68,6 +82,7 @@ void vt_gun_frame (unsigned char *m)
 		const double dx = gun_x - gun_ox, dy = gun_oy - gun_y;          /* (up: the lines' y falls) */
 		double sx = dx / (dx > 0 ? gun_kr : gun_kl), sy = dy / (dy > 0 ? gun_ku : gun_kd);
 		sx = sx > 127 ? 127 : sx < -127 ? -127 : sx; sy = sy > 127 ? 127 : sy < -127 ? -127 : sy;
+		sx = gun_dither (sx, &gun_ex); sy = gun_dither (sy, &gun_ey);
 		m[0] = (unsigned char) (int) floor (sx + 128.5); m[1] = (unsigned char) (int) floor (sy + 128.5);
 		return;
 	}

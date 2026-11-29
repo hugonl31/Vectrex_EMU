@@ -360,7 +360,7 @@ void vt_set_analog (int id, double v)
 	case 15: vt_lag_y = v < 0 ? -1 : v > 50 ? 50 : v; break;  /* (the Y deflection's lag; -1: as X) */
 	case 24: case 25: case 26: lp_set (id - 24, v); break;   /* (the light pen: x, y, touching - imager.c) */
 	case 27: p2_set ((int) (v + 0.5)); break;
-	case 31: case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: case 40: gun_set (id - 31, v); break;   /* (the lightgun: the pointer's x, y in the lines' units; the mode - gun.c) */
+	case 31: case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: case 40: case 41: gun_set (id - 31, v); break;   /* (the lightgun: the pointer's x, y in the lines' units; the mode - gun.c) */
 	case 30: { extern int vt_imager_centre; vt_imager_centre = v > 0.5; } break;   /* (the 3D Imager's centre view: vtest.c imager_centre) */                 /* (controller port 2's device, while running: p2_set) */
 	case 28: case 29:                                          /* (the integrators' rate up / down, right / left: see rate_by) */
 		if (rate_env < 0) rate_init ();

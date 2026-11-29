@@ -2675,8 +2675,9 @@ class App:
         self.gun_on = bool(os.environ.get('VECTREX_GUN_ON'))    # the lightgun (G): the mouse aims the game's own sight - gun.c
                                                                 # (off at the start; VECTREX_GUN_ON=1: on - tests)
         self.gun_style = c0.get('gun_style', 'steer') if c0.get('gun_style') in ('steer', 'place') else 'steer'
-        gp = c0.get('gun_profiles', {})                         # (Lightgun calibration: md5 -> centre x y, left right up down, dead zone)
-        self.gun_profiles = {k: v for k, v in gp.items() if isinstance(v, list) and len(v) in (6, 7)} if isinstance(gp, dict) else {}
+        gp = c0.get('gun_profiles', {})                         # (Lightgun calibration: md5 -> centre x y, left right up down, dead zone, speed-up)
+        self.gun_profiles = {k: v for k, v in gp.items() if isinstance(v, list) and len(v) == 8}   # (older: made before gun.c showed the
+                                                                #  game the whole range - not right; dropped) if isinstance(gp, dict) else {}
         self.smooth = bool(c0.get('smooth_motion', True))    # Smooth motion (on by default, 2026-10-28), see smooth_frame
         self.sm_buf = []
         self.sm_st = type('SmoothState', (), {})()     # (the alternate-halves check's memory)
@@ -9401,8 +9402,8 @@ class App:
         mode = self.gun_mode()
         xy = getattr(self, 'gun_xy', None)
         self.run.gun = (float(mode), xy[0], xy[1], self.gun_profile()) if mode and xy else None
-    GUN_BUILTIN = ((b'starwars.zip', 'Star Wars', (16560.0, 23640.0, 187.0, 187.0, 187.0, 187.0, 16.5)),)   # (measured 2026-11-29;
-                                                                #  the game's own dead zone: 16 stick steps)
+    GUN_BUILTIN = ((b'starwars.zip', 'Star Wars', (16560.0, 23640.0, 141.0, 142.0, 145.0, 142.5, 16.5, 2.0)),)   # (measured 2026-11-29,
+                                                                #  the stick's whole range shown first - gun.c; its dead zone: 16 steps; speed-up 2)
     def gun_game(self):
         """the running game's key for its calibration (the file's md5) and its built-in profile ((name, values) or None) -
         a UVMC2 game by the arcade ROM its .um2 loads"""
@@ -9427,7 +9428,7 @@ class App:
             return tuple(self.gun_cal)
         key, bi = self.gun_game()
         v = self.gun_profiles.get(key) if key else None
-        return (tuple(float(x) for x in v) + (0.0,) * (7 - len(v))) if v else (bi[1] if bi else None)   # (7th: the dead zone)
+        return tuple(float(x) for x in v) if v else (bi[1] if bi else None)   # (7th: the dead zone, 8th: the speed-up)
     def gun_cal_pick(self, e):
         """Lightgun calibration: a click on the picture while a step waits - where the sight is"""
         cw = getattr(self, 'gun_cal_wait', None)
@@ -9463,7 +9464,7 @@ class App:
                  fg=deck.DIM, bg=bg, font=f9, anchor='w', justify='left').pack(fill='x', padx=10, pady=(2, 4))
         status = tk.Label(t, fg=deck.DIM, bg=bg, font=f9, anchor='w'); status.pack(fill='x', padx=10)
         step = tk.Label(t, text='', fg=g, bg=bg, font=(MONO, 10, 'bold'), anchor='w'); step.pack(fill='x', padx=10, pady=(2, 4))
-        DEF = (16500.0, 20500.0, 150.0, 150.0, 150.0, 150.0, 0.0)
+        DEF = (16500.0, 20500.0, 150.0, 150.0, 150.0, 150.0, 0.0, 1.0)
         def shown():                                            # (what the sliders show: the live values, else the profile)
             return list(self.gun_cal if self.gun_cal is not None else (self.gun_profile() or DEF))
         def from_where():
@@ -9476,7 +9477,7 @@ class App:
             self.toggle_gun()
         rows = tk.Frame(t, bg=bg); rows.pack(anchor='w', padx=10, pady=2)
         busy, scs = [False], []
-        fmt = lambda i, v: '%.1f' % v if i == 6 else '%d' % round(v)
+        fmt = lambda i, v: '%.1f' % v if i >= 6 else '%d' % round(v)
         def moved(i, lab, res):
             def f(p):
                 if busy[0] or abs(float(p) - shown()[i]) < res: return   # (Tk's late echo of sync's set: no change)
@@ -9486,10 +9487,12 @@ class App:
             return f
         for r, (lbl, i, lo, hi, res) in enumerate((('Centre X', 0, 0, 33000, 10), ('Centre Y', 1, 0, 41000, 10),
                                                     ('Left', 2, 20, 600, 1), ('Right', 3, 20, 600, 1),
-                                                    ('Up', 4, 20, 600, 1), ('Down', 5, 20, 600, 1), ('Dead zone', 6, 0, 40, 0.5))):
-            if r in (2, 6):
+                                                    ('Up', 4, 20, 600, 1), ('Down', 5, 20, 600, 1), ('Dead zone', 6, 0, 40, 0.5),
+                                                    ('Speed-up', 7, 1, 3, 0.1))):
+            if r in (2, 6, 7):
                 tk.Label(rows, text='how far one stick step moves the sight:' if r == 2 else
-                         "the game's own dead zone (stick steps the sight ignores):", fg=deck.DIM, bg=bg, font=f9,
+                         "the game's own dead zone (stick steps the sight ignores):" if r == 6 else
+                         "a sight the game glides there: pushed on (1: off, 2: Star Wars):", fg=deck.DIM, bg=bg, font=f9,
                          anchor='w').grid(row=r * 2 - 1, column=0, columnspan=3, sticky='w', pady=(6, 0))
             tk.Label(rows, text=lbl, fg=g, bg=bg, font=f9, width=9, anchor='w').grid(row=r * 2, column=0, sticky='w')
             lab = tk.Label(rows, fg=g, bg=bg, font=f9, width=6, anchor='e')
@@ -9524,7 +9527,7 @@ class App:
             v = [cx, cy, (cx - l[0]) / 48.0, (r_[0] - cx) / 48.0, (cy - u[1]) / 48.0, (d[1] - cy) / 48.0]
             if min(v[2:]) < 5:
                 step.configure(text='the sight did not follow the stick - not a game for this'); return
-            self.gun_cal = [round(x_, 1) for x_ in v[:2]] + [round(max(20.0, min(600.0, x_)), 1) for x_ in v[2:]] + [shown()[6]]
+            self.gun_cal = [round(x_, 1) for x_ in v[:2]] + [round(max(20.0, min(600.0, x_)), 1) for x_ in v[2:]] + shown()[6:8]
             sync(); self.gun_send()
             step.configure(text='done - try it with the mouse, then save')
         def calibrate():
@@ -9532,7 +9535,10 @@ class App:
                 step.configure(text='switch the Vectrex on first'); return
             cal['n'], cal['pts'] = 0, []
             self.gun_cal_wait = picked
-            show_step()
+            self.run.cal_stick = (127, 127)                     # (first the stick's whole range: a game that learns it -
+            t.after(150, lambda: cal['n'] == 0 and setattr(self.run, 'cal_stick', (-127, -127)))   #  Star Wars - is
+            t.after(300, lambda: cal['n'] == 0 and show_step()) #  measured as it plays)
+            cal['at'] = time.perf_counter() + 9
         def stop():
             cal['n'] = None; self.gun_cal_wait = None; self.run.cal_stick = None
         def save():

@@ -35,10 +35,19 @@ static double gun_x, gun_y; static int gun_mode;   /* (the pointer, in the lines
  * (vt_set_analog 34 on / off, 35 36 the centre, 37 38 left / right, 39 40 up / down - the lines' units). It wins over the
  * table above: the pointer becomes the stick that puts the sight under it, in play or not (the stick only aims) */
 static int gun_pos; static double gun_ox, gun_oy, gun_kl = 150, gun_kr = 150, gun_ku = 150, gun_kd = 150;
-/* (41: the game's own dead zone, in stick steps - Star Wars: the sight stays centred up to 16, then jumps to 17 x 187 units.
+/* (Star Wars learns its stick: the furthest it has seen each way is the screen's edge - a stick of 64 puts the sight 11900
+ * units out at first, 9080 once 127 has been seen; measured 2026-11-29. So the game is shown the whole range each time the
+ * lightgun takes over - 3 frames right-up, 3 left-down (gun_teach) - and the profile is for that: 142 / 144 a step)
+ * (41: the game's own dead zone, in stick steps - Star Wars: the sight stays centred up to 16, then jumps to 17 x 142 units.
  * A sight wanted inside it: the stick alternates between centred and just outside, in the share that averages to it - the
  * game smooths its sight over some 40 frames, so it settles in between; gun_ex / gun_ey: what is owed so far) */
 static double gun_dz, gun_ex, gun_ey;
+/* (42: speed-up - a game that glides its sight to the stick (Star Wars: 19 % of the way a frame, after 3 frames) is pushed
+ * harder while it is on its way: the stick is where a model of that glide is plus G times what is left (G 1: off - the
+ * stick is the target). The model is the game's glide without its delay; G at most ~2.5 keeps it from overshooting) */
+static double gun_g = 1, gun_mx, gun_my;
+static int gun_teach;                       /* (frames left of showing the game the stick's whole range) */
+#define GUN_GLIDE 0.19
 static int gun_seen = -2;                   /* (the profile found for the cartridge in: -1 none, -2 not looked yet) */
 static int gun_px, gun_py;                  /* (steer: the move asked last frame - the game makes it this frame) */
 
@@ -46,11 +55,12 @@ static void gun_set (int what, double v)
 {
 	if (what == 0) gun_x = v;
 	else if (what == 1) gun_y = v;
-	else if (what == 2) { gun_mode = v < 0.5 ? 0 : v < 1.5 ? 1 : 2; gun_seen = -2; }
-	else if (what == 3) gun_pos = v > 0.5;
+	else if (what == 2) { const int was = gun_mode; gun_mode = v < 0.5 ? 0 : v < 1.5 ? 1 : 2; gun_seen = -2; if (!was && gun_mode && gun_pos) gun_teach = 6; }
+	else if (what == 3) { const int was = gun_pos; gun_pos = v > 0.5; if (!was && gun_pos && gun_mode) gun_teach = 6; }
 	else if (what == 4) gun_ox = v;
 	else if (what == 5) gun_oy = v;
 	else if (what == 10) gun_dz = v < 0 ? 0 : v;
+	else if (what == 11) gun_g = v < 1 ? 1 : v > 4 ? 4 : v;
 	else { v = v < 1 ? 1 : v; if (what == 6) gun_kl = v; else if (what == 7) gun_kr = v; else if (what == 8) gun_ku = v; else if (what == 9) gun_kd = v; }
 }
 static int gun_find (void)                  /* (the cartridge's profile, by its title) */
@@ -79,9 +89,18 @@ void vt_gun_frame (unsigned char *m)
 {
 	if (!gun_mode) return;
 	if (gun_pos) {                                                     /* (a position game: the stick under the pointer) */
+		if (gun_teach > 0) {                                            /* (first the whole range: right-up, left-down) */
+			m[0] = m[1] = gun_teach-- > 3 ? 255 : 1;
+			gun_mx = gun_my = gun_ex = gun_ey = 0;
+			return;
+		}
 		const double dx = gun_x - gun_ox, dy = gun_oy - gun_y;          /* (up: the lines' y falls) */
 		double sx = dx / (dx > 0 ? gun_kr : gun_kl), sy = dy / (dy > 0 ? gun_ku : gun_kd);
+		if (gun_g > 1.01) {                                              /* (speed-up: past where the glide is) */
+			sx = gun_mx + gun_g * (sx - gun_mx); sy = gun_my + gun_g * (sy - gun_my);
+		}
 		sx = sx > 127 ? 127 : sx < -127 ? -127 : sx; sy = sy > 127 ? 127 : sy < -127 ? -127 : sy;
+		gun_mx += GUN_GLIDE * (sx - gun_mx); gun_my += GUN_GLIDE * (sy - gun_my);   /* (the glide, as the game makes it) */
 		sx = gun_dither (sx, &gun_ex); sy = gun_dither (sy, &gun_ey);
 		m[0] = (unsigned char) (int) floor (sx + 128.5); m[1] = (unsigned char) (int) floor (sy + 128.5);
 		return;

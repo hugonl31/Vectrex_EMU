@@ -290,7 +290,7 @@ static float vx_vr_k = 1.0f; static int g_u_vrk = -1;   /* (EmuVR: VR brightness
  *  brightest, the line-speed differences kept (0.39: min (k c, 1), half the picture's light flat white at 2x). The mod's
  *  look.txt (<EmuVR>\UserData\VectrexStereo\look.txt, from RetroArch's folder ..\UserData\...; VECTREX_LOOK_TXT: another file
  *  - tests) may set vrlift (k) and trailbright (as Afterglow brightness): read live, its mtime / size looked at every 60
- *  refreshes; a key there wins over the core option, without it the option counts) */
+ *  refreshes; a key there wins over the core option, without it - or with a value out of range - the option counts) */
 static float lt_vrlift = -1.0f, lt_trail = -1.0f, opt_vr_k_opt = 1.0f, opt_trail_k_opt = 1.0f;   /* (look.txt's: -1 not set) */
 #ifdef VX_EMUVR
 static void lt_apply (void);
@@ -1095,7 +1095,7 @@ void retro_get_system_info (struct retro_system_info *i)
 	memset (i, 0, sizeof *i);
 	i->library_name = "Vectrex_EMU";
 #ifdef VX_EMUVR
-	i->library_version = "0.40";
+	i->library_version = "0.41";
 #else
 	i->library_version = "1.1";                 /* (the RetroArch flavour's own line: libretro_port_plan.md 5.6) */
 #endif
@@ -3469,16 +3469,31 @@ static void lt_poll (void)                  /* (look.txt read again when its tim
 	tries = t == seen_t && sz == seen_s ? tries + 1 : 0; seen_t = t; seen_s = sz;
 	float vl = -1.0f, tb = -1.0f;
 	FILE *f = ok ? fopen (p, "r") : NULL;
-	if (f) { char ln[512];
+	if (f) { char ln[1024], q[1024];
 		while (fgets (ln, sizeof ln, f)) {
 			char *h = strchr (ln, '#'); if (h) *h = 0;
-			char k[64], v[64]; if (sscanf (ln, " %63[A-Za-z_] = %63s", k, v) != 2) continue;
-			const int isv = !strcmp (k, "vrlift"), ist = !strcmp (k, "trailbright"); if (!isv && !ist) continue;
-			char *e; const double x = strtod (v, &e); const int good = e != v && (*e == 0 || *e == 'x' || *e == 'X');
-			if (isv) { vl = good && x >= 1.0 && x <= 4.0 ? (float) x : 2.0f;
-				if (vl != (float) x || !good) fprintf (stderr, "[vectrex_emu] look.txt: vrlift \"%s\" not 1 - 4: 2\n", v); }
-			else { tb = good && x >= 0.25 && x <= 6.0 ? (float) x : 3.0f;
-				if (tb != (float) x || !good) fprintf (stderr, "[vectrex_emu] look.txt: trailbright \"%s\" not 0.25 - 6: 3\n", v); } }
+			/* (0.41: every key=value on a line, as the mod reads them - "casewear=4 vrlift=2 trailbright=3"; spaces round
+			 *  '=' squeezed out first, so "vrlift = 2" counts too; keys in any case) */
+			int n = 0;
+			for (int i = 0; ln[i] && n < (int) sizeof q - 1; i++) {
+				if (ln[i] == ' ' || ln[i] == '\t') { int j = i; while (ln[j] == ' ' || ln[j] == '\t') j++;
+					if (ln[j] == '=' || (n > 0 && q[n - 1] == '=')) { i = j - 1; continue; } }
+				q[n++] = ln[i]; }
+			q[n] = 0;
+			for (char *t = q; *t; ) {
+				while (*t == ' ' || *t == '\t' || *t == '\r' || *t == '\n') t++;
+				char *te = t; while (*te && *te != ' ' && *te != '\t' && *te != '\r' && *te != '\n') te++;
+				const char sep = *te; *te = 0;
+				char *eq = strchr (t, '=');
+				if (eq && eq > t) { *eq = 0; for (char *c = t; *c; c++) *c = (char) tolower ((unsigned char) *c);
+					const char *v = eq + 1; const int isv = !strcmp (t, "vrlift"), ist = !strcmp (t, "trailbright");
+					if (isv || ist) { char *e; const double x = strtod (v, &e); const int good = e != v && (*e == 0 || *e == 'x' || *e == 'X');
+						if (isv) { if (good && x >= 1.0 && x <= 4.0) vl = (float) x;
+							else { vl = -1.0f; fprintf (stderr, "[vectrex_emu] look.txt: vrlift \"%s\" not 1 - 4: the core option\n", v); } }
+						else { if (good && x >= 0.25 && x <= 6.0) tb = (float) x;
+							else { tb = -1.0f; fprintf (stderr, "[vectrex_emu] look.txt: trailbright \"%s\" not 0.25 - 6: the core option\n", v); } } } }
+				if (!sep) break;
+				t = te + 1; } }
 		fclose (f); }
 	if (vl != lt_vrlift || tb != lt_trail) {
 		lt_vrlift = vl; lt_trail = tb; lt_apply ();

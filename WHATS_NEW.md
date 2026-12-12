@@ -4,6 +4,10 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v1.9.9
+- EmuVR: VR brightness lifts faint light, white stays white
+- EmuVR: look.txt sets vrlift and trailbright, read live
+
 ## v1.9.8
 - PC: lightgun - press G, the mouse aims the game's sight
 - Star Hawk: steer or place the sight; Star Wars: works as is

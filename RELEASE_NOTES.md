@@ -3,6 +3,16 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v1.9.9
+
+* EmuVR core 0.41 (the core of the Vectrex EmuVR mod, built from this version's source with VX_EMUVR; not in this
+  release's zips): VR brightness is now a soft lift - the faint light brighter, white stays white, the dots and corners
+  still the brightest - instead of a plain gain that turned half the picture flat white at 2x.
+* EmuVR core: the mod's look.txt (EmuVR\UserData\VectrexStereo\look.txt) may set vrlift (1 - 4) and trailbright
+  (0.25 - 6), read live while a game runs; a value there wins over the core option, an invalid one falls back to it.
+* Test cartridges: GPU LOAD TEST (a heavy picture to measure the GPU path), and 64 KB images of it and of the 3D Imager
+  flat test.
+
 ## v1.9.8
 
 * PC: a lightgun. Press G (or click P1 PORT, which then shows an Atari XG-1) and the mouse aims the game's own sight:

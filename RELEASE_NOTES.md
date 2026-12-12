@@ -5,6 +5,11 @@ build workflow replaces that release (title = the version, marked Latest) with t
 
 ## v1.9.9
 
+* **The Android app is out**: `Vectrex_EMU-android.apk` on this release (Android 9 or later, 64-bit; not in the Play
+  Store - open the APK to install it). The same core and picture as the PC, touch controls or a controller, the games
+  list with box art, save states, online play with PCs and phones, and Get games & extras as on the PC. Included, as in
+  the PC's zip: the BIOS with Mine Storm, Last Human and its UVMC2 edition, the overlays, box art for 112 games, the
+  UVMC2 Movie Player with Bad Apple.
 * EmuVR core 0.41 (the core of the Vectrex EmuVR mod, built from this version's source with VX_EMUVR; not in this
   release's zips): VR brightness is now a soft lift - the faint light brighter, white stays white, the dots and corners
   still the brightest - instead of a plain gain that turned half the picture flat white at 2x.

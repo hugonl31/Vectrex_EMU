@@ -5,6 +5,7 @@ newest on top, each line short enough for that small window (at most about 70 ch
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
 ## v1.9.9
+- The Android app: Vectrex_EMU-android.apk on the release page
 - EmuVR: VR brightness lifts faint light, white stays white
 - EmuVR: look.txt sets vrlift and trailbright, read live
 

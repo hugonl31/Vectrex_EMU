@@ -16,6 +16,7 @@
 | **Windows** 10 / 11, 64-bit | [Vectrex_EMU-windows.zip](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU-windows.zip) | `Vectrex_EMU.exe` |
 | **macOS** 10.13 or later, Intel and Apple Silicon | [Vectrex_EMU-mac-app.zip](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU-mac-app.zip) | `Vectrex_EMU.app` |
 | **Linux** x86-64 (Ubuntu 22.04, Debian 12, Fedora 36 or later) | [Vectrex_EMU-linux-bin.zip](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU-linux-bin.zip) | `./Vectrex_EMU` |
+| **Android** 9 or later, 64-bit (phones, tablets, handhelds) | [Vectrex_EMU-android.apk](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU-android.apk) | open the APK to install it |
 
 **RetroArch cores** (each zip has RetroArch's folders and an `INSTALL.txt`):
 [Windows x64](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU_RetroArch_Windows-x64.zip) -
@@ -36,6 +37,9 @@ original GCE games and free homebrew with **Vectrex > Get games & extras**, at y
 
 The Mac app is signed and notarized by Apple: it opens straight away. The Windows program is not signed yet: Windows may
 say it protected your PC - *More info > Run anyway*. Linux: `chmod +x Vectrex_EMU` if the zip lost the permission.
+Android: the app is not in the Play Store - allow your browser or file manager to install apps when Android asks. Its
+files are in `Android/data/com.hugob.vectrexemu/files` (`roms`, `system`); with access to all files (Android's settings)
+it also finds RetroArch's folders (`ROMs/vectrex`, `BIOS/vectrex_emu`). Updates install over the old version.
 
 ---
 
@@ -78,8 +82,8 @@ for the purpose, photographs, films and sound recordings - not guessed.
 * **The hardware around it:** bank-switched and flash cartridges, VecFever files, the 3D Imager, the light pen,
   VecLink, and two cartridges with computers of their own: the **UVMC2** and the **PiTrex**.
 * **Online play** between PCs, phones and tablets, a game room, LAN and router-free "Nearby" play.
-* **Everywhere:** Windows, macOS, Linux, RetroArch (including Android handhelds with ES-DE). Apps for iPhone / iPad and
-  Android exist and are in testing.
+* **Everywhere:** Windows, macOS, Linux, RetroArch (including Android handhelds with ES-DE), and an Android app. An app
+  for iPhone / iPad exists and is in testing.
 
 **Author:** Hugo Bokhorst ([@hugonl31](https://github.com/hugonl31)) - the idea, the real Vectrex, every photo,
 recording and measurement, and every call on how it should look, sound and feel.<br>
@@ -233,8 +237,9 @@ recording and measurement, and every call on how it should look, sound and feel.
 * **RetroArch core** for Windows, macOS, Linux (x64 and arm64) and Android: the same emulation and picture (on the
   GPU), overlays, the Vectrex unit, UVMC2 and PiTrex, a game library, a control deck, tate mode for handhelds,
   netplay; ES-DE support on Android.
-* **iPhone / iPad and Android apps**: standalone apps around the same core (no RetroArch) - touch controls,
-  controllers, the library, HDR, save states, online play with PCs. They are in testing and not published yet.
+* **Android app** (and one for iPhone / iPad, in testing, not published yet): standalone apps around the same core
+  (no RetroArch) - touch controls, controllers, the library, HDR, save states, online play with PCs, and Get games &
+  extras as on the PC.
 
 ### Also
 

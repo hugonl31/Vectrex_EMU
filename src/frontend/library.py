@@ -48,7 +48,7 @@ class Library:
     def scan(self):
         V, a = self.V, self.a
         top = os.path.join(V.ROOT, 'roms'); out = []
-        ext_ok = tuple(a.ROM_EXT) + (('.um2',) if getattr(a, 'show_um2', True) else ()) + (('.img', '.pit') if V.PITREX_UI else ())
+        ext_ok = tuple(a.ROM_EXT) + (('.um2', '.uvp') if getattr(a, 'show_um2', True) else ()) + (('.img', '.pit') if V.PITREX_UI else ())
         for dp, dn, fn in os.walk(top):
             dn[:] = [d for d in dn if d.lower() != 'overlays']
             rel = os.path.relpath(dp, top)
@@ -56,7 +56,7 @@ class Library:
                 e = os.path.splitext(f)[1].lower()
                 if e not in ext_ok:
                     continue
-                kind = 'UVMC2' if e == '.um2' else 'PiTrex' if e in ('.img', '.pit') else 'Tests' if rel.split(os.sep)[0].lower() == 'tests' else 'Games'
+                kind = 'UVMC2' if e in ('.um2', '.uvp') else 'PiTrex' if e in ('.img', '.pit') else 'Tests' if rel.split(os.sep)[0].lower() == 'tests' else 'Games'
                 out.append(dict(name=os.path.splitext(f)[0], path=os.path.join(dp, f), kind=kind))
         boot = os.path.join(getattr(a, 'px_dir', '') or '', 'pitrex.img')
         if V.PITREX_UI and os.path.isfile(boot):

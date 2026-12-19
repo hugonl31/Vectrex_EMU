@@ -51,7 +51,9 @@ TOPICS = [
          "load too: unpacked into the folder v4e next to the settings (their saves are kept there), run with the "
          "cartridge board they name; one for hardware the emulator does not have is refused with a message."),
 ('item', 'Open UVMC2 game...', "A game for the Ultimate Vectrex Multicart 2 (.um2) anywhere on your PC: it runs on "
-         "the cartridge's own computer (see Config: Ports)."),
+         "the cartridge's own computer (see Config: Ports). A game's package (.uvp, a Universal Vectrex Package) "
+         "plays as it is: it is installed on the UVMC2's SD card folder first - the game, its music and data, its "
+         "record in .uvp - as the cartridge's own installer does it, and the package stays where it is."),
 ('item', 'Eject / insert cartridge (Ctrl+E)', "Out of the slot: the Vectrex runs Mine Storm from its own ROM. Already out: the last cartridge goes back in (a right click on the cartridge does the same)."),
 ('item', 'RESET button (Ctrl+R)', "The RESET button on the console. The RAM is kept and the BIOS restarts "
          "the cartridge without its intro, exactly as on the real machine. Some games use this: they "
@@ -644,9 +646,10 @@ TOPICS = [
          "the light pen or a speech module gets it in port 2 when it starts (a game that talks only with the speech ROM in the "
          "system folder), and the joystick back after it. Choosing port 2 by hand then counts for that game only. Off: port 2 "
          "holds what you chose, for every game, as on a real Vectrex."),
-('item', 'UVMC2 games in the ROM list', "On: .um2 files in the roms folder appear in the ROM browser "
+('item', 'UVMC2 games in the ROM list', "On: .um2 and .uvp files in the roms folder appear in the ROM browser "
          "(marked UVMC2) and in Open ROM file."),
-('item', 'Open UVMC2 game...', "A file dialog for .um2 files anywhere on your PC."),
+('item', 'Open UVMC2 game...', "A file dialog for .um2 and .uvp files anywhere on your PC: a .uvp (a game's package) is installed on the "
+         "card folder, then its game runs."),
 ('item', 'Emulation', "How the UVMC2's chip is emulated. Exact (as the cartridge): the chip cycle for cycle, as a real "
          "UVMC2 - the most work for the PC; pick it when you develop a game. Fast (slower PCs): the same picture, much less "
          "work - the game's drawing list (games made with the UVMC2 SDK) is sent by the emulator instead of by the chip; "

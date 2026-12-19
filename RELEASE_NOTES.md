@@ -3,6 +3,20 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.0
+
+* **UVP packages play as they are**: load a `.uvp` (a Universal Vectrex Package - tullulah's UVMC2 SDK packs a game, its
+  music and its data in one file) like any game, on the PC, in RetroArch and in the Android app. The emulator first
+  installs it on the UVMC2's SD card folder exactly as the cartridge's own installer would - the game, its files, and
+  its record in `.uvp` - then starts the game. The package stays where it is; loading it again starts the game at once,
+  and a newer version of the package replaces the old one's files. Put `.uvp` files in `roms` and the library lists them
+  under UVMC2. A package without a UVMC2 game in it (PiTrex only) is refused with a message.
+* The UVP installer (`installer.um2`, from the SDK) works too: `.uvp` files at the top of the card folder are installed
+  when you run it, and it can uninstall games again.
+* UVMC2 / PiTrex SD card: a file a game deletes on the card is now deleted in the card folder too (only a file that is
+  still the one the card was made with - one you changed since is kept). Before, deleted files came back.
+* RetroArch and the apps: a file you delete from the card folder yourself no longer comes back at the next game start.
+
 ## v1.9.9
 
 * **The Android app is out**: `Vectrex_EMU-android.apk` on this release (Android 9 or later, 64-bit; not in the Play

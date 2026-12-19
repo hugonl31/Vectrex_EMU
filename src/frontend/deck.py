@@ -1659,7 +1659,7 @@ def setup_window(app, first=True):
     def count():
         n = 0
         for dp, dn, fn in os.walk(roms):
-            n += sum(1 for f in fn if f.lower().endswith(('.bin', '.vec', '.gam', '.v4e', '.um2')))
+            n += sum(1 for f in fn if f.lower().endswith(('.bin', '.vec', '.gam', '.v4e', '.um2', '.uvp')))
         return n
     def miss(mark, txt, text):
         mark.configure(text='✗', fg=RED); txt.configure(text=text, fg=RED)

@@ -1099,7 +1099,7 @@ void retro_get_system_info (struct retro_system_info *i)
 #else
 	i->library_version = "1.1";                 /* (the RetroArch flavour's own line: libretro_port_plan.md 5.6) */
 #endif
-	i->valid_extensions = "vec|bin|gam|um2|img|pit|v4e"; i->need_fullpath = true; i->block_extract = false;
+	i->valid_extensions = "vec|bin|gam|um2|uvp|img|pit|v4e"; i->need_fullpath = true; i->block_extract = false;
 }
 /* the picture: the glass window or the whole sheet (opt_area; auto: the sheet while an overlay is painted in) */
 static int area_glass (void)
@@ -1468,10 +1468,12 @@ static long v4e_bank (const unsigned char *s, size_t n, unsigned char *o)   /* (
 		m += len; }
 	return m;
 }
+#include "uvp.c"                           /* (a Universal Vectrex Package: installed on the UVMC2's card, its game runs) */
 static const char *v4e_open (const char *path)          /* (the image to run; NULL: not loadable - said why) */
 {
 	static char out[1900]; v4e_ds = 0;
-	const char *e = strrchr (path, '.'); if (!e || vx_stricmp (e, ".v4e")) return path;
+	const char *e = strrchr (path, '.'); if (e && !vx_stricmp (e, ".uvp")) return uvp_open (path);   /* (a .uvp: its installed .um2) */
+	if (!e || vx_stricmp (e, ".v4e")) return path;
 	FILE *f = fopen (path, "rb"); if (!f) return NULL;
 	fseek (f, 0, SEEK_END); long n = ftell (f); fseek (f, 0, SEEK_SET);
 	unsigned char *d = n > 8 && n < (8L << 20) ? malloc ((size_t) n) : NULL, *rom = malloc (64 * 0x8000 + 0x10000);
@@ -1636,7 +1638,7 @@ void retro_unload_game (void)
 {
 	wd_stop ();
 	emu_wait_ext (); emu_primed = 0;
-	if (sd_img[0] && sd_folder[0]) sdc_sync_back (sd_img, sd_folder);   /* (1.1: what the game wrote on its card, into the folder) */
+	if (sd_img[0] && sd_folder[0]) sdc_finish (sd_img, sd_folder);   /* (1.1: what the game wrote on its card, into the folder) */
 	flash_save (1);                             /* (1.1: the flash cartridge's last writes) */
 	{ char sp[1100]; pw_stamp_path (sp, sizeof sp); FILE *f = fopen (sp, "w"); if (f) { fprintf (f, "%lld", (long long) time (NULL)); fclose (f); } }
 	{ const char *lp = getenv ("VXPOC_RALOG"); FILE *f = lp ? fopen (lp, "a") : NULL;   /* (test: was run-ahead on?) */
@@ -4327,7 +4329,7 @@ static int game_switch_now (const char *path)
 {
 	fprintf (stderr, "[vectrex_emu] switching to %s (from %s)\n", path, cur_game);   /* (a crash on a switch: its log says which) */
 	emu_wait_ext (); emu_primed = 0;
-	if (sd_img[0] && sd_folder[0]) sdc_sync_back (sd_img, sd_folder);
+	if (sd_img[0] && sd_folder[0]) sdc_finish (sd_img, sd_folder);
 	flash_save (1);
 	if (ov) stbi_image_free (ov); ov = NULL; ov_path[0] = 0; ov_made = 0;   /* (the last game's overlay out; on / off stays as the player set it - an eject turned it on again) */
 	{ extern int vt_vb, vt_hb512, vt_multicart, vt_uvm2, vt_uvm2_cart, vt_pitrex; extern const char *vt_flash_file;   /* (the last cartridge's

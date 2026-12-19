@@ -50,10 +50,10 @@ final class Library extends LinearLayout implements Screens.Closing {
 		File[] fs = d.listFiles (); if (fs == null || depth > 4) return;
 		for (File f : fs) { if (f.isDirectory ()) { walk (root, f, a, depth + 1); continue; }
 			String n = f.getName (), lo = n.toLowerCase (Locale.ROOT); int dot = lo.lastIndexOf ('.'); if (dot < 0) continue; String ext = lo.substring (dot + 1);
-			if (!ext.equals ("bin") && !ext.equals ("vec") && !ext.equals ("gam") && !ext.equals ("um2") && !ext.equals ("v4e")) continue;
+			if (!ext.equals ("bin") && !ext.equals ("vec") && !ext.equals ("gam") && !ext.equals ("um2") && !ext.equals ("uvp") && !ext.equals ("v4e")) continue;
 			Game g = new Game (); g.name = n.substring (0, dot); g.path = f.getAbsolutePath ();
 			String rel = f.getAbsolutePath ().substring (root.getAbsolutePath ().length () + 1);
-			g.kind = ext.equals ("um2") ? "UVMC2" : rel.startsWith ("Tests/") ? "Tests" : "Games"; a.add (g); }
+			g.kind = ext.equals ("um2") || ext.equals ("uvp") ? "UVMC2" : rel.startsWith ("Tests/") ? "Tests" : "Games"; a.add (g); }
 	}
 	static void show (Main m) { if (!m.stack.isEmpty () || !m.started) return; Main.log ("ui library opened"); m.push (new Library (m)); }
 
@@ -104,7 +104,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 			if (pos < 0 || pos >= shown.size ()) return false;
 			final Game g = shown.get (pos); v.performHapticFeedback (android.view.HapticFeedbackConstants.LONG_PRESS);
 			final Runnable cal = () -> { Main.log ("library: " + g.name + " with buttons 2 + 3 held (calibration)"); m.ctl.holdFor ((1 << 9) | (1 << 0), 30000); VX.load (g.path); remember (m, g.path); m.pop (); };
-			Screens.prompt (m, g.name, null, null, g.path.toLowerCase (Locale.ROOT).endsWith (".um2")
+			Screens.prompt (m, g.name, null, null, g.path.toLowerCase (Locale.ROOT).matches (".*\\.(um2|uvp)")
 				? new Object[][] { { "Play", "", (Runnable) () -> play (pos) }, { "Calibration (2 + 3 held)", "", cal } } : new Object[][] { { "Play", "", (Runnable) () -> play (pos) } }, null);
 			return true; });
 		grid.setAdapter (adapter); addView (grid, new LayoutParams (-1, 0, 1));

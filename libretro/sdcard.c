@@ -1,7 +1,9 @@
 /* sdcard.c - the desktop's fatimg.py in C, for the RetroArch core (included by libretro_vx.c): a folder as a cartridge's
  * SD card - a FAT32 image built from the folder before a game starts (long file names, subfolders; no partition
  * table, 512-byte sectors, 2 FATs, 4 KB clusters - as fatimg.build), and what the game wrote copied back into the
- * folder afterwards (new and changed files; nothing in the folder is ever deleted - as fatimg.sync_back).
+ * folder afterwards (new and changed files), and what it deleted deleted there too - only files the card was made with
+ * (the list beside it) that are still as they were in the folder (a UVMC2 / PiTrex installer deletes its .uvp packages
+ * once installed, and the files of a game it uninstalls) - as fatimg.sync_back.
  * A list of the folder's files (names, sizes, times) beside the image: the image is built again only when it changed.
  * Copyright (c) 2026 Hugo Bokhorst. Part of Vectrex_EMU; see LICENSE.md. */
 #include <time.h>
@@ -242,6 +244,24 @@ static void sdc_mkdirs (const char *path)                  /* (every folder of p
 	for (char *q = p + 1; *q; q++) if (*q == '/' || *q == '\\') { char c = *q; *q = 0; vx_mkdir (p); *q = c; }
 }
 static long long sdc_older_than;                     /* (> 0: only files in the folder older than this - the card - are replaced) */
+static int sdc_last_read;                            /* (sdc_sync_back: the image read) */
+/* (what the card holds after the game, '/' between: its files and its folders - sdc_gone deletes in the folder only
+ *  what the card was made with and no longer has) */
+static char **sdc_seen; static unsigned char *sdc_seen_dir; static int sdc_nseen, sdc_capseen;
+static void sdc_seen_add (const char *rel, int dir)
+{
+	if (sdc_nseen == sdc_capseen) { int c = sdc_capseen ? sdc_capseen * 2 : 256; char **v = realloc (sdc_seen, (size_t) c * sizeof *v);
+		unsigned char *d = realloc (sdc_seen_dir, (size_t) c); if (v) sdc_seen = v; if (d) sdc_seen_dir = d; if (!v || !d) return; sdc_capseen = c; }
+	char *s = malloc (strlen (rel) + 1); if (!s) return;
+	strcpy (s, rel); for (char *q = s; *q; q++) if (*q == '\\') *q = '/';
+	sdc_seen[sdc_nseen] = s; sdc_seen_dir[sdc_nseen++] = (unsigned char) dir;
+}
+static int sdc_seen_has (const char *rel, int dir)
+{
+	for (int i = 0; i < sdc_nseen; i++) if (sdc_seen_dir[i] == dir && !vx_stricmp (sdc_seen[i], rel)) return 1;
+	return 0;
+}
+static void sdc_seen_free (void) { for (int i = 0; i < sdc_nseen; i++) free (sdc_seen[i]); sdc_nseen = 0; }
 static int sdc_back_walk (sdc_rd *r, uint32_t cl, const char *folder, const char *rel, int depth)
 {
 	if (depth > 32) return 0;
@@ -267,6 +287,7 @@ static int sdc_back_walk (sdc_rd *r, uint32_t cl, const char *folder, const char
 		if (!name[0] || !strcmp (name, ".") || !strcmp (name, "..") || strchr (name, '/') || strchr (name, '\\')) continue;
 		const uint32_t first = (uint32_t) (e[20] | e[21] << 8) << 16 | (uint32_t) (e[26] | e[27] << 8), size = (uint32_t) (e[28] | e[29] << 8 | e[30] << 16 | (uint32_t) e[31] << 24);
 		char r2[1200]; snprintf (r2, sizeof r2, "%s%s%s", rel, *rel ? SEP : "", name);
+		sdc_seen_add (r2, (e[11] & 0x10) != 0);
 		if (e[11] & 0x10) { if (first >= 2) written += sdc_back_walk (r, first, folder, r2, depth + 1); continue; }
 		long long got = 0; unsigned char *blob = first >= 2 && size ? sdc_chain (r, first, size, &got) : NULL;
 		char dst[2400]; snprintf (dst, sizeof dst, "%s" SEP "%s", folder, r2);
@@ -283,6 +304,36 @@ static int sdc_back_walk (sdc_rd *r, uint32_t cl, const char *folder, const char
 		free (blob); }
 	free (raw); return written;
 }
+static int sdc_gone (const char *img, const char *folder)   /* (the card's deletions, in the folder: returns how many) */
+{
+	char man[1900]; snprintf (man, sizeof man, "%s.list", img);
+	FILE *m = fopen (man, "rb"); if (!m) return 0;            /* (no list: not made from this folder - nothing deleted) */
+	if (!sdc_nseen) { fclose (m); return 0; }                  /* (an image read as empty: nothing deleted on that) */
+	char line[1300]; int gone = 0;
+	while (fgets (line, sizeof line, m)) {
+		size_t n = strlen (line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+		char *b = strrchr (line, '|'); if (!b) continue; *b = 0;
+		char *a = strrchr (line, '|'); if (!a) continue; *a = 0;
+		const long long size = atoll (a + 1), mt = atoll (b + 1);
+		if (!line[0] || line[0] == '/' || sdc_seen_has (line, 0)) continue;
+		int bad = 0; for (const char *s = line; *s && !bad; ) { const char *e = strchr (s, '/'); size_t k = e ? (size_t) (e - s) : strlen (s);
+			if (!k || (k == 1 && s[0] == '.') || (k == 2 && s[0] == '.' && s[1] == '.')) bad = 1; s = e ? e + 1 : s + k; }
+		if (bad) continue;
+		char dst[2400]; snprintf (dst, sizeof dst, "%s" SEP "%s", folder, line);
+		sdc_st st; if (sdc_stat (dst, &st) || (st.st_mode & S_IFMT) != S_IFREG || (long long) st.st_size != size || (long long) st.st_mtime != mt) continue;
+		if (remove (dst)) continue;                            /* (changed in the folder since, above: it stays) */
+		gone++; fprintf (stderr, "[vectrex_emu] SD card: %s deleted (the game deleted it on the card)\n", line);
+		for (char *s = strrchr (line, '/'); s; s = strrchr (line, '/')) {   /* (the folders that leaves empty, unless the card has them) */
+			*s = 0; if (sdc_seen_has (line, 1)) break;
+			char d[2400]; snprintf (d, sizeof d, "%s" SEP "%s", folder, line);
+#ifdef _WIN32
+			if (_rmdir (d)) break;
+#else
+			if (rmdir (d)) break;
+#endif
+		} }
+	fclose (m); return gone;
+}
 static int sdc_sync_back (const char *img, const char *folder)
 {
 	FILE *f = fopen (img, "rb"); if (!f) return 0;
@@ -293,17 +344,30 @@ static int sdc_sync_back (const char *img, const char *folder)
 	if (r.bps != 512 || !r.spc || !fatsz || fatsz > (64u << 20) / 512) { fclose (f); return 0; }
 	r.fat = malloc ((size_t) fatsz * r.bps); r.nent = fatsz * r.bps / 4; r.data_start = reserved + nfats * fatsz; r.csize = r.spc * r.bps;
 	fseek (f, (long long) reserved * r.bps, SEEK_SET);
-	int w = 0; if (r.fat && fread (r.fat, 1, (size_t) fatsz * r.bps, f) == (size_t) fatsz * r.bps) w = sdc_back_walk (&r, root, folder, "", 0);
-	free (r.fat); fclose (f); return w;
+	int w = 0, read = 0; sdc_seen_free ();
+	if (r.fat && fread (r.fat, 1, (size_t) fatsz * r.bps, f) == (size_t) fatsz * r.bps) { w = sdc_back_walk (&r, root, folder, "", 0); read = 1; }
+	free (r.fat); fclose (f);
+	if (read) w += sdc_gone (img, folder);
+	sdc_seen_free (); sdc_last_read = read; return w;
+}
+/* (after the game, the card into its folder - then <img>.synced: the next start's recovery (sdc_prepare) not needed. Without
+ *  it that recovery would put back what the player deleted in the folder since: the image still has it) */
+static int sdc_finish (const char *img, const char *folder)
+{
+	char mk[1900]; snprintf (mk, sizeof mk, "%s.synced", img);
+	int w = sdc_sync_back (img, folder);
+	if (sdc_last_read) { FILE *m = fopen (mk, "wb"); if (m) fclose (m); }
+	return w;
 }
 
 /* ---- a game's card: the image built from its folder (only when the folder changed), the last run's writes first */
 static int sdc_prepare (const char *folder, const char *img)
 {
-	/* (a game that did not end cleanly: what it wrote, kept - not over files put in the folder since) */
-	{ sdc_st st; sdc_older_than = sdc_stat (img, &st) ? 0 : (long long) st.st_mtime;
-	  if (sdc_older_than) sdc_sync_back (img, folder);
-	  sdc_older_than = 0; }
+	/* (a game that did not end cleanly - no <img>.synced (sdc_finish): what it wrote, kept - not over files put in the folder since) */
+	{ char mk[1900]; snprintf (mk, sizeof mk, "%s.synced", img);
+	  sdc_st st; sdc_older_than = sdc_stat (img, &st) ? 0 : (long long) st.st_mtime;
+	  if (sdc_older_than && sdc_stat (mk, &st)) sdc_sync_back (img, folder);
+	  sdc_older_than = 0; remove (mk); }
 	char man[1900], cur[1900]; snprintf (man, sizeof man, "%s.list", img); snprintf (cur, sizeof cur, "%s.new", man);
 	FILE *c = fopen (cur, "wb"); if (c) { sdc_tree (folder, c, ""); fclose (c); }
 	int same = 0; FILE *a = fopen (man, "rb"), *b = fopen (cur, "rb"), *t = fopen (img, "rb");

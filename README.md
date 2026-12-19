@@ -674,7 +674,7 @@ then the setting.
 | What | Where | |
 |---|---|---|
 | **Cartridge ROMs** (`.bin`, `.vec`, `.gam`, `.rom`, VecFever `.v4e`) | `roms` (subfolders too) | your own cartridges |
-| **UVMC2 games** (`.um2`) | `roms` | see [UVMC2](#uvmc2-the-ultimate-vectrex-multicart-2) |
+| **UVMC2 games** (`.um2`, `.uvp`) | `roms` | see [UVMC2](#uvmc2-the-ultimate-vectrex-multicart-2) |
 | **Game data** for UVMC2 games (Doom's WAD, Quake's `pak0.pak`, vector movies) | `uvmc2/doom`, `uvmc2/quake`, `uvmc2/movies` | your own copy (the shareware Doom and Quake files work) |
 | **Speech ROM** (for VecVoice / VecVox) | `system` | `al2.bin`, a free download - see [Speech modules](#speech-modules) |
 | **PiTrex SD card** and arcade ROMs | `pitrex`, `pitrex/roms` | Malban's download; your own MAME sets |
@@ -984,6 +984,8 @@ any cartridge.
 
 * **Plug and play**: put `.um2` files in `roms`. On a PC with four or more cores the cartridge's cores run on two of
   the PC's.
+* **UVP packages** (`.uvp`, a game with its music and data in one file, from the UVMC2 SDK): load one like a game, or
+  put it in `roms`. It is installed on the SD card folder as the cartridge's own installer would, then the game starts.
 * **The SD card is a folder**, `uvmc2` next to the program. Doom needs a WAD (`DOOM1.WAD`, the shareware one, works) in
   `uvmc2/doom`, Quake `pak0.pak` in `uvmc2/quake`. A game that misses a file says which and where, and opens the folder.
   **Ports > Choose SD folder...** uses another folder (a copy of your real card).

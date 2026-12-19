@@ -63,6 +63,7 @@ import pctest
 pctest.V = sys.modules[__name__]                # (Test this PC: the Quality profile that suits it)
 import v4e
 import fatimg
+import uvp
 import links
 import perfcheck
 import recorder
@@ -1501,6 +1502,16 @@ def v4e_rom(path):
     _v4e_done[path] = (key, out)
     return out
 
+def uvp_rom(path):
+    """a Universal Vectrex Package (.uvp, uvp.py) -> installed on the UVMC2's card folder (the one in the settings),
+    the installed .um2's path: what runs. ValueError (a message) when it cannot be played here"""
+    try:
+        card = _card_dir(json.load(open(SETTINGS_F)).get('uvm2_sd_dir'), SD_DEFAULT)
+    except Exception:   # noqa
+        card = SD_DEFAULT
+    os.makedirs(card, exist_ok=True)
+    return uvp.install(path, card)
+
 RECENT_MARK = '\u2197'                                           # (Recent games: a game from outside the roms folder)
 PITREX_UI = True                                                # the PiTrex add-on in the menus (core support stays)
 
@@ -2654,6 +2665,12 @@ class App:
                 pass
         if args.rom:
             args.rom = os.path.abspath(args.rom)
+        if args.rom and args.rom.lower().endswith('.uvp'):     # (a package: installed on the card, its game runs)
+            try:
+                args.rom = uvp_rom(args.rom)
+            except (ValueError, OSError) as e:
+                self.v4e_err = '%s:\n%s' % (os.path.basename(args.rom), e)
+                args.rom = None
         try:
             rom, self.rom_name = self.cartridge(args.rom)
         except (ValueError, OSError) as e:                     # (a .v4e that cannot run here: Mine Storm)
@@ -4932,7 +4949,7 @@ class App:
         rdir = os.path.join(top, ':recent')
         def kind_of_(p):
             ext = os.path.splitext(p)[1].lower()
-            return 'um2' if ext == '.um2' else 'pit' if ext in ('.img', '.pit') else 'rom'
+            return 'um2' if ext in ('.um2', '.uvp') else 'pit' if ext in ('.img', '.pit') else 'rom'
         if os.path.abspath(d) == os.path.abspath(rdir):          # (Recent: the last games played, the newest first)
             out.append(('BACK', top, 'up'))
             for g in getattr(self, 'recent', []):
@@ -4950,11 +4967,11 @@ class App:
             return out
         def is_rom(p):
             ext = os.path.splitext(p)[1].lower()
-            return (ext in self.ROM_EXT or (ext == '.um2' and getattr(self, 'show_um2', True))
+            return (ext in self.ROM_EXT or (ext in ('.um2', '.uvp') and getattr(self, 'show_um2', True))
                     or (ext in ('.img', '.pit') and PITREX_UI))
         def kind_of(p):                                         # (a UVMC2 game, a PiTrex program: tinted in the list)
             ext = os.path.splitext(p)[1].lower()
-            return 'um2' if ext == '.um2' else 'pit' if ext in ('.img', '.pit') else 'rom'
+            return 'um2' if ext in ('.um2', '.uvp') else 'pit' if ext in ('.img', '.pit') else 'rom'
         alias = {}                                              # (a Finder alias / Windows shortcut: what it points to)
         for f in names:
             p = os.path.join(d, f)
@@ -7855,6 +7872,11 @@ class App:
     def restart(self, rom):
         """swap the cartridge and power-cycle the Vectrex inside this window: the window, full screen,
         sound and settings stay; the screen goes black until the new game draws"""
+        if rom and rom.lower().endswith('.uvp'):               # (a package: installed on the card, its game runs -
+            try:                                                #  one that cannot: the game stays)
+                rom = uvp_rom(os.path.abspath(rom))
+            except (ValueError, OSError) as e:
+                self.rom_error('%s:\n%s' % (os.path.basename(rom), e)); return
         if rom and rom.lower().endswith('.v4e'):               # (a .v4e that cannot run here: the game stays)
             try:
                 v4e_rom(os.path.abspath(rom))
@@ -8691,7 +8713,7 @@ class App:
         from tkinter import filedialog
         start = os.path.dirname(os.path.abspath(self.args.rom)) if self.args.rom else ROOT
         fn = filedialog.askopenfilename(parent=self.root, title='Open a Vectrex ROM', initialdir=start,
-                                        filetypes=[('Vectrex ROM', '*.bin *.vec *.gam *.rom *.v4e' + (' *.um2' if getattr(self, 'show_um2', True) else '')), ('All files', '*.*')])
+                                        filetypes=[('Vectrex ROM', '*.bin *.vec *.gam *.rom *.v4e' + (' *.um2 *.uvp' if getattr(self, 'show_um2', True) else '')), ('All files', '*.*')])
         if fn:
             self.restart(fn)
         return 'break'
@@ -9040,7 +9062,7 @@ class App:
         if fn:
             self.restart(fn)
         return 'break'
-    GAME_EXT = ('.bin', '.vec', '.gam', '.rom', '.v4e', '.um2', '.img', '.pit')
+    GAME_EXT = ('.bin', '.vec', '.gam', '.rom', '.v4e', '.um2', '.uvp', '.img', '.pit')
     def win_hooks(self):
         """Windows: the window takes files dropped on it (WM_DROPFILES), and its close button closes the emulator
         even while a menu or a message has the mouse (Tk would only beep). Both noted here and handled in tick."""
@@ -9133,7 +9155,7 @@ class App:
         from tkinter import filedialog
         start = os.path.dirname(os.path.abspath(self.args.rom)) if self.args.rom else os.path.join(ROOT, 'roms')
         fn = filedialog.askopenfilename(parent=self.root, title='Open an Ultimate Vectrex Multicart 2 game', initialdir=start,
-                                        filetypes=[('UVMC2 game', '*.um2'), ('All files', '*.*')])
+                                        filetypes=[('UVMC2 game', '*.um2 *.uvp'), ('All files', '*.*')])
         if fn:
             self.restart(fn)
         return 'break'

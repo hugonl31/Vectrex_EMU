@@ -1,0 +1,67 @@
+                      ( full_grid_25.asm):00001         ; full_grid_25.asm - Full Grid Test at exactly 25 frames a second: the Full Grid Test's picture (25 rows, 19 columns over the
+                      ( full_grid_25.asm):00002         ; whole screen, scale $C8), with the refresh timer set to 60000 cycles. The original draws as fast as it can - a frame takes
+                      ( full_grid_25.asm):00003         ; longer than the BIOS's 30000 cycles, so it runs at forty-something frames a second, out of step with the mains: on a real
+                      ( full_grid_25.asm):00004         ; Vectrex the hum's wobble then crawls through the picture and no photo of it is sharp. At 25 a second (half of 50 Hz) every
+                      ( full_grid_25.asm):00005         ; frame meets the same moment of the hum: the picture stands still.
+                      ( full_grid_25.asm):00006         ; Build: lwasm --format=raw -o full_grid_25_raw.bin full_grid_25.asm, pad to 32768 with $FF (64 KB: twice).
+                      ( full_grid_25.asm):00007         
+     F192             ( full_grid_25.asm):00008         Wait_Recal      equ $F192
+     F2AB             ( full_grid_25.asm):00009         Intensity_a     equ $F2AB
+     F312             ( full_grid_25.asm):00010         Moveto_d        equ $F312
+     F354             ( full_grid_25.asm):00011         Reset0Ref       equ $F354
+     F3DF             ( full_grid_25.asm):00012         Draw_Line_d     equ $F3DF
+     C83D             ( full_grid_25.asm):00013         Vec_Rfrsh       equ $C83D
+     C880             ( full_grid_25.asm):00014         Count           equ $C880
+                      ( full_grid_25.asm):00015         
+                      ( full_grid_25.asm):00016                 org     $0000
+0000 6720474345203230 ( full_grid_25.asm):00017                 fcc     "g GCE 2026"
+     3236
+000A 80               ( full_grid_25.asm):00018                 fcb     $80
+000B FD0D             ( full_grid_25.asm):00019                 fdb     $FD0D
+000D F85020B8         ( full_grid_25.asm):00020                 fcb     $F8,$50,$20,-$48
+0011 46554C4C20475249 ( full_grid_25.asm):00021                 fcc     "FULL GRID 25"
+     44203235
+001D 80               ( full_grid_25.asm):00022                 fcb     $80
+001E 00               ( full_grid_25.asm):00023                 fcb     0
+                      ( full_grid_25.asm):00024         
+001F                  ( full_grid_25.asm):00025         Start:
+001F 8E60EA           ( full_grid_25.asm):00026                 ldx     #$60EA                  ; timer 2, low byte first: 60000 cycles = 25 frames a second
+0022 BFC83D           ( full_grid_25.asm):00027                 stx     Vec_Rfrsh
+0025                  ( full_grid_25.asm):00028         Main:
+0025 BDF192           ( full_grid_25.asm):00029                 jsr     Wait_Recal
+0028 867F             ( full_grid_25.asm):00030                 lda     #$7F
+002A BDF2AB           ( full_grid_25.asm):00031                 jsr     Intensity_a
+002D 86C8             ( full_grid_25.asm):00032                 lda     #$C8
+002F 9704             ( full_grid_25.asm):00033                 sta     <$04
+0031 BDF354           ( full_grid_25.asm):00034                 jsr     Reset0Ref
+0034 CC8800           ( full_grid_25.asm):00035                 ldd     #$8800                  ; to the bottom (y -120), the middle
+0037 BDF312           ( full_grid_25.asm):00036                 jsr     Moveto_d
+003A 8619             ( full_grid_25.asm):00037                 lda     #25                     ; 25 rows, 10 apart: each from the middle to the right, back, to the left
+003C B7C880           ( full_grid_25.asm):00038                 sta     Count
+003F CC007F           ( full_grid_25.asm):00039         Row     ldd     #$007F
+0042 BDF3DF           ( full_grid_25.asm):00040                 jsr     Draw_Line_d
+0045 CC0081           ( full_grid_25.asm):00041                 ldd     #$0081
+0048 BDF312           ( full_grid_25.asm):00042                 jsr     Moveto_d
+004B CC0081           ( full_grid_25.asm):00043                 ldd     #$0081
+004E BDF3DF           ( full_grid_25.asm):00044                 jsr     Draw_Line_d
+0051 7AC880           ( full_grid_25.asm):00045                 dec     Count
+0054 2708             ( full_grid_25.asm):00046                 beq     Cols
+0056 CC0A7F           ( full_grid_25.asm):00047                 ldd     #$0A7F
+0059 BDF312           ( full_grid_25.asm):00048                 jsr     Moveto_d
+005C 20E1             ( full_grid_25.asm):00049                 bra     Row
+005E BDF354           ( full_grid_25.asm):00050         Cols    jsr     Reset0Ref
+0061 CC00A6           ( full_grid_25.asm):00051                 ldd     #$00A6                  ; to the left (x -90), the middle
+0064 BDF312           ( full_grid_25.asm):00052                 jsr     Moveto_d
+0067 8613             ( full_grid_25.asm):00053                 lda     #19                     ; 19 columns, 10 apart: each from the middle up, back, down
+0069 B7C880           ( full_grid_25.asm):00054                 sta     Count
+006C CC7F00           ( full_grid_25.asm):00055         Col     ldd     #$7F00
+006F BDF3DF           ( full_grid_25.asm):00056                 jsr     Draw_Line_d
+0072 CC8100           ( full_grid_25.asm):00057                 ldd     #$8100
+0075 BDF312           ( full_grid_25.asm):00058                 jsr     Moveto_d
+0078 CC8100           ( full_grid_25.asm):00059                 ldd     #$8100
+007B BDF3DF           ( full_grid_25.asm):00060                 jsr     Draw_Line_d
+007E 7AC880           ( full_grid_25.asm):00061                 dec     Count
+0081 27A2             ( full_grid_25.asm):00062                 beq     Main
+0083 CC7F0A           ( full_grid_25.asm):00063                 ldd     #$7F0A
+0086 BDF312           ( full_grid_25.asm):00064                 jsr     Moveto_d
+0089 20E1             ( full_grid_25.asm):00065                 bra     Col

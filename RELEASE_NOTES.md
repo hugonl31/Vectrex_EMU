@@ -3,6 +3,49 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.0
+
+* **UVP packages play as they are**: load a `.uvp` (a Universal Vectrex Package - tullulah's UVMC2 SDK packs a game, its
+  music and its data in one file) like any game, on the PC, in RetroArch and in the Android app. The emulator first
+  installs it on the UVMC2's SD card folder exactly as the cartridge's own installer would - the game, its files, and
+  its record in `.uvp` - then starts the game. The package stays where it is; loading it again starts the game at once,
+  and a newer version of the package replaces the old one's files. Put `.uvp` files in `roms` and the library lists them
+  under UVMC2. A package without a UVMC2 game in it (PiTrex only) is refused with a message.
+* The UVP installer (`installer.um2`, from the SDK) works too: `.uvp` files at the top of the card folder are installed
+  when you run it, and it can uninstall games again.
+* UVMC2 / PiTrex SD card: a file a game deletes on the card is now deleted in the card folder too (only a file that is
+  still the one the card was made with - one you changed since is kept). Before, deleted files came back.
+* RetroArch and the apps: a file you delete from the card folder yourself no longer comes back at the next game start.
+
+## v1.9.9
+
+* **The Android app is out**: `Vectrex_EMU-android.apk` on this release (Android 9 or later, 64-bit; not in the Play
+  Store - open the APK to install it). The same core and picture as the PC, touch controls or a controller, the games
+  list with box art, save states, online play with PCs and phones, and Get games & extras as on the PC. Included, as in
+  the PC's zip: the BIOS with Mine Storm, Last Human and its UVMC2 edition, the overlays, box art for 112 games, the
+  UVMC2 Movie Player with Bad Apple.
+* EmuVR core 0.41 (the core of the Vectrex EmuVR mod, built from this version's source with VX_EMUVR; not in this
+  release's zips): VR brightness is now a soft lift - the faint light brighter, white stays white, the dots and corners
+  still the brightest - instead of a plain gain that turned half the picture flat white at 2x.
+* EmuVR core: the mod's look.txt (EmuVR\UserData\VectrexStereo\look.txt) may set vrlift (1 - 4) and trailbright
+  (0.25 - 6), read live while a game runs; a value there wins over the core option, an invalid one falls back to it.
+* Test cartridges: GPU LOAD TEST (a heavy picture to measure the GPU path), and 64 KB images of it and of the 3D Imager
+  flat test.
+
+## v1.9.8
+
+* PC: a lightgun. Press G (or click P1 PORT, which then shows an Atari XG-1) and the mouse aims the game's own sight:
+  left button = button 4 (fire), right = button 3, middle = button 2. G again gives the normal stick back for menus. Not
+  in online play.
+* Star Hawk: Controls > Lightgun: steer moves the sight to the pointer as fast as the game allows; Lightgun: place puts
+  it under the pointer at once, as a real lightgun.
+* Star Wars (UVMC2) works without setting anything up. The game ignores small stick movements around the centre, learns
+  how far the stick goes as you play and glides its sight after the stick; the lightgun allows for all three, so the
+  sight lands under the pointer and gets there about twice as fast.
+* Controls > Lightgun calibration: for other games whose sight sits where the stick is (The Empire Strikes Back): click
+  on the sight five times, fine-tune the centre, the reach each way, the game's dead zone and the speed-up, and save it
+  for that game.
+
 ## v1.9.7
 
 * 3D Imager: a new view, Centre eye, now the default on every system (the PC, RetroArch, the apps). It shows one picture

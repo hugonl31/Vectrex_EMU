@@ -44,7 +44,7 @@ static char br_kind (const char *f)              /* (a ROM's kind by its extensi
 	const char *e = strrchr (f, '.'); if (!e) return 0;
 	static const char *const R[] = { ".bin", ".vec", ".gam", ".rom", ".v4e", NULL };
 	for (int i = 0; R[i]; i++) if (!vx_stricmp (e, R[i])) return 'r';
-	if (!vx_stricmp (e, ".um2")) return 'm';
+	if (!vx_stricmp (e, ".um2") || !vx_stricmp (e, ".uvp")) return 'm';   /* (a .uvp: a UVMC2 game in a package) */
 	if (!vx_stricmp (e, ".img") || !vx_stricmp (e, ".pit")) return 'p';
 	return 0;
 }

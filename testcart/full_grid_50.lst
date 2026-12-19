@@ -1,0 +1,88 @@
+                      ( full_grid_50.asm):00001         ; full_grid_50.asm - Full Grid Test at the BIOS's own 50 frames a second: the Full Grid Test's lines, drawn the same way
+                      ( full_grid_50.asm):00002         ; (each from the middle outwards, scale $C8), every third line a frame, in turn. The whole grid takes 36 ms of beam time, more than a 20 ms frame; half of
+                      ( full_grid_50.asm):00003         ; it (23 lines, 21.6 ms) still does not fit, a third does. Every frame is 30000
+                      ( full_grid_50.asm):00004         ; cycles: in step with a 50 Hz mains, the picture stands still. A photo of 1/50 s holds one third (a grid 30 apart; the first
+                      ( full_grid_50.asm):00005         ; third has the outer lines), 3 frames (60 ms) or a multiple the whole grid.
+                      ( full_grid_50.asm):00006         ; Build: lwasm --format=raw -o full_grid_50_raw.bin full_grid_50.asm, pad to 32768 with $FF (64 KB: twice).
+                      ( full_grid_50.asm):00007         
+     F192             ( full_grid_50.asm):00008         Wait_Recal      equ $F192
+     F2AB             ( full_grid_50.asm):00009         Intensity_a     equ $F2AB
+     F312             ( full_grid_50.asm):00010         Moveto_d        equ $F312
+     F354             ( full_grid_50.asm):00011         Reset0Ref       equ $F354
+     F3DF             ( full_grid_50.asm):00012         Draw_Line_d     equ $F3DF
+     C880             ( full_grid_50.asm):00013         Count           equ $C880
+     C881             ( full_grid_50.asm):00014         Phase           equ $C881
+                      ( full_grid_50.asm):00015         
+                      ( full_grid_50.asm):00016                 org     $0000
+0000 6720474345203230 ( full_grid_50.asm):00017                 fcc     "g GCE 2026"
+     3236
+000A 80               ( full_grid_50.asm):00018                 fcb     $80
+000B FD0D             ( full_grid_50.asm):00019                 fdb     $FD0D
+000D F85020B8         ( full_grid_50.asm):00020                 fcb     $F8,$50,$20,-$48
+0011 46554C4C20475249 ( full_grid_50.asm):00021                 fcc     "FULL GRID 50"
+     44203530
+001D 80               ( full_grid_50.asm):00022                 fcb     $80
+001E 00               ( full_grid_50.asm):00023                 fcb     0
+                      ( full_grid_50.asm):00024         
+001F                  ( full_grid_50.asm):00025         Start:
+001F 7FC881           ( full_grid_50.asm):00026                 clr     Phase
+0022                  ( full_grid_50.asm):00027         Main:
+0022 BDF192           ( full_grid_50.asm):00028                 jsr     Wait_Recal
+0025 867F             ( full_grid_50.asm):00029                 lda     #$7F
+0027 BDF2AB           ( full_grid_50.asm):00030                 jsr     Intensity_a
+002A 86C8             ( full_grid_50.asm):00031                 lda     #$C8
+002C 9704             ( full_grid_50.asm):00032                 sta     <$04
+002E BDF354           ( full_grid_50.asm):00033                 jsr     Reset0Ref
+0031 B6C881           ( full_grid_50.asm):00034                 lda     Phase                   ; the next third: 0, 1, 2
+0034 4C               ( full_grid_50.asm):00035                 inca
+0035 8103             ( full_grid_50.asm):00036                 cmpa    #3
+0037 2501             ( full_grid_50.asm):00037                 blo     P1
+0039 4F               ( full_grid_50.asm):00038                 clra
+003A B7C881           ( full_grid_50.asm):00039         P1      sta     Phase
+003D 8E00A9           ( full_grid_50.asm):00040                 ldx     #Tab
+0040 48               ( full_grid_50.asm):00041                 asla
+0041 48               ( full_grid_50.asm):00042                 asla
+0042 3086             ( full_grid_50.asm):00043                 leax    a,x                     ; x: this third's row start, row count, column start, column count
+0044 A684             ( full_grid_50.asm):00044                 lda     ,x                      ; to the first row (y), the middle
+0046 5F               ( full_grid_50.asm):00045                 clrb
+0047 3410             ( full_grid_50.asm):00046                 pshs    x
+0049 BDF312           ( full_grid_50.asm):00047                 jsr     Moveto_d
+004C 3510             ( full_grid_50.asm):00048                 puls    x
+004E A601             ( full_grid_50.asm):00049                 lda     1,x
+0050 B7C880           ( full_grid_50.asm):00050                 sta     Count
+0053 3410             ( full_grid_50.asm):00051                 pshs    x
+0055 CC007F           ( full_grid_50.asm):00052         Row     ldd     #$007F                  ; a row: from the middle to the right, back, to the left
+0058 BDF3DF           ( full_grid_50.asm):00053                 jsr     Draw_Line_d
+005B CC0081           ( full_grid_50.asm):00054                 ldd     #$0081
+005E BDF312           ( full_grid_50.asm):00055                 jsr     Moveto_d
+0061 CC0081           ( full_grid_50.asm):00056                 ldd     #$0081
+0064 BDF3DF           ( full_grid_50.asm):00057                 jsr     Draw_Line_d
+0067 7AC880           ( full_grid_50.asm):00058                 dec     Count
+006A 2708             ( full_grid_50.asm):00059                 beq     Cols
+006C CC1E7F           ( full_grid_50.asm):00060                 ldd     #$1E7F                  ; 30 up, back to the middle
+006F BDF312           ( full_grid_50.asm):00061                 jsr     Moveto_d
+0072 20E1             ( full_grid_50.asm):00062                 bra     Row
+0074 BDF354           ( full_grid_50.asm):00063         Cols    jsr     Reset0Ref
+0077 3510             ( full_grid_50.asm):00064                 puls    x
+0079 E602             ( full_grid_50.asm):00065                 ldb     2,x                     ; to the first column (x), the middle
+007B 4F               ( full_grid_50.asm):00066                 clra
+007C 3410             ( full_grid_50.asm):00067                 pshs    x
+007E BDF312           ( full_grid_50.asm):00068                 jsr     Moveto_d
+0081 3510             ( full_grid_50.asm):00069                 puls    x
+0083 A603             ( full_grid_50.asm):00070                 lda     3,x
+0085 B7C880           ( full_grid_50.asm):00071                 sta     Count
+0088 CC7F00           ( full_grid_50.asm):00072         Col     ldd     #$7F00                  ; a column: from the middle up, back, down
+008B BDF3DF           ( full_grid_50.asm):00073                 jsr     Draw_Line_d
+008E CC8100           ( full_grid_50.asm):00074                 ldd     #$8100
+0091 BDF312           ( full_grid_50.asm):00075                 jsr     Moveto_d
+0094 CC8100           ( full_grid_50.asm):00076                 ldd     #$8100
+0097 BDF3DF           ( full_grid_50.asm):00077                 jsr     Draw_Line_d
+009A 7AC880           ( full_grid_50.asm):00078                 dec     Count
+009D 1027FF81         ( full_grid_50.asm):00079                 lbeq    Main
+00A1 CC7F1E           ( full_grid_50.asm):00080                 ldd     #$7F1E                  ; back to the middle, 30 to the right
+00A4 BDF312           ( full_grid_50.asm):00081                 jsr     Moveto_d
+00A7 20DF             ( full_grid_50.asm):00082                 bra     Col
+                      ( full_grid_50.asm):00083         
+00A9 8809A607         ( full_grid_50.asm):00084         Tab     fcb     -120,9,-90,7            ; the first third: rows -120 .. 120 (9), columns -90 .. 90 (7) - the outer lines
+00AD 9208B006         ( full_grid_50.asm):00085                 fcb     -110,8,-80,6
+00B1 9C08BA06         ( full_grid_50.asm):00086                 fcb     -100,8,-70,6

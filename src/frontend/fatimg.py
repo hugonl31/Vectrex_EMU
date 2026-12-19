@@ -1,6 +1,8 @@
 """fatimg.py - a folder on the PC as a cartridge's SD card: a FAT32 image built from the folder before a game
 starts (long file names, subfolders), and what the game wrote copied back into the folder afterwards (new
-and changed files; nothing in the folder is ever deleted).
+and changed files), and what it deleted deleted there too - only files the card was made with (the list beside
+the image, <image>.list: path|size|time, as the RetroArch core's sdcard.c) that are still as they were in the
+folder (a UVMC2 / PiTrex installer deletes its .uvp packages once installed, and the files of a game it uninstalls).
 
 The image has no partition table (a "superfloppy", which FatFs reads), 512-byte sectors, 2 FATs."""
 import os, struct, time
@@ -125,6 +127,7 @@ def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
     fat[0], fat[1] = 0x0FFFFFF8, EOC
     data = {}                                                     # cluster -> bytes (only those in use)
     nxt = [2]
+    placed = []                                                   # (the files put on the card: path|size|time - <image>.list)
 
     def alloc(nbytes):
         n = max(1, (nbytes + csize - 1) // csize)
@@ -167,6 +170,7 @@ def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
                 ents.append(_entry(short, 0x10, cl, 0, mtime(p)))
             elif os.path.isfile(p):
                 blob = open(p, 'rb').read()
+                placed.append('%s|%d|%d' % (os.path.relpath(p, folder).replace(os.sep, '/'), len(blob), int(os.stat(p).st_mtime)))
                 cl = 0
                 if blob:
                     cl, _ = alloc(len(blob))
@@ -207,11 +211,20 @@ def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
             f.seek((reserved + k * fatsz) * SECTOR); f.write(fat_bytes)
         for cl in sorted(data):
             f.seek((data_start + (cl - 2) * spc) * SECTOR); f.write(data[cl])
+    lst = img_path + '.list'                                      # (what sync_back may delete: only a card of the whole
+    try:                                                          #  folder - an online card (only, fixed_time) none)
+        if only is None and fixed_time is None:
+            with open(lst, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(''.join(x + '\n' for x in placed))
+        elif os.path.exists(lst):
+            os.remove(lst)
+    except OSError:
+        pass
     return total * SECTOR
 
 
-def _read_image(img_path):
-    """{relative path: bytes} of every file on the FAT32 image"""
+def _read_image(img_path, dirs=None):
+    """{relative path: bytes} of every file on the FAT32 image (dirs: a set - its folders' paths added, lower case)"""
     f = open(img_path, 'rb')
     bs = f.read(SECTOR)
     bps, spc, reserved, nfats = struct.unpack_from('<HBHB', bs, 11)
@@ -274,6 +287,8 @@ def _read_image(img_path):
             size = struct.unpack_from('<I', e, 28)[0]
             path = name if not rel else rel + '/' + name
             if attr & 0x10:
+                if dirs is not None:
+                    dirs.add(path.lower())
                 if first >= 2:
                     walk(first, path, depth + 1)
             else:
@@ -283,11 +298,49 @@ def _read_image(img_path):
     return files
 
 
-def sync_back(img_path, folder):
-    """copy new and changed files from the image into folder (never deletes); returns the names written"""
-    written = []
+def _delete_gone(img_path, folder, files, dirs):
+    """the files the card was made with (<image>.list) that the game deleted: deleted in folder too, when still as
+    they were there (size and time); then the folders that leaves empty, unless the card still has them"""
+    gone = []
     try:
-        files = _read_image(img_path)
+        with open(img_path + '.list', encoding='utf-8') as f:
+            listed = [ln.rstrip('\n').rsplit('|', 2) for ln in f if ln.count('|') >= 2]
+    except OSError:
+        return gone
+    if not files and listed:                                      # (an image read as empty: nothing deleted on that)
+        return gone
+    on_card = {p.lower() for p in files}
+    for rel, size, mt in listed:
+        parts = rel.split('/')
+        if rel.lower() in on_card or any(p in ('', '.', '..') for p in parts):
+            continue
+        dst = os.path.join(folder, *parts)
+        try:
+            st = os.stat(dst)
+            if not os.path.isfile(dst) or st.st_size != int(size) or int(st.st_mtime) != int(mt):
+                continue                                          # (changed in the folder since: it stays)
+            os.remove(dst)
+        except (OSError, ValueError):
+            continue
+        gone.append(rel)
+        while len(parts) > 1:
+            parts = parts[:-1]
+            if '/'.join(parts).lower() in dirs:
+                break
+            try:
+                os.rmdir(os.path.join(folder, *parts))            # (only an empty one)
+            except OSError:
+                break
+    return gone
+
+
+def sync_back(img_path, folder):
+    """copy new and changed files from the image into folder, and delete there what the game deleted from the card
+    (_delete_gone); returns the names written and deleted"""
+    written = []
+    dirs = set()
+    try:
+        files = _read_image(img_path, dirs)
     except (OSError, struct.error, ValueError):
         return written
     for rel, blob in files.items():
@@ -303,4 +356,4 @@ def sync_back(img_path, folder):
             written.append(rel)
         except OSError:
             pass
-    return written
+    return written + _delete_gone(img_path, folder, files, dirs)

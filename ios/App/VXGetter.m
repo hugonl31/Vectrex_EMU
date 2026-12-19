@@ -474,13 +474,14 @@ static int vxg_importone (NSString *path, NSData *d)
 static int vxg_importgames (NSString *name, NSData *d, int depth)
 {
 	NSString *e = name.pathExtension.lowercaseString;
-	if ([e isEqualToString:@"um2"] || [e isEqualToString:@"v4e"]) {   /* (as it is: a UVMC2 game, a Vec4ever file) */
+	if ([e isEqualToString:@"um2"] || [e isEqualToString:@"uvp"] || [e isEqualToString:@"v4e"]) {   /* (as it is: a UVMC2 game, a UVMC2 game's package (a zip:
+	                                                                                             not opened - the core installs it), a Vec4ever file) */
 		NSString *out = [[vxg_roms () stringByAppendingPathComponent:@"Imported"] stringByAppendingPathComponent:name.lastPathComponent];
 		return ![NSFileManager.defaultManager fileExistsAtPath:out] && vxg_write (out, d) ? 1 : 0; }
 	if (vxg_iszip (d)) { __block int n = 0;
 		vxz_each (d, ^(NSString *en, NSData *(^read) (void), BOOL *stop) { (void) stop; NSString *x = en.pathExtension.lowercaseString;
 			if ([x isEqualToString:@"zip"] && depth < 2) { NSData *b = read (); if (b) n += vxg_importgames (en, b, depth + 1); }
-			else if (vxg_romext (en) || [x isEqualToString:@"um2"] || [x isEqualToString:@"v4e"]) { NSData *b = read (); if (b) n += vxg_importgames (en, b, depth + 1); } });
+			else if (vxg_romext (en) || [x isEqualToString:@"um2"] || [x isEqualToString:@"uvp"] || [x isEqualToString:@"v4e"]) { NSData *b = read (); if (b) n += vxg_importgames (en, b, depth + 1); } });
 		return n; }
 	return vxg_romext (name) ? vxg_importone (name, d) : 0;
 }
@@ -524,7 +525,7 @@ int vxg_any_busy (void) { for (int i = 0; i < VXG_N; i++) if (vxg_busy[i]) retur
 - (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s
 {
 	return s == 0 ? @"Files already there are kept. The box art for 112 games comes with the app; the full set has 280. The PiTrex's SD card (190 MB) and the full box art (96 MB) are large: best on Wi-Fi."
-		: s == 1 ? @"Games (.bin, .vec, a zip of them), UVMC2 games (.um2), the speech ROM, a PiTrex SD card zip." : VXG_DISCLAIMER;
+		: s == 1 ? @"Games (.bin, .vec, a zip of them), UVMC2 games (.um2, .uvp), the speech ROM, a PiTrex SD card zip." : VXG_DISCLAIMER;
 }
 - (void) tableView:(UITableView *)t willDisplayHeaderView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.textColor = VX_DIM; }
 - (void) tableView:(UITableView *)t willDisplayFooterView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.textColor = VX_DIM; }

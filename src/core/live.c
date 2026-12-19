@@ -325,6 +325,7 @@ static int live_main (const char *recfn, const char *symfn)
 		}
 		if (rb_l >= 0 && !rb_load (rb_l)) fprintf (stderr, "STAT: rollback load %d failed\n", rb_l);
 		if (rb_s >= 0 && !rb_save (rb_s)) fprintf (stderr, "STAT: rollback save %d failed\n", rb_s);
+		{ extern void vt_gun_frame (unsigned char *m); vt_gun_frame (m); }   /* (the lightgun steers the stick: recorded as steered) */
 		if (!quiet) fwrite (m, 1, (m[3] & 0x40) ? 7 : 4, rec);
 		nframes++;
 		apply_input (m);

@@ -284,7 +284,17 @@ static float g_lamp_x, g_lamp_y;                 /* (the lamp's position: gpu_gl
 static struct { float glow, ovl, wear, fine, medium, large, scrib, glint, reach; int scr, seed; } ovfx;
 static float k_ovl = -1, k_ovglow = -1; static int raw_scr = -1, opt_par = 1, raw_par = -1, raw_geom = -1, raw_passes = -1, raw_dith = -1, raw_groom = -1;
 typedef struct { unsigned char passes, curve, glass, groom, light, lov, aglow, scr, par, crefl, sbend, dith, half, lh; float ps; } prow;   /* (a profile's switches) */
-static float vx_vr_k = 1.0f; static int g_u_vrk = -1;   /* (EmuVR: VR brightness - a gain on the final picture, at most white; 1: the PC's look) */
+static float vx_vr_k = 1.0f; static int g_u_vrk = -1;   /* (EmuVR: VR brightness - the soft lift's k on the final picture, 1: the PC's look) */
+/* (0.40, the owner 2026-12-02: "Use soft lift core, and we need controls for it in look.txt". VR brightness is a soft lift on the
+ *  display values, c' = k c / (1 + (k - 1) c): the faint light x k, white stays white, the order kept - dots and corners the
+ *  brightest, the line-speed differences kept (0.39: min (k c, 1), half the picture's light flat white at 2x). The mod's
+ *  look.txt (<EmuVR>\UserData\VectrexStereo\look.txt, from RetroArch's folder ..\UserData\...; VECTREX_LOOK_TXT: another file
+ *  - tests) may set vrlift (k) and trailbright (as Afterglow brightness): read live, its mtime / size looked at every 60
+ *  refreshes; a key there wins over the core option, without it - or with a value out of range - the option counts) */
+static float lt_vrlift = -1.0f, lt_trail = -1.0f, opt_vr_k_opt = 1.0f, opt_trail_k_opt = 1.0f;   /* (look.txt's: -1 not set) */
+#ifdef VX_EMUVR
+static void lt_apply (void);
+#endif
 #ifdef VX_EMUVR
 static int fx_dith = 0;                             /* (EmuVR: no dither from the start - fx_apply sets it only later; the owner, 2026-11-27) */
 #else
@@ -497,7 +507,7 @@ static struct retro_variable vars[] = {   /* (2026-11-25, D1: the overlay's and 
 	                                         for his tests; RetroArch 1.7.5 answers only the keys listed here - the desktop list's one never reached EmuVR) */
 	{ "vectrex_emu_glow", "Phosphor glow (bloom - CPU picture); off|on|strong" },
 	{ "vectrex_emu_afterglow", "Phosphor trail (afterglow - CPU picture); on|long (real Vectrex)|short|off" },
-	{ "vectrex_emu_vr_bright", "VR brightness (the whole picture brighter or dimmer - 1x is the PC's look); 1.0x|0.5x|0.75x|1.25x|1.5x|1.75x|2.0x|2.5x|3.0x" },
+	{ "vectrex_emu_vr_bright", "VR brightness (soft lift: faint light x this, white stays white - 1x is the PC's look; look.txt vrlift wins); 1.0x|0.5x|0.75x|1.25x|1.5x|1.75x|2.0x|2.5x|3.0x" },
 	{ "vectrex_emu_brightness", "Brightness (CPU picture - VR: the screen behind its glass looks dimmer than a monitor); 1x (measured)|1.25x|1.5x|1.75x|2x" },
 	{ "vectrex_emu_trail_bright", "Phosphor trail brightness (CPU picture - VR headsets lose faint light); 1x (real)|0.5x|0.75x|1.5x|2x|3x|4x" },
 	{ "vectrex_emu_look", "Look (Bright: all lines pushed up to white, bright vectors on a dim screen / Medium: between the two / Vectrex: as a real Vectrex, dots and slow lines stand out); bright|medium|vectrex" },
@@ -868,7 +878,8 @@ static void read_options (void)
 	{ struct retro_variable v = { "vectrex_emu_eye_shift", NULL }; opt_shift = env_cb (RETRO_ENVIRONMENT_GET_VARIABLE, &v) && v.value ? atoi (v.value) : 0; }
 #endif
 #ifdef VX_EMUVR
-	{ const double k = optx ("vectrex_emu_vr_bright", 1.0); vx_vr_k = k >= 0.5 && k <= 3.0 ? (float) k : 1.0f; }   /* (the owner's top, 2026-11-25: 1x the default) */
+	{ const double k = optx ("vectrex_emu_vr_bright", 1.0); vx_vr_k = k >= 0.5 && k <= 3.0 ? (float) k : 1.0f; opt_vr_k_opt = vx_vr_k; }   /* (the owner's top, 2026-11-25: 1x the default;
+	                                          0.40: the soft lift's k) */
 #endif
 	opt_after = !opt_is ("vectrex_emu_afterglow", "off");
 	/* (Afterglow: its length, as the desktop's slider - 0.05x .. 1.2x, 1.1x the default (0.6x until 2026-11-27); the values before 2026-11-23: on 0.6x, long 1x, short 0.3x) */
@@ -925,6 +936,9 @@ static void read_options (void)
 		 *  forced here they changed nothing on screen from 2026-11-25 to 2026-11-26; their defaults are the values above) */
 	}
 	opt_trail_k0 = opt_trail_k;                 /* (EmuVR: one trail brightness; the RetroArch flavour reads its own below) */
+#ifdef VX_EMUVR
+	opt_trail_k_opt = opt_trail_k; lt_apply ();   /* (0.40: look.txt's vrlift / trailbright over the options) */
+#endif
 	{ int was = opt_overlay_seen; opt_overlay_seen = opt_overlay; if (was != opt_overlay) ov_on = opt_overlay; }   /* (only when the option itself changed:
 	                                              a change of another option keeps the button's choice) */
 #ifdef VX_EMUVR
@@ -1081,11 +1095,11 @@ void retro_get_system_info (struct retro_system_info *i)
 	memset (i, 0, sizeof *i);
 	i->library_name = "Vectrex_EMU";
 #ifdef VX_EMUVR
-	i->library_version = "0.38";
+	i->library_version = "0.41";
 #else
 	i->library_version = "1.1";                 /* (the RetroArch flavour's own line: libretro_port_plan.md 5.6) */
 #endif
-	i->valid_extensions = "vec|bin|gam|um2|img|pit|v4e"; i->need_fullpath = true; i->block_extract = false;
+	i->valid_extensions = "vec|bin|gam|um2|uvp|img|pit|v4e"; i->need_fullpath = true; i->block_extract = false;
 }
 /* the picture: the glass window or the whole sheet (opt_area; auto: the sheet while an overlay is painted in) */
 static int area_glass (void)
@@ -1454,10 +1468,12 @@ static long v4e_bank (const unsigned char *s, size_t n, unsigned char *o)   /* (
 		m += len; }
 	return m;
 }
+#include "uvp.c"                           /* (a Universal Vectrex Package: installed on the UVMC2's card, its game runs) */
 static const char *v4e_open (const char *path)          /* (the image to run; NULL: not loadable - said why) */
 {
 	static char out[1900]; v4e_ds = 0;
-	const char *e = strrchr (path, '.'); if (!e || vx_stricmp (e, ".v4e")) return path;
+	const char *e = strrchr (path, '.'); if (e && !vx_stricmp (e, ".uvp")) return uvp_open (path);   /* (a .uvp: its installed .um2) */
+	if (!e || vx_stricmp (e, ".v4e")) return path;
 	FILE *f = fopen (path, "rb"); if (!f) return NULL;
 	fseek (f, 0, SEEK_END); long n = ftell (f); fseek (f, 0, SEEK_SET);
 	unsigned char *d = n > 8 && n < (8L << 20) ? malloc ((size_t) n) : NULL, *rom = malloc (64 * 0x8000 + 0x10000);
@@ -1622,7 +1638,7 @@ void retro_unload_game (void)
 {
 	wd_stop ();
 	emu_wait_ext (); emu_primed = 0;
-	if (sd_img[0] && sd_folder[0]) sdc_sync_back (sd_img, sd_folder);   /* (1.1: what the game wrote on its card, into the folder) */
+	if (sd_img[0] && sd_folder[0]) sdc_finish (sd_img, sd_folder);   /* (1.1: what the game wrote on its card, into the folder) */
 	flash_save (1);                             /* (1.1: the flash cartridge's last writes) */
 	{ char sp[1100]; pw_stamp_path (sp, sizeof sp); FILE *f = fopen (sp, "w"); if (f) { fprintf (f, "%lld", (long long) time (NULL)); fclose (f); } }
 	{ const char *lp = getenv ("VXPOC_RALOG"); FILE *f = lp ? fopen (lp, "a") : NULL;   /* (test: was run-ahead on?) */
@@ -3390,8 +3406,8 @@ static void frame_out (int shot_now, const uint32_t **pic_o, int *pw_o, int *ph_
 		else { for (int e = 0; e < Wd / EW; e++)   /* (the area sent: each eye's window) */
 				for (int y = 0; y < CH; y++) memcpy (ob + (size_t) y * OW + e * CW, fb + (size_t) (CY0 + y) * Wd + e * EW + CX0, (size_t) CW * 4);
 			src = ob; sp = (size_t) OW; }
-		if (vx_vr_k != 1.0f) {                 /* (EmuVR's VR brightness on the CPU's picture: each value x the gain, at most 255) */
-			unsigned char lut[256]; for (int v = 0; v < 256; v++) { const float g = v * vx_vr_k + 0.5f; lut[v] = (unsigned char) (g > 255.0f ? 255 : (int) g); }
+		if (vx_vr_k != 1.0f) {                 /* (EmuVR's VR brightness on the CPU's picture: the soft lift, as the GPU's - 0.40) */
+			unsigned char lut[256]; for (int v = 0; v < 256; v++) { const float x = v / 255.0f, g = 255.0f * vx_vr_k * x / (1.0f + (vx_vr_k - 1.0f) * x) + 0.5f; lut[v] = (unsigned char) (g > 255.0f ? 255 : (int) g); }
 			for (int y = 0; y < CH; y++) { const uint32_t *s = src + (size_t) y * sp; uint32_t *d = ob + (size_t) y * OW;
 				for (int x = 0; x < OW; x++) { const uint32_t c = s[x]; d[x] = (c & 0xFF000000u) | ((uint32_t) lut[(c >> 16) & 255] << 16) | ((uint32_t) lut[(c >> 8) & 255] << 8) | lut[c & 255]; } }
 			src = ob; sp = (size_t) OW; }
@@ -3435,6 +3451,58 @@ void vx_app_cpu_split (double mean[5], double most[5])   /* (ms a refresh, since
 	for (int k = 0; k < 5; k++) { mean[k] = cs_n ? cs_sum[k] / cs_n * 1e3 : 0; most[k] = cs_max[k] * 1e3; cs_sum[k] = cs_max[k] = 0; }
 	cs_n = 0;
 }
+#ifdef VX_EMUVR
+#include <sys/types.h>
+#include <sys/stat.h>
+static void lt_apply (void)                 /* (look.txt's keys over the options' values - 0.40) */
+{
+	vx_vr_k = lt_vrlift > 0.0f ? lt_vrlift : opt_vr_k_opt;
+	opt_trail_k = opt_trail_k0 = lt_trail > 0.0f ? lt_trail * (float) VX_TRAIL_DEF : opt_trail_k_opt;
+}
+static void lt_poll (void)                  /* (look.txt read again when its time or size changed) */
+{
+	static long long seen_t = -1, seen_s = -1; static int tries;
+	const char *p = getenv ("VECTREX_LOOK_TXT"); if (!p || !*p) p = "..\\UserData\\VectrexStereo\\look.txt";
+	struct stat st; const int ok = stat (p, &st) == 0;
+	const long long t = ok ? (long long) st.st_mtime : 0, sz = ok ? (long long) st.st_size : -1;
+	const long long now = (long long) time (NULL);
+	if (t == seen_t && sz == seen_s && !(ok && now - t <= 2 && tries < 3)) return;   /* (unchanged - a change within the same
+	                                               second as the last read: read twice more) */
+	tries = t == seen_t && sz == seen_s ? tries + 1 : 0; seen_t = t; seen_s = sz;
+	float vl = -1.0f, tb = -1.0f;
+	FILE *f = ok ? fopen (p, "r") : NULL;
+	if (f) { char ln[1024], q[1024];
+		while (fgets (ln, sizeof ln, f)) {
+			char *h = strchr (ln, '#'); if (h) *h = 0;
+			/* (0.41: every key=value on a line, as the mod reads them - "casewear=4 vrlift=2 trailbright=3"; spaces round
+			 *  '=' squeezed out first, so "vrlift = 2" counts too; keys in any case) */
+			int n = 0;
+			for (int i = 0; ln[i] && n < (int) sizeof q - 1; i++) {
+				if (ln[i] == ' ' || ln[i] == '\t') { int j = i; while (ln[j] == ' ' || ln[j] == '\t') j++;
+					if (ln[j] == '=' || (n > 0 && q[n - 1] == '=')) { i = j - 1; continue; } }
+				q[n++] = ln[i]; }
+			q[n] = 0;
+			for (char *t = q; *t; ) {
+				while (*t == ' ' || *t == '\t' || *t == '\r' || *t == '\n') t++;
+				char *te = t; while (*te && *te != ' ' && *te != '\t' && *te != '\r' && *te != '\n') te++;
+				const char sep = *te; *te = 0;
+				char *eq = strchr (t, '=');
+				if (eq && eq > t) { *eq = 0; for (char *c = t; *c; c++) *c = (char) tolower ((unsigned char) *c);
+					const char *v = eq + 1; const int isv = !strcmp (t, "vrlift"), ist = !strcmp (t, "trailbright");
+					if (isv || ist) { char *e; const double x = strtod (v, &e); const int good = e != v && (*e == 0 || *e == 'x' || *e == 'X');
+						if (isv) { if (good && x >= 1.0 && x <= 4.0) vl = (float) x;
+							else { vl = -1.0f; fprintf (stderr, "[vectrex_emu] look.txt: vrlift \"%s\" not 1 - 4: the core option\n", v); } }
+						else { if (good && x >= 0.25 && x <= 6.0) tb = (float) x;
+							else { tb = -1.0f; fprintf (stderr, "[vectrex_emu] look.txt: trailbright \"%s\" not 0.25 - 6: the core option\n", v); } } } }
+				if (!sep) break;
+				t = te + 1; } }
+		fclose (f); }
+	if (vl != lt_vrlift || tb != lt_trail) {
+		lt_vrlift = vl; lt_trail = tb; lt_apply ();
+		fprintf (stderr, "[vectrex_emu] look.txt: vrlift %s, trailbright %s -> soft lift %.2f, trail %.2fx\n", vl > 0 ? "set" : "not set (the option)",
+		         tb > 0 ? "set" : "not set (the option)", vx_vr_k, opt_trail_k / (float) VX_TRAIL_DEF); fflush (stderr); }
+}
+#endif
 static void retro_run_one (void);
 void retro_run (void)
 {
@@ -3444,6 +3512,7 @@ void retro_run (void)
 static void retro_run_one (void)
 {
 #ifdef VX_EMUVR
+	{ static int lt_n; if (lt_n-- <= 0) { lt_n = 60; lt_poll (); } }   /* (0.40: look.txt's vrlift / trailbright, live) */
 	{ static int told; if (!told) { int av = 3; const int rc = env_cb (RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &av); told = 1;
 	  fprintf (stderr, "[vectrex_emu] run-ahead check: GET_AUDIO_VIDEO_ENABLE answered %d, value %d (bit 1 video, 2 audio)\n", rc, av); fflush (stderr); } }
 #endif
@@ -4260,7 +4329,7 @@ static int game_switch_now (const char *path)
 {
 	fprintf (stderr, "[vectrex_emu] switching to %s (from %s)\n", path, cur_game);   /* (a crash on a switch: its log says which) */
 	emu_wait_ext (); emu_primed = 0;
-	if (sd_img[0] && sd_folder[0]) sdc_sync_back (sd_img, sd_folder);
+	if (sd_img[0] && sd_folder[0]) sdc_finish (sd_img, sd_folder);
 	flash_save (1);
 	if (ov) stbi_image_free (ov); ov = NULL; ov_path[0] = 0; ov_made = 0;   /* (the last game's overlay out; on / off stays as the player set it - an eject turned it on again) */
 	{ extern int vt_vb, vt_hb512, vt_multicart, vt_uvm2, vt_uvm2_cart, vt_pitrex; extern const char *vt_flash_file;   /* (the last cartridge's

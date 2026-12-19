@@ -63,6 +63,7 @@ import pctest
 pctest.V = sys.modules[__name__]                # (Test this PC: the Quality profile that suits it)
 import v4e
 import fatimg
+import uvp
 import links
 import perfcheck
 import recorder
@@ -1501,6 +1502,16 @@ def v4e_rom(path):
     _v4e_done[path] = (key, out)
     return out
 
+def uvp_rom(path):
+    """a Universal Vectrex Package (.uvp, uvp.py) -> installed on the UVMC2's card folder (the one in the settings),
+    the installed .um2's path: what runs. ValueError (a message) when it cannot be played here"""
+    try:
+        card = _card_dir(json.load(open(SETTINGS_F)).get('uvm2_sd_dir'), SD_DEFAULT)
+    except Exception:   # noqa
+        card = SD_DEFAULT
+    os.makedirs(card, exist_ok=True)
+    return uvp.install(path, card)
+
 RECENT_MARK = '\u2197'                                           # (Recent games: a game from outside the roms folder)
 PITREX_UI = True                                                # the PiTrex add-on in the menus (core support stays)
 
@@ -2342,6 +2353,11 @@ class Runner(threading.Thread):
         import random
         f = self.frames
         if os.environ.get('ARENA_DEMO_IDLE'): return 0, 0, 0    # (screenshots: stay on the title)
+        gseq = os.environ.get('VECTREX_DEMO_GUN')              # (tests: the lightgun 'frame:mode,x,y;...' - mode 0 off, 1 steer,
+        if gseq:                                                #  2 place; x, y in the lines' units - from that frame on)
+            for item in gseq.split(';'):
+                fr, v = item.split(':'); g = tuple(float(x) for x in v.split(','))
+                if f >= int(fr): self.gun = g if g[0] else None
         seq = os.environ.get('VECTREX_DEMO_SEQ')               # (tests: 'frame:jx,jy,btn;...' from that frame on)
         if seq:
             cur = (0, 0, 0)
@@ -2418,6 +2434,21 @@ class Runner(threading.Thread):
                     (jx, jy, btn), p2 = self.demo_input(), (0, 0, 0)
                 else:
                     (jx, jy, btn), p2 = self.inp.read()                 # (both players)
+                g = getattr(self, 'gun', None)          # (the lightgun: the pointer and the mode to the core each frame -
+                cs = getattr(self, 'cal_stick', None)   #  core gun.c; never online. Its calibration: the stick held still)
+                if cs is not None and self.net is None:
+                    jx, jy, g = cs[0], cs[1], None
+                if g and self.net is None:
+                    self.core.set_analog(31, g[1]); self.core.set_analog(32, g[2]); self.core.set_analog(33, g[0])
+                    pf = g[3] if len(g) > 3 else None   # (a position game's profile: sent when it changes)
+                    if pf != getattr(self.core, 'gun_pf', None):
+                        self.core.set_analog(34, 1.0 if pf else 0.0)
+                        for i, v in enumerate(pf or ()):
+                            self.core.set_analog(35 + i, v)
+                        self.core.gun_pf = pf
+                    self.gun_sent = True
+                elif getattr(self, 'gun_sent', False):
+                    self.core.set_analog(33, 0.0); self.gun_sent = False
                 fl, self.flags = self.flags, getattr(self, 'then_flags', 0)
                 self.then_flags = 0                     # (a flag for the frame after: App.restart's RESET)
                 st_guest = False
@@ -2634,6 +2665,12 @@ class App:
                 pass
         if args.rom:
             args.rom = os.path.abspath(args.rom)
+        if args.rom and args.rom.lower().endswith('.uvp'):     # (a package: installed on the card, its game runs)
+            try:
+                args.rom = uvp_rom(args.rom)
+            except (ValueError, OSError) as e:
+                self.v4e_err = '%s:\n%s' % (os.path.basename(args.rom), e)
+                args.rom = None
         try:
             rom, self.rom_name = self.cartridge(args.rom)
         except (ValueError, OSError) as e:                     # (a .v4e that cannot run here: Mine Storm)
@@ -2652,6 +2689,12 @@ class App:
         self.start_on = bool(c0.get('start_on', False))         # starts switched off: turn the knob, as on a Vectrex
         self.pad_shortcuts = bool(c0.get('pad_shortcuts', c0.get('pad_browser', True)))   # stick + all four buttons held 1 s
         self.mouse_stick = bool(c0.get('mouse_stick', False))   # Vectrex > Mouse / touchpad steers player 1
+        self.gun_on = bool(os.environ.get('VECTREX_GUN_ON'))    # the lightgun (G): the mouse aims the game's own sight - gun.c
+                                                                # (off at the start; VECTREX_GUN_ON=1: on - tests)
+        self.gun_style = c0.get('gun_style', 'steer') if c0.get('gun_style') in ('steer', 'place') else 'steer'
+        gp = c0.get('gun_profiles', {})                         # (Lightgun calibration: md5 -> centre x y, left right up down, dead zone, speed-up)
+        self.gun_profiles = {k: v for k, v in gp.items() if isinstance(v, list) and len(v) == 8}   # (older: made before gun.c showed the
+                                                                #  game the whole range - not right; dropped) if isinstance(gp, dict) else {}
         self.smooth = bool(c0.get('smooth_motion', True))    # Smooth motion (on by default, 2026-10-28), see smooth_frame
         self.sm_buf = []
         self.sm_st = type('SmoothState', (), {})()     # (the alternate-halves check's memory)
@@ -3003,6 +3046,8 @@ class App:
             self.root.bind(k, lambda e: (self.toggle_art(), 'break')[1])
         for k in ('<Key-c>', '<Key-C>'):
             self.root.bind(k, lambda e: (self.toggle_case(), 'break')[1])
+        for k in ('<Key-g>', '<Key-G>'):                       # (G: the lightgun on / off - the owner, 2026-11-29)
+            self.root.bind(k, lambda e: (self.toggle_gun(), 'break')[1])
         self.items = []; self.item_col = []; self.shown = 0
         self.colors = ['#%02x%02x%02x' % (int(v * 190), int(v * 220), int(v * 255))
                        for v in [min(1.0, 0.30 + c / 127 * 0.85) for c in range(128)]]
@@ -3061,6 +3106,8 @@ class App:
         self.net_vl_want = bool(getattr(args, 'net_veclink', False))   # (--net-veclink: a VecLink game offered)
         if getattr(args, 'net_host', None) or getattr(args, 'net_join', None) or getattr(args, 'net_online', False):   # (online play: netplay.py)
             self.root.after(600, self.net_start)
+        if os.environ.get('VECTREX_TEST_GUNCAL'):              # (test: Lightgun calibration opened after n ms)
+            self.root.after(int(os.environ['VECTREX_TEST_GUNCAL']), self.gun_cal_window)
         if os.environ.get('VECTREX_TEST_ONLINE'):              # (test: the Online window opened, as from the menu)
             if os.environ['VECTREX_TEST_ONLINE'] != '1':       # (a name for the test: the window itself, not the name window)
                 self.gamer, self.gamer_ok = os.environ['VECTREX_TEST_ONLINE'], True
@@ -3366,6 +3413,14 @@ class App:
                  "Which controller and which keys each player uses, the stick's dead zone, and a test field.")
             check(m, 'Mouse steers player 1', '', lambda: self.mouse_stick, self.toggle_mouse_stick,
                   "The pointer's place on the picture is the stick (from the middle); left button = button 4, right = button 1.")
+            check(m, 'Lightgun', 'G', lambda: self.gun_on, self.toggle_gun,
+                  "The mouse aims the game's own sight (Star Hawk, Star Wars): point and fire - left button = button 4, right = 3, "
+                  "middle = 2. Other games: the mouse steers the stick. G switches back to the stick. Not online.")
+            for k, lbl, tip in (('steer', 'Lightgun: steer', "The stick moves the sight to the pointer, as fast as the game lets it - the game as it is."),
+                                ('place', 'Lightgun: place', "The sight jumps to the pointer at once - as a real lightgun; the game's sight is set directly.")):
+                check(m, lbl, '', lambda k=k: self.gun_style == k, lambda k=k: self.set_gun_style(k), tip)
+            item(m, 'Lightgun calibration...', '', self.gun_cal_window,
+                 "For a game whose sight sits where the stick is (Star Wars): click on the sight five times, fine-tune, save for this game.")
             check(m, 'TV mode shortcuts', '', lambda: self.pad_shortcuts, self.toggle_pad_shortcuts,
                   "From the sofa: hold the stick one way with all four buttons for a second - up: the ROM browser, down: RESET, left: port 2 VecVox / joystick, right: the overlay. Switch off for a game that uses that combination.")
             m.add_separator()
@@ -4685,12 +4740,16 @@ class App:
     def port1_state(self):
         """online: controller port 1 right of the cartridge (as on a Vectrex: P1 right, P2 left), its holder's name - in
         the room between the cartridge and RESET, so nothing in the strip moves when you go online"""
-        if not self.ports_shown() or not (self.ren and hasattr(self.ren, 'map')):
+        gun = not self.ports_shown() and self.gun_mode()       # (offline, the lightgun in: port 1 shows it - the owner, 2026-11-29)
+        if not (self.ports_shown() or gun) or not (self.ren and hasattr(self.ren, 'map')):
             return None
         if not (self.fps_on or self.cart_on or self.knob_on):
             return None
         x, y, r = self.cart_geom()
-        kx, ky, kr, rx = self.knob_geom()                       # (in the middle between the cartridge and RESET - where
+        kx, ky, kr, rx = self.knob_geom()
+        if gun:
+            cx = ((x + 1.3 * r) + (rx - 0.95 * kr)) / 2.0
+            return dict(cx=cx, cy=y, r=r, kind='lightgun', label='P1 PORT')                       # (in the middle between the cartridge and RESET - where
         cx = ((x + 1.3 * r) + (rx - 0.95 * kr)) / 2.0           #  nothing else is: the strip stays as it is)
         return dict(cx=cx, cy=y, r=r, kind='veclink' if self.vl_net() else 'off', label=self.port_label(1))
     def port_at(self, e):
@@ -4704,6 +4763,9 @@ class App:
         joystick -> VecVox -> VecVoice -> 3D Imager -> light pen -> joystick (without the speech ROM: joystick -> 3D
         Imager -> light pen -> joystick)"""
         k = self.port_at(e)
+        if k == 1 and not self.ports_shown() and self.gun_mode():   # (the lightgun in port 1: a click, the stick again - as G)
+            self.toggle_gun()
+            return 'break'
         if k and self.ports_shown():
             if getattr(self, 'net_game', None):
                 self.take_port(k)
@@ -4887,7 +4949,7 @@ class App:
         rdir = os.path.join(top, ':recent')
         def kind_of_(p):
             ext = os.path.splitext(p)[1].lower()
-            return 'um2' if ext == '.um2' else 'pit' if ext in ('.img', '.pit') else 'rom'
+            return 'um2' if ext in ('.um2', '.uvp') else 'pit' if ext in ('.img', '.pit') else 'rom'
         if os.path.abspath(d) == os.path.abspath(rdir):          # (Recent: the last games played, the newest first)
             out.append(('BACK', top, 'up'))
             for g in getattr(self, 'recent', []):
@@ -4905,11 +4967,11 @@ class App:
             return out
         def is_rom(p):
             ext = os.path.splitext(p)[1].lower()
-            return (ext in self.ROM_EXT or (ext == '.um2' and getattr(self, 'show_um2', True))
+            return (ext in self.ROM_EXT or (ext in ('.um2', '.uvp') and getattr(self, 'show_um2', True))
                     or (ext in ('.img', '.pit') and PITREX_UI))
         def kind_of(p):                                         # (a UVMC2 game, a PiTrex program: tinted in the list)
             ext = os.path.splitext(p)[1].lower()
-            return 'um2' if ext == '.um2' else 'pit' if ext in ('.img', '.pit') else 'rom'
+            return 'um2' if ext in ('.um2', '.uvp') else 'pit' if ext in ('.img', '.pit') else 'rom'
         alias = {}                                              # (a Finder alias / Windows shortcut: what it points to)
         for f in names:
             p = os.path.join(d, f)
@@ -5307,6 +5369,8 @@ class App:
         e = self.px_event(e)
         if self.browser:
             return self.browser_click(e)
+        if self.gun_cal_pick(e):                                # (Lightgun calibration: where the sight is)
+            return 'break'
         if self.cart_state() and math.hypot(e.x - self.cart_geom()[0], e.y - self.cart_geom()[1]) <= 1.3 * self.cart_geom()[2]:
             return self.open_browser()
         if self.port2_click(e):
@@ -5314,7 +5378,7 @@ class App:
         if self.osd_hit(e):                                     # (the OSD: the Config window)
             return self.open_deck()
         hit = self.knob_hit(e)
-        if not self.mouse_stick and not hit and self.usb_live():  # (a UVMC2: the USB mouse's left button)
+        if not (self.mouse_stick or self.gun_mode()) and not hit and self.usb_live():  # (a UVMC2: the USB mouse's left button)
             pl, pt, pr, pb = self.pic_rect()
             if pl <= e.x <= pr and pt <= e.y <= pb:
                 return self.mouse_button(1, True)
@@ -5324,7 +5388,8 @@ class App:
                 self.pen_update(e)
                 self.mouse_button(1, True)
                 return 'break'
-        if self.mouse_stick and self.run.power and not hit:      # (steering with the mouse: a click on the picture fires)
+        if (self.mouse_stick or self.gun_mode()) and self.run.power and not hit:   # (steering with the mouse, the lightgun:
+                                                                #  a click on the picture fires)
             pl, pt, pr, pb = self.pic_rect()
             if pl <= e.x <= pr and pt <= e.y <= pb:
                 return self.mouse_button(1, True)
@@ -7807,6 +7872,11 @@ class App:
     def restart(self, rom):
         """swap the cartridge and power-cycle the Vectrex inside this window: the window, full screen,
         sound and settings stay; the screen goes black until the new game draws"""
+        if rom and rom.lower().endswith('.uvp'):               # (a package: installed on the card, its game runs -
+            try:                                                #  one that cannot: the game stays)
+                rom = uvp_rom(os.path.abspath(rom))
+            except (ValueError, OSError) as e:
+                self.rom_error('%s:\n%s' % (os.path.basename(rom), e)); return
         if rom and rom.lower().endswith('.v4e'):               # (a .v4e that cannot run here: the game stays)
             try:
                 v4e_rom(os.path.abspath(rom))
@@ -8643,7 +8713,7 @@ class App:
         from tkinter import filedialog
         start = os.path.dirname(os.path.abspath(self.args.rom)) if self.args.rom else ROOT
         fn = filedialog.askopenfilename(parent=self.root, title='Open a Vectrex ROM', initialdir=start,
-                                        filetypes=[('Vectrex ROM', '*.bin *.vec *.gam *.rom *.v4e' + (' *.um2' if getattr(self, 'show_um2', True) else '')), ('All files', '*.*')])
+                                        filetypes=[('Vectrex ROM', '*.bin *.vec *.gam *.rom *.v4e' + (' *.um2 *.uvp' if getattr(self, 'show_um2', True) else '')), ('All files', '*.*')])
         if fn:
             self.restart(fn)
         return 'break'
@@ -8992,7 +9062,7 @@ class App:
         if fn:
             self.restart(fn)
         return 'break'
-    GAME_EXT = ('.bin', '.vec', '.gam', '.rom', '.v4e', '.um2', '.img', '.pit')
+    GAME_EXT = ('.bin', '.vec', '.gam', '.rom', '.v4e', '.um2', '.uvp', '.img', '.pit')
     def win_hooks(self):
         """Windows: the window takes files dropped on it (WM_DROPFILES), and its close button closes the emulator
         even while a menu or a message has the mouse (Tk would only beep). Both noted here and handled in tick."""
@@ -9085,7 +9155,7 @@ class App:
         from tkinter import filedialog
         start = os.path.dirname(os.path.abspath(self.args.rom)) if self.args.rom else os.path.join(ROOT, 'roms')
         fn = filedialog.askopenfilename(parent=self.root, title='Open an Ultimate Vectrex Multicart 2 game', initialdir=start,
-                                        filetypes=[('UVMC2 game', '*.um2'), ('All files', '*.*')])
+                                        filetypes=[('UVMC2 game', '*.um2 *.uvp'), ('All files', '*.*')])
         if fn:
             self.restart(fn)
         return 'break'
@@ -9187,6 +9257,8 @@ class App:
         d['start_on'] = getattr(self, 'start_on', False)
         d['pad_shortcuts'] = getattr(self, 'pad_shortcuts', True)
         d['mouse_stick'] = getattr(self, 'mouse_stick', False)
+        d['gun_style'] = getattr(self, 'gun_style', 'steer')
+        d['gun_profiles'] = getattr(self, 'gun_profiles', {})
         d['usb_hid'] = getattr(self, 'usb_hid', True)
         d['uvm2_mode'] = getattr(self, 'uvm2_mode', 'exact')
         d['imager_note'] = getattr(self, 'imager_note', True)
@@ -9342,6 +9414,198 @@ class App:
             for w in (self.root, self.screen):
                 w.configure(cursor=c)
 
+    def gun_mode(self):
+        """the lightgun's mode for the core (gun.c): 0 off, 1 steer, 2 place - never online"""
+        if not self.gun_on or getattr(self, 'net_game', None) or getattr(self, 'net_pending', None):
+            return 0
+        return 2 if self.gun_style == 'place' else 1
+    def gun_send(self):
+        """the lightgun to the Runner: the mode and where the pointer is (the lines' units, as the light pen's)"""
+        mode = self.gun_mode()
+        xy = getattr(self, 'gun_xy', None)
+        self.run.gun = (float(mode), xy[0], xy[1], self.gun_profile()) if mode and xy else None
+    GUN_BUILTIN = ((b'starwars.zip', 'Star Wars', (16560.0, 23640.0, 141.0, 142.0, 145.0, 142.5, 16.5, 2.0)),)   # (measured 2026-11-29,
+                                                                #  the stick's whole range shown first - gun.c; its dead zone: 16 steps; speed-up 2)
+    def gun_game(self):
+        """the running game's key for its calibration (the file's md5) and its built-in profile ((name, values) or None) -
+        a UVMC2 game by the arcade ROM its .um2 loads"""
+        rom = getattr(self.args, 'rom', None) or ''
+        if getattr(self, 'gun_game_rom', None) != rom:
+            key, bi = None, None
+            if rom and os.path.isfile(rom):
+                try:
+                    with open(rom, 'rb') as f: data = f.read()
+                except OSError:
+                    data = b''
+                import hashlib
+                key = hashlib.md5(data).hexdigest() if data else None
+                if rom.lower().endswith('.um2'):
+                    bi = next(((n, v) for tag, n, v in self.GUN_BUILTIN if tag in data), None)
+            self.gun_game_rom, self.gun_game_info = rom, (key, bi)
+        return self.gun_game_info
+    def gun_profile(self):
+        """a position game's lightgun (gun.c 34-40): the calibration window's values, this game's saved ones, the built-in
+        ones - or None (the sight follows the stick's speed: Star Hawk, gun.c's own table)"""
+        if getattr(self, 'gun_cal', None) is not None:
+            return tuple(self.gun_cal)
+        key, bi = self.gun_game()
+        v = self.gun_profiles.get(key) if key else None
+        return tuple(float(x) for x in v) if v else (bi[1] if bi else None)   # (7th: the dead zone, 8th: the speed-up)
+    def gun_cal_pick(self, e):
+        """Lightgun calibration: a click on the picture while a step waits - where the sight is"""
+        cw = getattr(self, 'gun_cal_wait', None)
+        if not cw:
+            return False
+        pl, pt, pr, pb = self.pic_rect()
+        if not (pl <= e.x <= pr and pt <= e.y <= pb):
+            return False
+        x, y = self.ren.window_to_vectrex(e.x, e.y)
+        if getattr(self.core, 'picture', None) is not None:
+            x, y = picture_undo(self.core.picture, x, y)
+        cw(x, y)
+        return True
+    def gun_cal_window(self):
+        """Controls > Lightgun calibration: for a game whose sight sits where the stick is (Star Wars, Empire) - where
+        the sight is with the stick centred and how far a stick step moves it each way. Calibrate holds the stick still
+        five times (centre, left, right, up, down) and the player clicks on the sight; the sliders fine-tune; kept per game"""
+        if getattr(self, 'gcal_win', None):
+            try: self.gcal_win.lift(); return
+            except tk.TclError: pass
+        if getattr(self, 'net_game', None) or getattr(self, 'net_pending', None):
+            self.flash('LIGHTGUN', 'NOT IN ONLINE PLAY'); return
+        key, bi = self.gun_game()
+        if not key:
+            self.flash('LIGHTGUN CALIBRATION', 'START A GAME FIRST'); return
+        g, bg, f9 = deck.G, deck.PANEL, (MONO, 9)
+        t = tk.Toplevel(self.root, bg=bg, highlightthickness=1, highlightbackground=deck.EDGE2); self.gcal_win = t
+        t.withdraw(); t.title('Lightgun calibration'); t.transient(self.root); t.resizable(False, False)
+        name = os.path.splitext(os.path.basename(self.args.rom))[0]
+        tk.Label(t, text='Lightgun calibration   ' + name, fg=g, bg=bg, font=(MONO, 10, 'bold'), anchor='w').pack(fill='x', padx=10, pady=(8, 0))
+        tk.Label(t, text="For games whose sight sits where the stick is (Star Wars). Calibrate: the stick is held still\n"
+                         "five times - click on the middle of the sight each time.",
+                 fg=deck.DIM, bg=bg, font=f9, anchor='w', justify='left').pack(fill='x', padx=10, pady=(2, 4))
+        status = tk.Label(t, fg=deck.DIM, bg=bg, font=f9, anchor='w'); status.pack(fill='x', padx=10)
+        step = tk.Label(t, text='', fg=g, bg=bg, font=(MONO, 10, 'bold'), anchor='w'); step.pack(fill='x', padx=10, pady=(2, 4))
+        DEF = (16500.0, 20500.0, 150.0, 150.0, 150.0, 150.0, 0.0, 1.0)
+        def shown():                                            # (what the sliders show: the live values, else the profile)
+            return list(self.gun_cal if self.gun_cal is not None else (self.gun_profile() or DEF))
+        def from_where():
+            if self.gun_cal is not None: return 'changed - not saved yet'
+            if key in self.gun_profiles: return 'saved for this game'
+            if bi: return 'built in: ' + bi[0]
+            return 'not set: the lightgun works as without it (Star Hawk aims by itself)'
+        self.gun_cal = None
+        if not self.gun_on:                                     # (the lightgun in: the sight follows the pointer as it is set)
+            self.toggle_gun()
+        rows = tk.Frame(t, bg=bg); rows.pack(anchor='w', padx=10, pady=2)
+        busy, scs = [False], []
+        fmt = lambda i, v: '%.1f' % v if i >= 6 else '%d' % round(v)
+        def moved(i, lab, res):
+            def f(p):
+                if busy[0] or abs(float(p) - shown()[i]) < res: return   # (Tk's late echo of sync's set: no change)
+                if self.gun_cal is None: self.gun_cal = shown()
+                self.gun_cal[i] = float(p); lab.configure(text=fmt(i, float(p)))
+                status.configure(text=from_where()); self.gun_send()
+            return f
+        for r, (lbl, i, lo, hi, res) in enumerate((('Centre X', 0, 0, 33000, 10), ('Centre Y', 1, 0, 41000, 10),
+                                                    ('Left', 2, 20, 600, 1), ('Right', 3, 20, 600, 1),
+                                                    ('Up', 4, 20, 600, 1), ('Down', 5, 20, 600, 1), ('Dead zone', 6, 0, 40, 0.5),
+                                                    ('Speed-up', 7, 1, 3, 0.1))):
+            if r in (2, 6, 7):
+                tk.Label(rows, text='how far one stick step moves the sight:' if r == 2 else
+                         "the game's own dead zone (stick steps the sight ignores):" if r == 6 else
+                         "a sight the game glides there: pushed on (1: off, 2: Star Wars):", fg=deck.DIM, bg=bg, font=f9,
+                         anchor='w').grid(row=r * 2 - 1, column=0, columnspan=3, sticky='w', pady=(6, 0))
+            tk.Label(rows, text=lbl, fg=g, bg=bg, font=f9, width=9, anchor='w').grid(row=r * 2, column=0, sticky='w')
+            lab = tk.Label(rows, fg=g, bg=bg, font=f9, width=6, anchor='e')
+            sc = tk.Scale(rows, from_=lo, to=hi, resolution=res, orient='horizontal', length=320, showvalue=0, bg=g, fg=g,
+                          troughcolor='#123', highlightthickness=0, activebackground='#8cb', sliderrelief='flat', bd=0,
+                          width=14, sliderlength=20, command=moved(i, lab, res))
+            sc.grid(row=r * 2, column=1, pady=2); lab.grid(row=r * 2, column=2, sticky='e')
+            scs.append((sc, lab))
+        def sync():
+            busy[0] = True
+            for i, (sc, lab) in enumerate(scs):
+                v = shown()[i]; sc.set(v); lab.configure(text=fmt(i, v))
+            busy[0] = False; status.configure(text=from_where())
+        STEPS = (('stick centred', 0, 0), ('stick left', -48, 0), ('stick right', 48, 0), ('stick up', 0, 48), ('stick down', 0, -48))
+        cal = dict(n=None, pts=[])
+        def show_step():                                        # (the game glides its sight over (Star Wars: some 0.8 s) -
+            s_ = STEPS[cal['n']]                                #  clicks before it is there are not taken)
+            self.run.cal_stick = (s_[1], s_[2])
+            cal['at'] = time.perf_counter() + 1.5
+            step.configure(text='%d / 5   %s: wait...' % (cal['n'] + 1, s_[0]))
+            n = cal['n']
+            t.after(1500, lambda: cal['n'] == n and step.winfo_exists() and
+                    step.configure(text='%d / 5   %s: click on the sight   (Esc: stop)' % (n + 1, s_[0])))
+        def picked(x, y):
+            if time.perf_counter() < cal.get('at', 0):
+                return
+            cal['pts'].append((x, y)); cal['n'] += 1
+            if cal['n'] < len(STEPS):
+                return show_step()
+            stop()
+            (cx, cy), l, r_, u, d = cal['pts']
+            v = [cx, cy, (cx - l[0]) / 48.0, (r_[0] - cx) / 48.0, (cy - u[1]) / 48.0, (d[1] - cy) / 48.0]
+            if min(v[2:]) < 5:
+                step.configure(text='the sight did not follow the stick - not a game for this'); return
+            self.gun_cal = [round(x_, 1) for x_ in v[:2]] + [round(max(20.0, min(600.0, x_)), 1) for x_ in v[2:]] + shown()[6:8]
+            sync(); self.gun_send()
+            step.configure(text='done - try it with the mouse, then save')
+        def calibrate():
+            if not self.run.power:
+                step.configure(text='switch the Vectrex on first'); return
+            cal['n'], cal['pts'] = 0, []
+            self.gun_cal_wait = picked
+            self.run.cal_stick = (127, 127)                     # (first the stick's whole range: a game that learns it -
+            t.after(150, lambda: cal['n'] == 0 and setattr(self.run, 'cal_stick', (-127, -127)))   #  Star Wars - is
+            t.after(300, lambda: cal['n'] == 0 and show_step()) #  measured as it plays)
+            cal['at'] = time.perf_counter() + 9
+        def stop():
+            cal['n'] = None; self.gun_cal_wait = None; self.run.cal_stick = None
+        def save():
+            self.gun_profiles[key] = list(shown()); self.gun_cal = None
+            self.save_settings(); sync(); self.gun_send()
+            step.configure(text='saved for this game')
+        def reset():
+            stop(); self.gun_profiles.pop(key, None); self.gun_cal = None
+            self.save_settings(); sync(); self.gun_send()
+            step.configure(text='back to ' + ('the built-in values' if bi else 'no calibration'))
+        def close(e=None):
+            stop(); self.gun_cal = None; self.gun_send()
+            self.gcal_win = None
+            try: t.destroy()
+            except tk.TclError: pass
+            return 'break'
+        def esc(e=None):
+            if cal['n'] is not None:
+                stop(); step.configure(text='stopped'); return 'break'
+            return close()
+        bf = tk.Frame(t, bg=bg); bf.pack(fill='x', padx=10, pady=(6, 10))
+        deck._button(bf, 'Calibrate', calibrate, self, on=True).pack(side='left')
+        deck._button(bf, 'Save for this game', save, self).pack(side='left', padx=(8, 0))
+        deck._button(bf, 'Reset', reset, self).pack(side='left', padx=(8, 0))
+        deck._button(bf, 'Close', close, self).pack(side='right')
+        t.bind('<Escape>', esc); t.protocol('WM_DELETE_WINDOW', close)
+        sync()
+        deck.place(t, 'gun_cal', self)
+    def toggle_gun(self):
+        """G: the lightgun on / off - the mouse aims the game's own sight (Tony via the owner, 2026-11-29)"""
+        if getattr(self, 'net_game', None) or getattr(self, 'net_pending', None):
+            self.gun_on = False; self.gun_send()
+            self.flash('LIGHTGUN', 'NOT IN ONLINE PLAY')
+            return
+        self.gun_on = not self.gun_on
+        self.mouse_btn = 0; self.inp.mouse = None
+        self.gun_send()
+        self.flash(*(('LIGHTGUN: %s' % self.gun_style.upper(), 'G: THE STICK AGAIN') if self.gun_on else ('STICK', 'G: THE LIGHTGUN')))
+        self.pointer_moved()
+    def set_gun_style(self, k):
+        self.gun_style = k
+        self.save_settings()
+        self.gun_send()
+        if self.gun_on:
+            self.flash('LIGHTGUN: %s' % k.upper(), 'G: THE STICK AGAIN')
     def toggle_mouse_stick(self):
         """Vectrex > Mouse / touchpad steers player 1: the pointer's place on the picture is the stick (from the
         middle; a third of the picture's width away = all the way), left button = button 4, right = button 1"""
@@ -9863,7 +10127,7 @@ class App:
         self.pen_sent = touch
         self.pen_over = on
     def mouse_moved(self, e):
-        if e is not None and not self.mouse_stick and self.usb_live():     # (a UVMC2: the USB mouse moves)
+        if e is not None and not (self.mouse_stick or self.gun_mode()) and self.usb_live():     # (a UVMC2: the USB mouse moves)
             p = (e.x_root, e.y_root)
             if self.usb_last:
                 # (VecOS moves its pointer ~0.0015 picture heights per mouse step: scaled so it follows the PC's
@@ -9884,10 +10148,16 @@ class App:
                 self.pen_xy = None
             self.pen_update(self.px_event(e) if e is not None else None)
             return
-        if not self.mouse_stick or not self.run.power or self.browser or e is None:
+        steer = self.mouse_stick or self.gun_mode()             # (the lightgun: the pointer steers the stick too - menus,
+        if not steer or not self.run.power or self.browser or e is None:   #  games without a sight it knows)
             self.inp.mouse = None if not getattr(self, 'mouse_btn', 0) else (0, 0, self.mouse_btn)
             return
         e = self.px_event(e)
+        if self.gun_mode():                                     # (the lightgun: where the pointer is, as the light pen sees it)
+            x, y = self.ren.window_to_vectrex(e.x, e.y)
+            if getattr(self.core, 'picture', None) is not None:
+                x, y = picture_undo(self.core.picture, x, y)
+            self.gun_xy = (x, y); self.gun_send()
         pl, pt, pr, pb = self.pic_rect()
         rad = (pr - pl) / 3.0
         f = lambda d: int(max(-127, min(127, 0 if abs(d) < 0.08 else d * 127)))
@@ -9902,14 +10172,15 @@ class App:
             self.pen_btn = pb_
             self.inp.mouse = (0, 0, pb_) if pb_ else None
             return None
-        if not self.mouse_stick and self.usb_live():
+        if not (self.mouse_stick or self.gun_mode()) and self.usb_live():
             bit = {1: 1, 3: 2, 2: 4}.get(b, 0)
             self.usb_btn = (self.usb_btn | bit) if down else (self.usb_btn & ~bit)
             self.core.usb_mouse_move(self.usb_btn)
             return None
-        if not self.mouse_stick or not self.run.power or self.browser:
+        if not (self.mouse_stick or self.gun_mode()) or not self.run.power or self.browser:
             return None
-        bit = 8 if b == 1 else 1
+        bit = (8 if b == 1 else 4 if b == 3 else 2) if self.gun_mode() else (8 if b == 1 else 1)   # (the lightgun: left 4 - fire, right 3,
+                                                                #  middle 2 - the owner, 2026-11-29)
         self.mouse_btn = (getattr(self, 'mouse_btn', 0) | bit) if down else (getattr(self, 'mouse_btn', 0) & ~bit)
         ms = self.inp.mouse or (0, 0, 0)
         self.inp.mouse = (ms[0], ms[1], self.mouse_btn)
@@ -9951,7 +10222,8 @@ class App:
             except (tk.TclError, AttributeError):
                 pass
         self.set_cursor('hand2' if getattr(self, 'hand_hover', False) or getattr(self, 'kdrag', None) else
-                        self.pen_cursor() if self.pen_live() else '')   # (the light pen: a pen, its tip the hot spot)
+                        self.pen_cursor() if self.pen_live() else 'crosshair' if self.gun_mode() else '')   # (the light pen: a pen,
+                                                                #  its tip the hot spot; the lightgun: a thin cross)
         if getattr(self, 'hide_job', None):
             self.root.after_cancel(self.hide_job); self.hide_job = None
         if self.full:

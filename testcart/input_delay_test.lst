@@ -1,0 +1,50 @@
+                      (ut_delay_test.asm):00001         ; input_delay_test.asm - Input Delay Test: the screen dark, a bright square (six lines) while any of player 1's
+                      (ut_delay_test.asm):00002         ; buttons is held. The phone apps time a press from the button's own event to the first picture with the square
+                      (ut_delay_test.asm):00003         ; and to the glass (Android: the app's log, "input delay"). The owner, 2026-11-25.
+                      (ut_delay_test.asm):00004         ; Build: lwasm --format=raw -o input_delay_test_raw.bin input_delay_test.asm, then padded (make_input_delay_test.py).
+                      (ut_delay_test.asm):00005         
+     F192             (ut_delay_test.asm):00006         Wait_Recal      equ $F192
+     F1BA             (ut_delay_test.asm):00007         Read_Btns       equ $F1BA
+     F2AB             (ut_delay_test.asm):00008         Intensity_a     equ $F2AB
+     F312             (ut_delay_test.asm):00009         Moveto_d        equ $F312
+     F354             (ut_delay_test.asm):00010         Reset0Ref       equ $F354
+     F3DF             (ut_delay_test.asm):00011         Draw_Line_d     equ $F3DF
+     C80F             (ut_delay_test.asm):00012         Vec_Btn_State   equ $C80F
+                      (ut_delay_test.asm):00013         
+                      (ut_delay_test.asm):00014                 org     $0000
+0000 6720474345203230 (ut_delay_test.asm):00015                 fcc     "g GCE 2026"
+     3236
+000A 80               (ut_delay_test.asm):00016                 fcb     $80
+000B FD0D             (ut_delay_test.asm):00017                 fdb     $FD0D
+000D F85020AA         (ut_delay_test.asm):00018                 fcb     $F8,$50,$20,-$56
+0011 494E505554204445 (ut_delay_test.asm):00019                 fcc     "INPUT DELAY"
+     4C4159
+001C 80               (ut_delay_test.asm):00020                 fcb     $80
+001D 00               (ut_delay_test.asm):00021                 fcb     0
+                      (ut_delay_test.asm):00022         
+001E                  (ut_delay_test.asm):00023         Main:
+001E BDF192           (ut_delay_test.asm):00024                 jsr     Wait_Recal          ; (the frame: the BIOS waits for timer 2, DP = $D0)
+0021 BDF1BA           (ut_delay_test.asm):00025                 jsr     Read_Btns           ; (the buttons now: Vec_Btn_State, held ones set)
+0024 B6C80F           (ut_delay_test.asm):00026                 lda     Vec_Btn_State
+0027 840F             (ut_delay_test.asm):00027                 anda    #$0F                ; (player 1's four)
+0029 27F3             (ut_delay_test.asm):00028                 beq     Main                ; (none held: nothing drawn - the screen dark)
+002B BDF354           (ut_delay_test.asm):00029                 jsr     Reset0Ref
+002E 867F             (ut_delay_test.asm):00030                 lda     #$7F
+0030 BDF2AB           (ut_delay_test.asm):00031                 jsr     Intensity_a
+0033 867F             (ut_delay_test.asm):00032                 lda     #$7F
+0035 9704             (ut_delay_test.asm):00033                 sta     <$04                ; (scale $7F)
+0037 CCC0C0           (ut_delay_test.asm):00034                 ldd     #$C0C0              ; (to the square's lower left: y -64, x -64)
+003A BDF312           (ut_delay_test.asm):00035                 jsr     Moveto_d
+003D CC7F00           (ut_delay_test.asm):00036                 ldd     #$7F00              ; (up)
+0040 BDF3DF           (ut_delay_test.asm):00037                 jsr     Draw_Line_d
+0043 CC007F           (ut_delay_test.asm):00038                 ldd     #$007F              ; (right)
+0046 BDF3DF           (ut_delay_test.asm):00039                 jsr     Draw_Line_d
+0049 CC8100           (ut_delay_test.asm):00040                 ldd     #$8100              ; (down)
+004C BDF3DF           (ut_delay_test.asm):00041                 jsr     Draw_Line_d
+004F CC0081           (ut_delay_test.asm):00042                 ldd     #$0081              ; (left)
+0052 BDF3DF           (ut_delay_test.asm):00043                 jsr     Draw_Line_d
+0055 CC7F7F           (ut_delay_test.asm):00044                 ldd     #$7F7F              ; (a diagonal across)
+0058 BDF3DF           (ut_delay_test.asm):00045                 jsr     Draw_Line_d
+005B CC8100           (ut_delay_test.asm):00046                 ldd     #$8100              ; (down the right side again)
+005E BDF3DF           (ut_delay_test.asm):00047                 jsr     Draw_Line_d
+0061 20BB             (ut_delay_test.asm):00048                 bra     Main

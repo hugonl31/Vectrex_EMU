@@ -4,6 +4,22 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.0.0
+- UVMC2: load a .uvp package like a game - installed, then played
+- The library lists .uvp files from roms under UVMC2
+- SD card: files a game deletes are deleted in the card folder too
+- RetroArch, apps: card files you delete no longer come back
+
+## v1.9.9
+- The Android app: Vectrex_EMU-android.apk on the release page
+- EmuVR: VR brightness lifts faint light, white stays white
+- EmuVR: look.txt sets vrlift and trailbright, read live
+
+## v1.9.8
+- PC: lightgun - press G, the mouse aims the game's sight
+- Star Hawk: steer or place the sight; Star Wars: works as is
+- Lightgun calibration for other games (Empire Strikes Back)
+
 ## v1.9.7
 - 3D Imager: Centre eye, the new default - aim from between the eyes
 - 3D Imager: a spin-up note while the disc comes up to speed

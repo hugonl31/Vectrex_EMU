@@ -414,7 +414,7 @@ final class Getter {
 		allTick = Screens.withTick (m, all);
 		p.foot ("Files already there are kept. The box art for 112 games comes with the app; the full set has 280. The PiTrex's SD card (190 MB) and the full box art (96 MB) are large: best on Wi-Fi.");
 		p.header ("Your own files");
-		p.row ("Add files...", "Games (.bin, .vec, a zip of them), UVMC2 games (.um2), the speech ROM, a PiTrex SD card zip", () -> pick (m));
+		p.row ("Add files...", "Games (.bin, .vec, a zip of them), UVMC2 games (.um2, .uvp), the speech ROM, a PiTrex SD card zip", () -> pick (m));
 		p.header ("Notice");
 		p.foot (DISCLAIMER);
 		rows = det; ticked (m, have); m.push (p); return p;
@@ -489,14 +489,15 @@ final class Getter {
 	static int importGames (Main m, String name, byte[] d, int depth) throws IOException
 	{
 		String low = name.toLowerCase (Locale.ROOT);
-		if (low.endsWith (".um2") || low.endsWith (".v4e")) {   /* (as it is: a UVMC2 game, a Vec4ever file - as the iOS app's) */
+		if (low.endsWith (".um2") || low.endsWith (".uvp") || low.endsWith (".v4e")) {   /* (as it is: a UVMC2 game, a UVMC2 game's package (a zip: not
+		                                                                                  opened - the core installs it), a Vec4ever file - as the iOS app's) */
 			File out = new File (roms (m), "Imported/" + new File (name).getName ()); if (out.exists ()) return 0;
 			out.getParentFile ().mkdirs (); try (OutputStream o = new FileOutputStream (out)) { o.write (d); } return 1; }
 		if (isZip (d)) { int n = 0;
 			try (ZipInputStream z = new ZipInputStream (new java.io.ByteArrayInputStream (d))) { ZipEntry e;
 				while ((e = z.getNextEntry ()) != null) if (!e.isDirectory ()) { String en = e.getName ().replace ('\\', '/'); byte[] b = Pack.read (z);
 					String el = en.toLowerCase (Locale.ROOT);
-					if (el.endsWith (".zip") && depth < 2) n += importGames (m, en, b, depth + 1); else if (romExt (en) || el.endsWith (".um2") || el.endsWith (".v4e")) n += importGames (m, en, b, depth + 1); } }
+					if (el.endsWith (".zip") && depth < 2) n += importGames (m, en, b, depth + 1); else if (romExt (en) || el.endsWith (".um2") || el.endsWith (".uvp") || el.endsWith (".v4e")) n += importGames (m, en, b, depth + 1); } }
 			return n; }
 		return romExt (name) ? importOne (m, name, d) : 0;
 	}

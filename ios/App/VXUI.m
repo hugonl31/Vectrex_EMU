@@ -674,10 +674,10 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 - (void) scan
 {
 	NSMutableArray *a = [NSMutableArray array]; NSString *roms = [vxa_docs () stringByAppendingPathComponent:@"roms"];
-	NSSet *ext = [NSSet setWithArray:@[ @"bin", @"vec", @"gam", @"um2", @"v4e" ]];
+	NSSet *ext = [NSSet setWithArray:@[ @"bin", @"vec", @"gam", @"um2", @"uvp", @"v4e" ]];
 	for (NSString *rel in [NSFileManager.defaultManager enumeratorAtPath:roms]) {
 		if (![ext containsObject:rel.pathExtension.lowercaseString]) continue;
-		NSString *kind = [rel.pathExtension.lowercaseString isEqualToString:@"um2"] ? @"UVMC2" : [rel hasPrefix:@"Tests/"] ? @"Tests" : @"Games";
+		NSString *kind = [@[ @"um2", @"uvp" ] containsObject:rel.pathExtension.lowercaseString] ? @"UVMC2" : [rel hasPrefix:@"Tests/"] ? @"Tests" : @"Games";
 		[a addObject:@{ @"name": rel.lastPathComponent.stringByDeletingPathExtension, @"path": [roms stringByAppendingPathComponent:rel], @"kind": kind }]; }
 	NSString *px = [vxa_docs () stringByAppendingPathComponent:@"system/vectrex_emu/pitrex/pitrex.img"];
 	if ([NSFileManager.defaultManager fileExistsAtPath:px]) [a addObject:@{ @"name": @"PiTrex", @"path": px, @"kind": @"PiTrex" }];
@@ -695,7 +695,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 }
 - (void) documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
 {
-	NSSet *ext = [NSSet setWithArray:@[ @"bin", @"vec", @"gam", @"um2", @"v4e", @"rom" ]];
+	NSSet *ext = [NSSet setWithArray:@[ @"bin", @"vec", @"gam", @"um2", @"uvp", @"v4e", @"rom" ]];
 	NSString *dir = [[vxa_docs () stringByAppendingPathComponent:@"roms"] stringByAppendingPathComponent:@"Imported"];
 	[NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
 	int added = 0, skipped = 0;
@@ -705,7 +705,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 		if ([NSFileManager.defaultManager copyItemAtPath:u.path toPath:to error:nil]) added++; else skipped++; }
 	ulog ([NSString stringWithFormat:@"library: %d games imported, %d skipped", added, skipped]);
 	[self scan]; [self applyFilter];
-	VToast (self, skipped ? [NSString stringWithFormat:@"Added %d - %d not a Vectrex game (.bin .vec .gam .um2)", added, skipped] : [NSString stringWithFormat:@"Added %d game%@", added, added == 1 ? @"" : @"s"]);
+	VToast (self, skipped ? [NSString stringWithFormat:@"Added %d - %d not a Vectrex game (.bin .vec .gam .um2 .uvp)", added, skipped] : [NSString stringWithFormat:@"Added %d game%@", added, added == 1 ? @"" : @"s"]);
 }
 - (void) applyFilter
 {
@@ -910,7 +910,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *s) { (void) s;
 		NSMutableArray *acts = [NSMutableArray arrayWithObject:[UIAction actionWithTitle:@"Play" image:[UIImage systemImageNamed:@"play.fill"] identifier:nil handler:^(UIAction *a) { (void) a;
 			vxa_load (g[@"path"]); [ws dismissViewControllerAnimated:YES completion:^{ vxa_hold (0); }]; }]];
-		if ([[g[@"path"] pathExtension].lowercaseString isEqualToString:@"um2"])   /* (a UVMC2 game: its calibration screen - buttons 2 + 3 held at its start) */
+		if ([@[ @"um2", @"uvp" ] containsObject:[g[@"path"] pathExtension].lowercaseString])   /* (a UVMC2 game: its calibration screen - buttons 2 + 3 held at its start) */
 			[acts addObject:[UIAction actionWithTitle:@"Calibration (2 + 3 held)" image:[UIImage systemImageNamed:@"slider.horizontal.3"] identifier:nil handler:^(UIAction *a) { (void) a;
 				extern void vxa_load_cal (NSString *); vxa_load_cal (g[@"path"]); [ws dismissViewControllerAnimated:YES completion:^{ vxa_hold (0); }]; }]];
 		return [UIMenu menuWithTitle:g[@"name"] children:acts]; }];
@@ -1100,7 +1100,7 @@ static void vxu_release (UIViewController *game)
 	[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"app.welcomed"]; ulog (@"ready-to-play shown");
 	UIViewController *r = [UIViewController new]; r.view.backgroundColor = VX_BG; r.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 	NSString *d = vxa_docs (); NSFileManager *fm = NSFileManager.defaultManager; int games = 0;
-	for (NSString *f in [fm enumeratorAtPath:[d stringByAppendingPathComponent:@"roms"]]) if ([@[ @"bin", @"vec", @"um2" ] containsObject:f.pathExtension.lowercaseString] && ![f hasPrefix:@"Tests/"]) games++;
+	for (NSString *f in [fm enumeratorAtPath:[d stringByAppendingPathComponent:@"roms"]]) if ([@[ @"bin", @"vec", @"um2", @"uvp" ] containsObject:f.pathExtension.lowercaseString] && ![f hasPrefix:@"Tests/"]) games++;
 	NSArray *rows = @[
 		@[ @"Vectrex BIOS", [fm fileExistsAtPath:[d stringByAppendingPathComponent:@"system/vectrex_emu/bios.bin"]] ? @"Ready" : @"Built in" ],
 		@[ @"Games", [NSString stringWithFormat:@"%d, with overlays", games] ],

@@ -328,7 +328,7 @@ static const char *GPU_FS_B =
 	"        c = sqrt(c * c + add * add) * g;\n"
 	"        if (cse > 0.5) c += sdg > -3.0 * pxs ? plastic(gd, tgt, sdg) : vec3((hash(gl_FragCoord.xy) - hash(gl_FragCoord.xy + 7.31)) / 255.0);\n"
 	"    }\n"
-	"    if (vrk != 1.0) c = min(c * vrk, vec3(1.0));\n"
+	"    if (vrk != 1.0) c = min(vrk * c / (1.0 + (vrk - 1.0) * c), vec3(1.0));\n"   /* (EmuVR's VR brightness: the soft lift - 0.40) */
 	"    fragc = vec4(c, 1.0);\n"
 	"}\n";
 

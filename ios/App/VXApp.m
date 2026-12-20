@@ -944,6 +944,30 @@ static void vxa_toast (NSString *s, double secs)
 	vxa_mkdirs (vxa_sys, 1); vxa_mkdirs (vxa_saves, 1);
 	[self checkPack];
 }
+#ifndef VX_LOG_TOKEN
+/* (the public build: the files that come with the app - the bundle's Base folder, tools/ios_base.py: the Vectrex's BIOS,
+ *  the overlays, the GPU pictures, the UVMC2's folder, the included games - copied into the app's folder once a version,
+ *  as the Android app's base.zip; the test build gets them from the project's server instead) */
+static void vxa_base_install (void)
+{
+	NSFileManager *fm = NSFileManager.defaultManager; BOOL dir = NO;
+	NSString *src = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"Base"];
+	if (![fm fileExistsAtPath:src isDirectory:&dir] || !dir) { vlog ("base: none in the app"); return; }
+	NSDictionary *ib = NSBundle.mainBundle.infoDictionary;
+	NSString *ver = [NSString stringWithFormat:@"%@/%@", ib[@"CFBundleShortVersionString"] ?: @"?", ib[@"CFBundleVersion"] ?: @"?"];
+	if ([[NSUserDefaults.standardUserDefaults stringForKey:@"base.ver"] isEqualToString:ver]) return;   /* (once a version) */
+	int n = 0, bad = 0; NSString *docs = vxa_docs ();
+	for (NSString *rel in [fm enumeratorAtPath:src]) {
+		NSString *f = [src stringByAppendingPathComponent:rel]; BOOL d = NO;
+		if (![fm fileExistsAtPath:f isDirectory:&d] || d || [rel containsString:@".."]) continue;
+		NSString *o = [docs stringByAppendingPathComponent:rel];
+		[fm createDirectoryAtPath:o.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+		[fm removeItemAtPath:o error:nil];
+		if ([fm copyItemAtPath:f toPath:o error:nil]) n++; else bad++; }   /* (one that cannot be written - left; the rest goes on) */
+	[NSUserDefaults.standardUserDefaults setObject:ver forKey:@"base.ver"];
+	vlog ("base: %d files from the app%s", n, bad ? " - some could not be written" : "");
+}
+#endif
 /* the content pack: its version from the server; a new one (or none here yet) is fetched and unpacked */
 /* the content in parts (the core's own and the games always; box art, cartridges, UVMC2, PiTrex chosen): the list from
  * the project's server, each part's version its contents' - only new or changed parts are fetched, after asking */
@@ -969,6 +993,7 @@ static void vxa_toast (NSString *s, double secs)
 			else [self publicStart]; });
 	}] resume];
 #else
+	vxa_base_install ();
 	[self publicStart];
 #endif
 }
@@ -1025,7 +1050,7 @@ static void vxa_toast (NSString *s, double secs)
 	if (!_qIds.count) {                                  /* (all here) */
 		_prog.hidden = YES; vlog ("parts: all fetched"); vxa_retire ();
 		if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
-			UNMutableNotificationContent *n = [UNMutableNotificationContent new]; n.title = @"Vectrex_EMU"; n.body = @"The games are ready. Tap to play."; n.sound = UNNotificationSound.defaultSound;
+			UNMutableNotificationContent *n = [UNMutableNotificationContent new]; n.title = VX_APP_NAME; n.body = @"The games are ready. Tap to play."; n.sound = UNNotificationSound.defaultSound;
 			[UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:[UNNotificationRequest requestWithIdentifier:@"pack" content:n trigger:nil] withCompletionHandler:nil]; }
 		if (!_link) { _firstPack = 1; [self publicStart]; } else [self closeWelcome];
 		return; }
@@ -1412,7 +1437,7 @@ static void vxa_set_opt (int i, NSString *v)
 	NSMutableArray *all = [NSMutableArray array];
 	for (NSString *g in order) [all addObject:[UIMenu menuWithTitle:g children:groups[g]]];
 	[top addObject:[UIMenu menuWithTitle:@"All settings" image:[UIImage systemImageNamed:@"slider.horizontal.3"] identifier:nil options:0 children:all]];
-	return [UIMenu menuWithTitle:@"Vectrex_EMU" children:top];
+	return [UIMenu menuWithTitle:VX_APP_NAME children:top];
 }
 - (void) openMenu { [VXUI showGameMenuFrom:self]; }
 - (void) controlsChanged { [self layoutControls]; _pic = CGRectZero; }

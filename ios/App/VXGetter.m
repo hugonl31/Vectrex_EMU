@@ -16,11 +16,17 @@
 #import "VXApp.h"
 #include "vx_token.h"
 
+#ifdef VX_APPSTORE
+static NSString *const VXG_DISCLAIMER = @"These files are not part of " VX_APP_NAME @" and do not come with it. You, the user, download them "
+	"yourself from the sites named, and you take the responsibility for doing so. The original Vectrex games are free for "
+	"non-commercial use by Smith Engineering's permission; this app is free and sells nothing.";
+#else
 static NSString *const VXG_DISCLAIMER = @"These files are not part of Vectrex_EMU and do not come with it. The maintainer of Vectrex_EMU on GitHub "
 	"does not take responsibility for the sharing of these files. You, the user, download them yourself from "
 	"the sites named, and you take the responsibility for doing so and for respecting their copyrights, which "
 	"belong to their owners. (The original Vectrex games are free for non-commercial use by Smith Engineering's "
 	"permission; the homebrew games, the overlays, the PiTrex files and the speech ROM belong to their authors.)";
+#endif
 static NSString *const VXG_WHAT[][2] = {
 	{ @"GCE Vectrex games", @"the project's copy (Google Drive, archive.org), archive.org" },
 	{ @"Free homebrew games", @"the project's copy (Google Drive, archive.org), archive.org, GitHub (Malban, MiSTer)" },
@@ -498,6 +504,16 @@ static NSString *const VXG_SITE[] = { @"archive.org", @"archive.org, GitHub", @"
 #else
 #define VXG_ITEMS (VXG_N - 1)
 #endif
+/* (the rows: the items the page shows - the App Store build only the original GCE games (Smith Engineering's
+ *  non-commercial permission) and this project's own box art; the rest by Add files) */
+#ifdef VX_APPSTORE
+static const int VXG_ROW[] = { 0, 4 };
+#define VXG_NROWS 2
+#else
+static const int VXG_ROW[] = { 0, 1, 2, 3, 4, 5 };
+#define VXG_NROWS VXG_ITEMS
+#endif
+static int vxg_row_of (int k) { for (int i = 0; i < VXG_NROWS; i++) if (VXG_ROW[i] == k) return i; return -1; }
 static BOOL vxg_busy[VXG_N];
 static NSString *vxg_det[VXG_N];   /* (a row's line while it downloads, and its result) */
 int vxg_any_busy (void) { for (int i = 0; i < VXG_N; i++) if (vxg_busy[i]) return 1; return 0; }
@@ -520,11 +536,15 @@ int vxg_any_busy (void) { for (int i = 0; i < VXG_N; i++) if (vxg_busy[i]) retur
 	if (!_closed && (self.navigationController.isBeingDismissed || self.isBeingDismissed || !self.navigationController.presentingViewController)) { _closed = YES; if (self.onClose) self.onClose (); }
 }
 - (NSInteger) numberOfSectionsInTableView:(UITableView *)t { return 3; }
-- (NSInteger) tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? VXG_ITEMS + 1 : s == 1 ? 1 : 0; }
+- (NSInteger) tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? VXG_NROWS + 1 : s == 1 ? 1 : 0; }
 - (NSString *) tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s == 0 ? @"DOWNLOAD" : s == 1 ? @"YOUR OWN FILES" : @"NOTICE"; }
 - (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s
 {
+#ifdef VX_APPSTORE
+	return s == 0 ? @"Files already there are kept. The box art for 112 games comes with the app; the full set has 280 (96 MB): best on Wi-Fi."
+#else
 	return s == 0 ? @"Files already there are kept. The box art for 112 games comes with the app; the full set has 280. The PiTrex's SD card (190 MB) and the full box art (96 MB) are large: best on Wi-Fi."
+#endif
 		: s == 1 ? @"Games (.bin, .vec, a zip of them), UVMC2 games (.um2, .uvp), the speech ROM, a PiTrex SD card zip." : VXG_DISCLAIMER;
 }
 - (void) tableView:(UITableView *)t willDisplayHeaderView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.textColor = VX_DIM; }
@@ -542,11 +562,12 @@ static UIView *vxg_tick (void)
 	UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb;
 	const NSInteger r = ip.row;
 	if (ip.section == 1) { c.textLabel.text = @"Add files..."; c.detailTextLabel.text = @"from Files: iCloud, this device, a USB stick"; return c; }
-	if (r == VXG_ITEMS) { c.textLabel.text = @"Download all"; c.detailTextLabel.text = @"What is not here yet"; c.textLabel.textColor = VX_HI;
-		BOOL all = YES; for (int i = 0; i < VXG_ITEMS; i++) all &= vxg_complete (i, _have); if (all) c.accessoryView = vxg_tick (); return c; }
-	c.textLabel.text = VXG_TITLE[r];
-	c.detailTextLabel.text = vxg_det[r] ?: [NSString stringWithFormat:@"%@  -  %@, %@", vxg_state ((int) r, _have), VXG_SIZE[r], VXG_SITE[r]];
-	if (vxg_busy[r]) c.detailTextLabel.textColor = VX_CHG; else if (vxg_complete ((int) r, _have)) c.accessoryView = vxg_tick ();
+	if (r == VXG_NROWS) { c.textLabel.text = @"Download all"; c.detailTextLabel.text = @"What is not here yet"; c.textLabel.textColor = VX_HI;
+		BOOL all = YES; for (int i = 0; i < VXG_NROWS; i++) all &= vxg_complete (VXG_ROW[i], _have); if (all) c.accessoryView = vxg_tick (); return c; }
+	const int k = VXG_ROW[r];
+	c.textLabel.text = VXG_TITLE[k];
+	c.detailTextLabel.text = vxg_det[k] ?: [NSString stringWithFormat:@"%@  -  %@, %@", vxg_state (k, _have), VXG_SIZE[k], VXG_SITE[k]];
+	if (vxg_busy[k]) c.detailTextLabel.textColor = VX_CHG; else if (vxg_complete (k, _have)) c.accessoryView = vxg_tick ();
 	return c;
 }
 - (void) tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip
@@ -554,9 +575,9 @@ static UIView *vxg_tick (void)
 	[t deselectRowAtIndexPath:ip animated:YES];
 	if (ip.section == 1) { [self pick]; return; }
 	if (ip.section) return;
-	if (ip.row == VXG_ITEMS) { NSSet *h = vxg_present (); NSMutableArray *ks = [NSMutableArray array]; for (int i = 0; i < VXG_ITEMS; i++) if (!vxg_complete (i, h)) [ks addObject:@(i)];
+	if (ip.row == VXG_NROWS) { NSSet *h = vxg_present (); NSMutableArray *ks = [NSMutableArray array]; for (int i = 0; i < VXG_NROWS; i++) if (!vxg_complete (VXG_ROW[i], h)) [ks addObject:@(VXG_ROW[i])];
 		if (!ks.count) { [self toast:@"Everything is here"]; return; } [self start:ks]; return; }
-	[self start:@[ @(ip.row) ]];
+	[self start:@[ @(VXG_ROW[ip.row]) ]];
 }
 - (void) toast:(NSString *)s
 {
@@ -570,7 +591,7 @@ static UIView *vxg_tick (void)
 {
 	if ([NSUserDefaults.standardUserDefaults boolForKey:@"dl.agreed"]) { [self run:ks]; return; }
 	NSMutableString *s = [NSMutableString stringWithString:@"The files and where they come from:\n"];
-	for (int i = 0; i < 5; i++) [s appendFormat:@"\n%@: %@", VXG_WHAT[i][0], VXG_WHAT[i][1]];
+	for (int i = 0; i < VXG_NROWS; i++) if (VXG_ROW[i] < 5) [s appendFormat:@"\n%@: %@", VXG_WHAT[VXG_ROW[i]][0], VXG_WHAT[VXG_ROW[i]][1]];
 	__weak VXGetterVC *ws = self;   /* (the app's own prompt, as the Android app's) */
 	vxa_prompt (self, @"Before you download", @"Notice", VXG_DISCLAIMER, nil, nil, NO, @[
 			@[ @"I agree - download", @"", VXGO (^(NSString *x) { (void) x; [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"dl.agreed"]; ulog (@"downloads: the notice agreed to"); [ws run:ks]; }) ],
@@ -578,7 +599,8 @@ static UIView *vxg_tick (void)
 }
 - (void) say:(int)k text:(NSString *)s
 {
-	dispatch_async (dispatch_get_main_queue (), ^{ vxg_det[k] = s; if (self.tableView.window) [self.tableView reloadRowsAtIndexPaths:@[ [NSIndexPath indexPathForRow:k inSection:0] ] withRowAnimation:UITableViewRowAnimationNone]; });
+	dispatch_async (dispatch_get_main_queue (), ^{ vxg_det[k] = s; const int row = vxg_row_of (k);
+		if (row >= 0 && self.tableView.window) [self.tableView reloadRowsAtIndexPaths:@[ [NSIndexPath indexPathForRow:row inSection:0] ] withRowAnimation:UITableViewRowAnimationNone]; });
 }
 - (void) run:(NSArray<NSNumber *> *)ks
 {

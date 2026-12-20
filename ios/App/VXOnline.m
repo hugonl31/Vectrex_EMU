@@ -5,6 +5,11 @@
 #import "VXApp.h"
 #import <Security/Security.h>
 
+#ifdef VX_APPSTORE
+#define VXO_WHERE @"in the chat, on the deck"
+#else
+#define VXO_WHERE @"in the game room, the chat, on the deck"
+#endif
 static UIFont *OF (CGFloat s, UIFontWeight w) { return [UIFont systemFontOfSize:s weight:w]; }
 static UITableViewCell *OCell (NSString *t, NSString *d, BOOL tap)
 {
@@ -68,7 +73,7 @@ static void OAsk (UIViewController *vc)       /* (the name asked for: typed, che
 {
 	while (vc.presentedViewController) vc = vc.presentedViewController;
 	__block __weak UIViewController *pw = nil;
-	UIViewController *p = vxa_prompt (vc, @"Your player name", nil, @"The name other players see when you play online - in the game room, the chat, on the deck. Up to 10 letters A-Z and digits 0-9. It is reserved for this device and stays the same in every online mode.",
+	UIViewController *p = vxa_prompt (vc, @"Your player name", nil, @"The name other players see when you play online - " VXO_WHERE @". Up to 10 letters A-Z and digits 0-9. It is reserved for this device and stays the same in every online mode.",
 		@"YOUR NAME", vxa_net_name (), YES, @[
 			@[ @"Check and keep", @"Reserved at the meeting point for this device", VXGO (^(NSString *typed) {
 				NSString *n = OClean (typed ?: @"");
@@ -107,7 +112,11 @@ static NSString *OClean (NSString *s)                 /* (a gamer name: A-Z and 
 	[super viewDidLoad]; self.title = @"Online";
 	self.tableView.backgroundColor = VX_BG; self.tableView.separatorColor = VX_EDGE;
 	self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector (done)];
+#ifdef VX_APPSTORE
+	vx_net_lan (1); vxp_browse (1);                  /* (private only: no game room) */
+#else
 	vx_net_lan (1); vx_net_room (); vxp_browse (1);
+#endif
 	__weak VXOnline *ws = self;
 	_tm = [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:YES block:^(NSTimer *t) { [ws poll]; }];
 	[self poll];
@@ -160,9 +169,15 @@ static NSString *OClean (NSString *s)                 /* (a gamer name: A-Z and 
 	else {
 		NSString *err = _st[@"error"];
 		if ([err isKindOfClass:NSString.class] && err.length && ph == 5) [s addObject:@[ @"", @"", @[ @[ @"Not connected", err, [NSNull null] ] ] ]];
+#ifdef VX_APPSTORE
+		[s addObject:@[ @"Your name", @"Up to 10 letters A-Z and digits 0-9. The other player sees it, and in the chat.", @[ @[ @"#name", @"", [NSNull null] ] ] ]];
+#else
 		[s addObject:@[ @"Your name", @"Up to 10 letters A-Z and digits 0-9. Players see it in the game room and the chat.", @[ @[ @"#name", @"", [NSNull null] ] ] ]];
+#endif
 		[s addObject:@[ game.length ? [NSString stringWithFormat:@"Host %@", game] : @"Host", game.length ? @"Player 2 needs the same game. Both start it together; you are player 1." : @"Start a game first, then host it here.", @[
+#ifndef VX_APPSTORE
 			@[ @"In the game room", @"Public: anyone can join it there", ^{ [ws host:0]; } ],
+#endif
 			@[ @"With a code", @"Private: only who you tell the code", ^{ [ws host:1]; } ],
 			@[ @"On this Wi-Fi", @"No internet needed: players on the same network", ^{ [ws host:2]; } ] ] ]];
 		/* nearby, no router: the host makes the network (an Android phone or a PC does it itself; an iPhone: its Personal
@@ -181,6 +196,7 @@ static NSString *OClean (NSString *s)                 /* (a gamer name: A-Z and 
 				ulog ([NSString stringWithFormat:@"online: joining the nearby host %@", g]); vx_net_join (g.UTF8String, OClean (vxa_net_name ()).UTF8String, vxa_net_key ().UTF8String); } ] ] ]];
 		[s addObject:@[ @"Join", @"", @[ @[ @"Enter a code", @"Five letters from the host", ^{ [ws ask:@"The host's code" then:^(NSString *v) { vx_net_join (v.UTF8String, OClean (vxa_net_name ()).UTF8String, vxa_net_key ().UTF8String); }]; } ],
 			@[ @"Enter an address", @"A host on this Wi-Fi (its address)", ^{ [ws ask:@"The host's address" then:^(NSString *v) { vx_net_join (v.UTF8String, OClean (vxa_net_name ()).UTF8String, vxa_net_key ().UTF8String); }]; } ] ] ]];
+#ifndef VX_APPSTORE
 		NSMutableArray *room = [NSMutableArray array]; NSDictionary *r = _st[@"room"];
 		if ([r isKindOfClass:NSDictionary.class]) for (NSArray *g in r[@"g"]) if ([g isKindOfClass:NSArray.class] && g.count >= 6) {
 			NSString *code = g[0]; [room addObject:@[ [NSString stringWithFormat:@"%@", [g[2] stringByDeletingPathExtension]], [NSString stringWithFormat:@"%@ - waiting %d s", g[1] == [NSNull null] ? @"?" : g[1], [g[5] intValue]],
@@ -189,6 +205,7 @@ static NSString *OClean (NSString *s)                 /* (a gamer name: A-Z and 
 		if (!room.count) [room addObject:@[ rs == 1 ? @"Looking..." : rs == 3 ? @"The meeting point does not answer" : @"No games waiting", @"", [NSNull null] ]];
 		[room addObject:@[ @"Look again", @"", ^{ vx_net_room (); } ]];
 		[s addObject:@[ @"Game room", @"Public games waiting for a player 2, from phones and PCs.", room ]];
+#endif
 		NSMutableArray *lan = [NSMutableArray array];
 		for (NSDictionary *g in _st[@"lan"]) if ([g isKindOfClass:NSDictionary.class]) { NSString *where = [NSString stringWithFormat:@"%@:%@", g[@"ip"], g[@"port"]];
 			[lan addObject:@[ [g[@"name"] stringByDeletingPathExtension], [NSString stringWithFormat:@"%@ - %@", [g[@"gamer"] length] ? g[@"gamer"] : @"?", where],
@@ -215,6 +232,9 @@ int vxa_net_rehost (void)
 	NSString *nm = OClean (vxa_net_name ());
 	if (!nm.length) { [self note:@"Your player name is missing: enter it above (A-Z, 0-9)"]; return; }   /* (a name to host or join - the owner, 2026-11-19) */
 	int ski = vxa_ofind ("vectrex_emu_skip_intro"); int skip = ski >= 0 && !strcmp (vxa_oval (ski), "on");
+#ifdef VX_APPSTORE
+	if (mode == 0) mode = 1;                          /* (no game room: a code instead) */
+#endif
 	extern void vxa_net_hosting (NSString *rom); vxa_net_hosting (rom); vxa_net_hostmode = mode;
 	vx_net_host (mode, nm.UTF8String, vxa_net_key ().UTF8String, rom.fileSystemRepresentation, skip, "auto", 0.0);
 	ulog ([NSString stringWithFormat:@"online: hosting %@ (%@)", rom.lastPathComponent, mode == 0 ? @"game room" : mode == 1 ? @"code" : @"Wi-Fi"]);

@@ -1079,7 +1079,7 @@ static void vxu_release (UIViewController *game)
 	logo.shadowColor = VX_G.CGColor; logo.shadowRadius = 10; logo.shadowOpacity = 0.7; logo.shadowOffset = CGSizeZero;
 	UIView *lv = [UIView new]; [lv.layer addSublayer:logo]; lv.translatesAutoresizingMaskIntoConstraints = NO; [lv.widthAnchor constraintEqualToConstant:170].active = YES; [lv.heightAnchor constraintEqualToConstant:180].active = YES;
 	logo.position = CGPointMake (85, 90);
-	UILabel *t = VL (@"Vectrex_EMU", VT (32), VX_HI), *sub = VL (@"The Vectrex, as faithful as it gets", VF (14, UIFontWeightRegular), VX_DIM);
+	UILabel *t = VL (VX_APP_NAME, VT (32), VX_HI), *sub = VL (@"The Vectrex, as faithful as it gets", VF (14, UIFontWeightRegular), VX_DIM);
 	t.textAlignment = sub.textAlignment = NSTextAlignmentCenter;
 	UILabel *st = VL (@"", VF (14, UIFontWeightRegular), VX_FG2); st.tag = 11; st.textAlignment = NSTextAlignmentCenter;
 	UIProgressView *pr = [UIProgressView new]; pr.tag = 12; pr.progressTintColor = VX_G; pr.trackTintColor = VXC (0x16302a); pr.hidden = YES;

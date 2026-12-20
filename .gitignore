@@ -7,6 +7,7 @@
 !/overlays/*.art
 !/overlays/CREDITS.md
 !/overlays/RENAMED.txt
+!/overlays/LICENSE-libretro-overlay-borders.txt
 /games/
 Vectrex_EMU.conf
 system/settings.json
@@ -44,6 +45,7 @@ system/al2.bin
 /libretro/bench/vxhost_android
 ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png
 ios/*.xcodeproj/
+ios/Base/
 system/adhoc.json
 /src/frontend/native/*.dll
 /src/frontend/native/*.obj

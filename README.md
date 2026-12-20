@@ -986,6 +986,8 @@ any cartridge.
   the PC's.
 * **UVP packages** (`.uvp`, a game with its music and data in one file, from the UVMC2 SDK): load one like a game, or
   put it in `roms`. It is installed on the SD card folder as the cartridge's own installer would, then the game starts.
+* **The game that runs is on the card too**, at its top, as on the cartridge (whose games are on its card): a game that
+  reads its own file finds it - Tensor Valley keeps its 3D models in its `.um2`. Nothing is copied into the folder.
 * **The SD card is a folder**, `uvmc2` next to the program. Doom needs a WAD (`DOOM1.WAD`, the shareware one, works) in
   `uvmc2/doom`, Quake `pak0.pak` in `uvmc2/quake`. A game that misses a file says which and where, and opens the folder.
   **Ports > Choose SD folder...** uses another folder (a copy of your real card).

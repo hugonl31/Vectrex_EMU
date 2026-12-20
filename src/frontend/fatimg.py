@@ -96,11 +96,18 @@ def _tree_size(folder, only=None):
     return total
 
 
-def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
+def build(folder, img_path, min_mb=64, only=None, fixed_time=None, extra=None):
     """write a FAT32 image of folder (which may be missing: an empty card) to img_path; returns the size.
     only: a set of paths (relative, '/', lower case) - just those files (and the folders that hold them);
-    fixed_time: one date for everything on the card (online play: both sides build the same card, to the byte)"""
+    fixed_time: one date for everything on the card (online play: both sides build the same card, to the byte);
+    extra: {name: path} - files put at the card's top as well, unless the folder has that name there: the UVMC2 game
+    that runs (a real cartridge's games are on its card, and a game may read its own file - Tensor Valley's models are
+    in its .um2). Not the folder's: <image>.extra names them, and sync_back leaves them out"""
     content = _tree_size(folder, only) if folder and os.path.isdir(folder) else 0
+    have = {x.lower() for x in os.listdir(folder)} if folder and os.path.isdir(folder) else set()
+    extra = {n: q for n, q in (extra or {}).items()
+             if n and '/' not in n and '\\' not in n and n.lower() not in have and os.path.isfile(q)}
+    content += sum(os.path.getsize(q) for q in extra.values())
     _UTC[0] = fixed_time is not None
     mtime = (lambda p: fixed_time) if fixed_time is not None else os.path.getmtime
     clock = (lambda: fixed_time) if fixed_time is not None else time.time
@@ -154,8 +161,10 @@ def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
             ents.append(b'VECTREX SD '.ljust(11) + bytes([0x08]) + b'\x00' * 20)   # (the volume label)
         used = set()
         names = sorted(listing(path), key=str.lower) if path and os.path.isdir(path) else []
+        if parent_cl is None:                                     # (the top: the extra files too)
+            names = sorted(names + list(extra), key=str.lower)
         for nm in names:
-            p = os.path.join(path, nm)
+            p = extra[nm] if parent_cl is None and nm in extra else os.path.join(path, nm)
             if nm.startswith('.') and nm in ('.', '..'):
                 continue
             short, need_lfn = _short_name(nm, used)
@@ -170,7 +179,8 @@ def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
                 ents.append(_entry(short, 0x10, cl, 0, mtime(p)))
             elif os.path.isfile(p):
                 blob = open(p, 'rb').read()
-                placed.append('%s|%d|%d' % (os.path.relpath(p, folder).replace(os.sep, '/'), len(blob), int(os.stat(p).st_mtime)))
+                if not (parent_cl is None and nm in extra):
+                    placed.append('%s|%d|%d' % (os.path.relpath(p, folder).replace(os.sep, '/'), len(blob), int(os.stat(p).st_mtime)))
                 cl = 0
                 if blob:
                     cl, _ = alloc(len(blob))
@@ -182,7 +192,7 @@ def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
         return raw + b'\x00' * 32                                 # (an end marker)
 
     # the root: its size first
-    root_names = listing(folder) if folder and os.path.isdir(folder) else []
+    root_names = (listing(folder) if folder and os.path.isdir(folder) else []) + list(extra)
     root_cnt = 2 + sum(1 + (len(x) + 12) // 13 for x in root_names)
     root_cl, _ = alloc((root_cnt + 1) * 32)
     assert root_cl == 2
@@ -218,6 +228,14 @@ def build(folder, img_path, min_mb=64, only=None, fixed_time=None):
                 f.write(''.join(x + '\n' for x in placed))
         elif os.path.exists(lst):
             os.remove(lst)
+    except OSError:
+        pass
+    try:                                                          # (the files not the folder's: sync_back skips them)
+        if extra:
+            with open(img_path + '.extra', 'w', encoding='utf-8', newline='\n') as f:
+                f.write(''.join(n + '\n' for n in extra))
+        elif os.path.exists(img_path + '.extra'):
+            os.remove(img_path + '.extra')
     except OSError:
         pass
     return total * SECTOR
@@ -343,8 +361,13 @@ def sync_back(img_path, folder):
         files = _read_image(img_path, dirs)
     except (OSError, struct.error, ValueError):
         return written
+    try:                                                          # (put on the card by build's extra: not the folder's)
+        with open(img_path + '.extra', encoding='utf-8') as f:
+            skip = {ln.strip().lower() for ln in f if ln.strip()}
+    except OSError:
+        skip = set()
     for rel, blob in files.items():
-        if any(part in ('', '..') for part in rel.split('/')):
+        if any(part in ('', '..') for part in rel.split('/')) or rel.lower() in skip:
             continue
         dst = os.path.join(folder, *rel.split('/'))
         try:

@@ -3,6 +3,14 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.2
+
+* UVMC2: the game that runs is on the cartridge's SD card too, at its top - as on a real UVMC2, where every game is on
+  the card. Some games read their own file from the card: Tensor Valley (Brandon Yates) keeps its 3D models in its
+  .um2 and showed LOAD ERROR when started from the roms folder; it now plays on every system (PC, RetroArch, the
+  Android and iPhone apps, EmuVR). Nothing is copied into your card folder; a file of the same name in it is used
+  instead.
+
 ## v2.0.1
 
 * Linux and Mac: the program's C helper for drawing the lines (and Smooth motion) is now in the app. It was missing

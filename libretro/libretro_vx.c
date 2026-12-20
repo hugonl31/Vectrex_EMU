@@ -1603,6 +1603,8 @@ static int game_env (const char *path, const char *sys, const char *dir)
 	 *  <system>/vectrex_emu: pitrex_sd.img / uvmc2_sd.img, as the desktop Vectrex_EMU builds them from its card folders) */
 	{ const char *e = strrchr (path, '.'); int px = e && (!vx_stricmp (e, ".img") || !vx_stricmp (e, ".pit")), um = e && !vx_stricmp (e, ".um2");
 	  sd_img[0] = sd_folder[0] = 0;
+	  sdc_extra_set (um ? path : NULL);             /* (a UVMC2 game: its own file at the card's top, as on a real cartridge -
+	                                                   Tensor Valley reads its models from its .um2; online both sides alike) */
 	  if (um) uvm2_cal_force (sys ? sys : dir, dir);   /* (this version's calibration on the card, once) */
 	  if (px) px_cal_force (sys ? sys : dir);          /* (the PiTrex's too - the owner, 2026-11-25: shipped on all systems) */
 	  if (px || um) { /* (1.1, as the desktop: the card is a folder - <system>/vectrex_emu/uvmc2 or pitrex - built into an image in

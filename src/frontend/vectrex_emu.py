@@ -2102,9 +2102,10 @@ class Core:
                 except OSError:
                     pass
             self.net_img = img                                      # (removed when the game ends: close)
-            try:
-                fatimg.build(folder, img, only=only, fixed_time=netplay_card_time())
-                env['VT_UVM2_SD' if rom.lower().endswith('.um2') else 'VT_PITREX_SD'] = img
+            try:                                                    # (a UVMC2 game: its own file at the card's top, as on a
+                um = rom.lower().endswith('.um2')                   #  real cartridge - both sides alike)
+                fatimg.build(folder, img, only=only, fixed_time=netplay_card_time(), extra={os.path.basename(rom): rom} if um else None)
+                env['VT_UVM2_SD' if um else 'VT_PITREX_SD'] = img
             except (OSError, ValueError):
                 pass
             px_dir = sd_dir = None
@@ -2121,8 +2122,8 @@ class Core:
         if sd_dir and rom.lower().endswith('.um2'):
             uvm2_cfg_force(sd_dir)                                  # (a card chosen since the start: the calibration, once)
             img = os.path.join(CACHE_DIR, 'uvmc2_sd.img')
-            try:
-                fatimg.build(sd_dir, img)
+            try:                                                    # (the game's own file at the card's top, as on a real
+                fatimg.build(sd_dir, img, extra={os.path.basename(rom): rom})   #  cartridge: Tensor Valley reads its own)
                 env['VT_UVM2_SD'] = img
                 self.sd = (img, sd_dir)
             except (OSError, ValueError):

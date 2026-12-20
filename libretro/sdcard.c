@@ -5,6 +5,9 @@
  * (the list beside it) that are still as they were in the folder (a UVMC2 / PiTrex installer deletes its .uvp packages
  * once installed, and the files of a game it uninstalls) - as fatimg.sync_back.
  * A list of the folder's files (names, sizes, times) beside the image: the image is built again only when it changed.
+ * The UVMC2 game that runs is on its card too, at the top (sdc_extra_set), as on a real cartridge, whose games are on
+ * its card - a game may read its own file (Tensor Valley: its models are in its .um2) - unless the folder has a file of
+ * that name there; not the folder's: <img>.extra names it, the copy-back leaves it out, nothing is copied to the folder.
  * Copyright (c) 2026 Hugo Bokhorst. Part of Vectrex_EMU; see LICENSE.md. */
 #include <time.h>
 #ifdef _WIN32
@@ -25,6 +28,14 @@ typedef struct stat sdc_st;
 typedef struct { char name[256]; int dir; long long size; long long mtime; } sdc_ent;
 
 static int sdc_cmp (const void *a, const void *b) { return vx_stricmp (((const sdc_ent *) a)->name, ((const sdc_ent *) b)->name); }
+static char sdc_extra[2048], sdc_extra_nm[256];     /* (the file put at the card's top as well: the UVMC2 game that runs) */
+static void sdc_extra_set (const char *path)
+{
+	sdc_extra[0] = sdc_extra_nm[0] = 0; if (!path || !*path) return;
+	const char *b = path; for (const char *q = path; *q; q++) if (*q == '/' || *q == '\\') b = q + 1;
+	if (!*b || strlen (b) > 255) return;
+	snprintf (sdc_extra, sizeof sdc_extra, "%s", path); snprintf (sdc_extra_nm, sizeof sdc_extra_nm, "%s", b);
+}
 /* (netplay, netls.c: a card the same on both sides, as the desktop's fatimg.build (only, fixed_time) - only the files both
  *  have alike (their paths below the card's folder, '/' between), every time and the volume's serial one fixed time) */
 static char **sdc_only; static int sdc_nonly; static long long sdc_fixed; static char sdc_root[1800];
@@ -64,6 +75,16 @@ static int sdc_list (const char *path, sdc_ent **out)        /* (the folder's en
 #endif
 	if (n) qsort (v, (size_t) n, sizeof *v, sdc_cmp);
 	*out = v; return n;
+}
+/* (the card's top: the folder's entries and the extra file, when the folder has none of its name - 1 in *ex then) */
+static int sdc_list_root (const char *path, sdc_ent **out, int *ex)
+{
+	int n = sdc_list (path, out); *ex = 0; if (!sdc_extra[0]) return n;
+	for (int i = 0; i < n; i++) if (!vx_stricmp ((*out)[i].name, sdc_extra_nm)) return n;
+	sdc_st st; if (sdc_stat (sdc_extra, &st) || (st.st_mode & S_IFMT) != S_IFREG) return n;
+	sdc_ent *v = realloc (*out, (size_t) (n + 1) * sizeof *v); if (!v) return n;
+	snprintf (v[n].name, sizeof v[n].name, "%s", sdc_extra_nm); v[n].dir = 0; v[n].size = (long long) st.st_size; v[n].mtime = (long long) st.st_mtime;
+	*out = v; n++; qsort (v, (size_t) n, sizeof *v, sdc_cmp); *ex = 1; return n;
 }
 static long long sdc_tree (const char *path, FILE *man, const char *rel)   /* (the files' total size; their list to man) */
 {
@@ -158,7 +179,7 @@ static size_t sdc_dir_bytes (const sdc_ent *v, int n, int root)      /* (room fo
 }
 static void sdc_make_dir (sdc_img *m, const char *path, uint32_t self, uint32_t parent, int root, size_t room)
 {
-	sdc_ent *v; int n = sdc_list (path, &v);
+	sdc_ent *v; int ex = 0; int n = root ? sdc_list_root (path, &v, &ex) : sdc_list (path, &v);
 	unsigned char *raw = calloc (1, room + 32); size_t at = 0; time_t now = time (NULL);
 	sdc_sn *used = malloc (sizeof (sdc_sn) * (size_t) (n + 4)); int nu = 0;
 	if (!root) { static const unsigned char D1[11] = ".          ", D2[11] = "..         ";
@@ -166,6 +187,7 @@ static void sdc_make_dir (sdc_img *m, const char *path, uint32_t self, uint32_t 
 	else { memcpy (raw, "VECTREX SD ", 11); raw[11] = 0x08; at += 32; }
 	for (int i = 0; i < n && !m->bad; i++) {
 		char p[2048]; snprintf (p, sizeof p, "%s" SEP "%s", path, v[i].name);
+		if (ex && !v[i].dir && !strcmp (v[i].name, sdc_extra_nm)) snprintf (p, sizeof p, "%s", sdc_extra);   /* (the game itself) */
 		unsigned char s11[11]; int need = sdc_short (v[i].name, used, &nu, s11) || sdc_needs_lfn (v[i].name);
 		uint32_t cl = 0; uint32_t size = 0; int attr = 0x20;
 		if (v[i].dir) {
@@ -187,7 +209,11 @@ static void sdc_make_dir (sdc_img *m, const char *path, uint32_t self, uint32_t 
 }
 static int sdc_build (const char *folder, const char *img)
 {
-	const long long content = sdc_tree (folder, NULL, "");
+	long long content = sdc_tree (folder, NULL, "");
+	sdc_ent *rv; int rex = 0; int rn = sdc_list_root (folder, &rv, &rex);
+	for (int i = 0; rex && i < rn; i++) if (!vx_stricmp (rv[i].name, sdc_extra_nm)) content += rv[i].size;
+	{ char xp[1900]; snprintf (xp, sizeof xp, "%s.extra", img);   /* (the file not the folder's: the copy-back skips it) */
+	  if (rex) { FILE *x = fopen (xp, "wb"); if (x) { fprintf (x, "%s\n", sdc_extra_nm); fclose (x); } } else remove (xp); }
 	long long mb = (content * 2 + (32LL << 20)) >> 20; if (mb < 64) mb = 64; if (mb < 272) mb = 272;   /* (4 KB clusters: >= 65525 of them) */
 	const uint32_t total = (uint32_t) (mb * 2048); uint32_t spc = 8; while (total / spc > 4000000u) spc *= 2;
 	const uint32_t reserved = 32, nfats = 2, clusters = total / spc, fatsz = (clusters * 4 + 8 + SDC_SECTOR - 1) / SDC_SECTOR;
@@ -202,7 +228,7 @@ static int sdc_build (const char *folder, const char *img)
 	  if (ftruncate (fileno (m.f), (off_t) total * SDC_SECTOR)) {}
 #endif
 	}
-	sdc_ent *v; int n = sdc_list (folder, &v); size_t room = sdc_dir_bytes (v, n, 1); free (v);
+	size_t room = sdc_dir_bytes (rv, rn, 1); free (rv);
 	uint32_t root = sdc_alloc (&m, (long long) room);
 	if (root == 2) sdc_make_dir (&m, folder, 2, 0, 1, room); else m.bad = 1;
 	unsigned char bs[SDC_SECTOR] = { 0 }, fsi[SDC_SECTOR] = { 0 };
@@ -243,6 +269,7 @@ static void sdc_mkdirs (const char *path)                  /* (every folder of p
 	char p[2048]; snprintf (p, sizeof p, "%s", path);
 	for (char *q = p + 1; *q; q++) if (*q == '/' || *q == '\\') { char c = *q; *q = 0; vx_mkdir (p); *q = c; }
 }
+static char sdc_skip_nm[256];                        /* (the image's extra file - <img>.extra: the copy-back leaves it out) */
 static long long sdc_older_than;                     /* (> 0: only files in the folder older than this - the card - are replaced) */
 static int sdc_last_read;                            /* (sdc_sync_back: the image read) */
 /* (what the card holds after the game, '/' between: its files and its folders - sdc_gone deletes in the folder only
@@ -288,6 +315,7 @@ static int sdc_back_walk (sdc_rd *r, uint32_t cl, const char *folder, const char
 		const uint32_t first = (uint32_t) (e[20] | e[21] << 8) << 16 | (uint32_t) (e[26] | e[27] << 8), size = (uint32_t) (e[28] | e[29] << 8 | e[30] << 16 | (uint32_t) e[31] << 24);
 		char r2[1200]; snprintf (r2, sizeof r2, "%s%s%s", rel, *rel ? SEP : "", name);
 		sdc_seen_add (r2, (e[11] & 0x10) != 0);
+		if (!*rel && !(e[11] & 0x10) && sdc_skip_nm[0] && !vx_stricmp (name, sdc_skip_nm)) continue;   /* (the extra file: not the folder's) */
 		if (e[11] & 0x10) { if (first >= 2) written += sdc_back_walk (r, first, folder, r2, depth + 1); continue; }
 		long long got = 0; unsigned char *blob = first >= 2 && size ? sdc_chain (r, first, size, &got) : NULL;
 		char dst[2400]; snprintf (dst, sizeof dst, "%s" SEP "%s", folder, r2);
@@ -315,7 +343,7 @@ static int sdc_gone (const char *img, const char *folder)   /* (the card's delet
 		char *b = strrchr (line, '|'); if (!b) continue; *b = 0;
 		char *a = strrchr (line, '|'); if (!a) continue; *a = 0;
 		const long long size = atoll (a + 1), mt = atoll (b + 1);
-		if (!line[0] || line[0] == '/' || sdc_seen_has (line, 0)) continue;
+		if (!line[0] || line[0] == '/' || line[0] == '>' || sdc_seen_has (line, 0)) continue;   /* ('>': the extra file - not the folder's) */
 		int bad = 0; for (const char *s = line; *s && !bad; ) { const char *e = strchr (s, '/'); size_t k = e ? (size_t) (e - s) : strlen (s);
 			if (!k || (k == 1 && s[0] == '.') || (k == 2 && s[0] == '.' && s[1] == '.')) bad = 1; s = e ? e + 1 : s + k; }
 		if (bad) continue;
@@ -336,6 +364,9 @@ static int sdc_gone (const char *img, const char *folder)   /* (the card's delet
 }
 static int sdc_sync_back (const char *img, const char *folder)
 {
+	sdc_skip_nm[0] = 0;
+	{ char xp[1900]; snprintf (xp, sizeof xp, "%s.extra", img); FILE *x = fopen (xp, "rb");   /* (the extra file: left out) */
+	  if (x) { if (fgets (sdc_skip_nm, sizeof sdc_skip_nm, x)) { size_t k = strlen (sdc_skip_nm); while (k && (sdc_skip_nm[k - 1] == '\n' || sdc_skip_nm[k - 1] == '\r')) sdc_skip_nm[--k] = 0; } fclose (x); } }
 	FILE *f = fopen (img, "rb"); if (!f) return 0;
 	unsigned char bs[SDC_SECTOR]; if (fread (bs, 1, SDC_SECTOR, f) != SDC_SECTOR) { fclose (f); return 0; }
 	sdc_rd r = { 0 }; r.f = f; r.bps = (uint32_t) (bs[11] | bs[12] << 8); r.spc = bs[13];
@@ -369,7 +400,10 @@ static int sdc_prepare (const char *folder, const char *img)
 	  if (sdc_older_than && sdc_stat (mk, &st)) sdc_sync_back (img, folder);
 	  sdc_older_than = 0; remove (mk); }
 	char man[1900], cur[1900]; snprintf (man, sizeof man, "%s.list", img); snprintf (cur, sizeof cur, "%s.new", man);
-	FILE *c = fopen (cur, "wb"); if (c) { sdc_tree (folder, c, ""); fclose (c); }
+	FILE *c = fopen (cur, "wb"); if (c) { sdc_tree (folder, c, "");
+		sdc_ent *rv; int ex = 0; int rn = sdc_list_root (folder, &rv, &ex);   /* (the extra file too: another game - another card) */
+		for (int i = 0; ex && i < rn; i++) if (!vx_stricmp (rv[i].name, sdc_extra_nm)) fprintf (c, ">%s|%lld|%lld\n", rv[i].name, rv[i].size, rv[i].mtime);
+		free (rv); fclose (c); }
 	int same = 0; FILE *a = fopen (man, "rb"), *b = fopen (cur, "rb"), *t = fopen (img, "rb");
 	if (a && b && t) { same = 1; int x, y; do { x = fgetc (a); y = fgetc (b); if (x != y) { same = 0; break; } } while (x != EOF); }
 	if (a) fclose (a); if (b) fclose (b); if (t) fclose (t);

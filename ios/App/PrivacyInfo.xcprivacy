@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- PrivacyInfo.xcprivacy - the app's privacy manifest (App Store Connect checks it): no tracking, nothing collected; the
+<!-- PrivacyInfo.xcprivacy - the app's privacy manifest (App Store Connect checks it): no tracking; collected only the
+     online player name (a user ID: the meeting-point server keeps it with a hash of the player's key - PRIVACY.md), for
+     online play; the
      "required reason" APIs it uses: file dates (the core's stat - the SD card folders, the games list, the saves: files in
      the app's own folder, C617.1) and UserDefaults (the app's own settings, CA92.1). -->
 <plist version="1.0">
@@ -10,7 +12,20 @@
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeUserID</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>

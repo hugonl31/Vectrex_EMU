@@ -37,6 +37,7 @@ jobs:
             /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName VX_EMU" -c "Set :CFBundleName VX_EMU" -c "Delete :NSAppTransportSecurity" vx/ios/App/Info.plist
             echo "the App Store build: VX_EMU, no token"
           else
+            mkdir -p vx/ios/Base   # (the project names the folder; the test build's is empty - the server gives it its files)
             [ -n "$VX_LOG_TOKEN" ] && printf '#define VX_LOG_TOKEN "%s"\n' "$VX_LOG_TOKEN" > vx/ios/App/vx_token.h
           fi
           cp vx/icons/ios_icon_1024.png vx/ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png

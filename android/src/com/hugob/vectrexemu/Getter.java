@@ -66,7 +66,7 @@ final class Getter {
 		"Pole Position", "Rip Off", "Rocket Sledge (Proto)", "Scramble", "Solar Quest", "Space Wars", "Spike",
 		"Spinball", "Star Castle", "Star Ship", "Star Trek - The Motion Picture", "StarHawk", "Tour De France (Proto)",
 		"Web Wars", "ZZAP (Proto)" };
-	static final String[] HOMEBREW = { "Moon Lander", "Nebula Commander", "Omega Chase", "Patriots", "Spike Hoppin'", "Thrust", "Vectrexians",
+	static final String[] HOMEBREW = { "Moon Lander", "Nebula Commander", "Thrust", "Vectrexians",   /* (v2.0.1: Omega Chase, Patriots, Spike Hoppin' out - getter.py) */
 		"Web Warp", "Telengard", "Vectorblade", "Neon Hawk (Demo)" };
 	static final Map<String, String> KNOWN = new HashMap<> (), HB_KNOWN = new HashMap<> (), SUMS = new HashMap<> ();
 	static {
@@ -286,7 +286,7 @@ final class Getter {
 		if (f.length () > 64L << 20) return false;
 		byte[] d = readFile (f); Set<String> got = new HashSet<> ();
 		if (!isZip (d)) { if (k == 0) return false; String g = SUMS.get (fp (d)); return g != null && Arrays.asList (HOMEBREW).contains (g); }
-		found (d, k, got, 0); return got.size () >= (k == 0 ? 20 : 6);
+		found (d, k, got, 0); return got.size () >= (k == 0 ? 20 : 4);
 	}
 
 	/* ------------------------------------------------------------ unpacked and named */

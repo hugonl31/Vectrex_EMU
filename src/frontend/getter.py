@@ -44,11 +44,13 @@ def _key(s):
 KNOWN = {_key(re.sub(r'\s*\(Proto\)', '', n)): n for n in GCE_GAMES}
 KNOWN.update(ALIASES)
 
-# homebrew games that have an overlay (overlays/) and are free: public domain, or shared by their authors (Telengard on
-# Malban's GitHub; Vectorblade and the Neon Hawk demo by the MiSTer project, with their authors' permission - fetched
-# from there only). Others with an overlay are sold (Protector & YASI, Harmagedon) or have no free source.
-HOMEBREW = ['Moon Lander', 'Nebula Commander', 'Omega Chase', 'Patriots', "Spike Hoppin'", 'Thrust', 'Vectrexians',
-            'Web Warp', 'Telengard', 'Vectorblade', 'Neon Hawk (Demo)']
+# homebrew games that have an overlay (overlays/) and are shared freely (Telengard on Malban's GitHub; Vectorblade and
+# the Neon Hawk demo by the MiSTer project, with their authors' permission - fetched from there only; Thrust freeware).
+# Others with an overlay are sold (Protector & YASI, Harmagedon) or have no free source. Out since v2.0.1: Omega Chase
+# (its author, Christopher Tumber: none of his games may be redistributed), Patriots and Spike Hoppin' (John Dondzila's,
+# still sold as cartridges) - they were here as public domain, which they are not
+HOMEBREW = ['Moon Lander', 'Nebula Commander', 'Thrust', 'Vectrexians', 'Web Warp', 'Telengard', 'Vectorblade',
+            'Neon Hawk (Demo)']
 HB_KNOWN = {_key(re.sub(r'\s*\(Demo\)', '', n)): n for n in HOMEBREW}
 HB_KNOWN.update({'neonhawkdemo': 'Neon Hawk (Demo)', 'telengard256kflash': 'Telengard', 'vectrexthrust': 'Thrust'})
 
@@ -357,7 +359,7 @@ PINNED.update({MIRROR_GAMES: PINNED[DRIVE_GAMES], MIRROR_HOMEBREW: PINNED[DRIVE_
 SPEECH_SHA256 = PINNED[DRIVE_SPEECH][1]                 # al2.bin, wherever it comes from
 # a set of games from elsewhere: at least this many of the item's games in it, found by their fingerprints (2026-11:
 # the GCE sets on archive.org have 24-36 of the 36 and 8 of the homebrew games); one homebrew file: a known one
-MIN_FOUND = {'games': 20, 'homebrew': 6}
+MIN_FOUND = {'games': 20, 'homebrew': 4}
 # the PiTrex's SD card (it changes: no fixed file): a zip with these in its top folder
 PITREX_KEYS = ('pitrex.img', 'bootcode.bin', 'start.elf', 'config.txt')
 

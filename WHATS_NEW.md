@@ -4,6 +4,10 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.0.1
+- Linux, Mac: the fast line drawing is in the app now (was missing)
+- Get games: Omega Chase, Patriots, Spike Hoppin' no longer offered
+
 ## v2.0.0
 - UVMC2: load a .uvp package like a game - installed, then played
 - The library lists .uvp files from roms under UVMC2

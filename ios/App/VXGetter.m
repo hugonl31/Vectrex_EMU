@@ -42,7 +42,7 @@ static NSString *const VXG_GCE[] = { @"3D Crazy Coaster", @"3D Mine Storm", @"3D
 	@"Pole Position", @"Rip Off", @"Rocket Sledge (Proto)", @"Scramble", @"Solar Quest", @"Space Wars", @"Spike",
 	@"Spinball", @"Star Castle", @"Star Ship", @"Star Trek - The Motion Picture", @"StarHawk", @"Tour De France (Proto)",
 	@"Web Wars", @"ZZAP (Proto)" };
-static NSString *const VXG_HB[] = { @"Moon Lander", @"Nebula Commander", @"Omega Chase", @"Patriots", @"Spike Hoppin'", @"Thrust", @"Vectrexians",
+static NSString *const VXG_HB[] = { @"Moon Lander", @"Nebula Commander", @"Thrust", @"Vectrexians",   /* (v2.0.1: Omega Chase, Patriots, Spike Hoppin' out - getter.py) */
 	@"Web Warp", @"Telengard", @"Vectorblade", @"Neon Hawk (Demo)" };
 #define VXG_NGCE ((int) (sizeof VXG_GCE / sizeof VXG_GCE[0]))
 #define VXG_NHB ((int) (sizeof VXG_HB / sizeof VXG_HB[0]))
@@ -349,7 +349,7 @@ static BOOL vxg_check (int k, NSString *url, NSString *f)
 	if (sz > (64LL << 20)) return NO;
 	NSData *d = [NSData dataWithContentsOfFile:f]; if (!d) return NO;
 	if (!vxg_iszip (d)) { if (k == 0) return NO; NSString *g = vxg_sums[vxg_fp (d)]; return g && [vxg_hb containsObject:g]; }
-	NSMutableSet *got = [NSMutableSet set]; vxg_found (d, k, got, 0); return (int) got.count >= (k == 0 ? 20 : 6);
+	NSMutableSet *got = [NSMutableSet set]; vxg_found (d, k, got, 0); return (int) got.count >= (k == 0 ? 20 : 4);
 }
 
 /* ------------------------------------------------------------ unpacked and named */

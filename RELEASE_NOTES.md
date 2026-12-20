@@ -3,6 +3,15 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.1
+
+* Linux and Mac: the program's C helper for drawing the lines (and Smooth motion) is now in the app. It was missing
+  there, so the slower numpy way drew every picture - about ten times slower, enough to miss frames at 120 Hz. Found by
+  Klaus (wolfsoftgmbh) on GitHub, thanks!
+* Get games & extras: Omega Chase, Patriots and Spike Hoppin' are no longer offered. They were listed as free to share,
+  but they are not: Omega Chase's author does not allow it, and Patriots and Spike Hoppin' are still sold as
+  cartridges. Copies you already have stay where they are.
+
 ## v2.0.0
 
 * **UVP packages play as they are**: load a `.uvp` (a Universal Vectrex Package - tullulah's UVMC2 SDK packs a game, its

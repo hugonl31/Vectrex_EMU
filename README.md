@@ -681,7 +681,7 @@ then the setting.
 | **More overlays, your own pictures** | `overlays`, `system/vectrex_emu/thumbs` | see [Overlays](#overlays), [Your own pictures](#your-own-pictures-for-the-games-list) |
 
 **Vectrex > Get games & extras...** (also in the first-start setup, which shows in red what is missing) fetches the
-original GCE games, free homebrew games that have an overlay (public domain releases, Malban's Telengard, and
+original GCE games, free homebrew games that have an overlay (games their authors share freely, Malban's Telengard, and
 Vectorblade and the Neon Hawk demo as the MiSTer project shares them with their authors' permission), the speech ROM
 and the PiTrex's SD card, unpacked and named as the games list shows them. Each comes from a chain of sources: the
 project's own copy (Google Drive, the same files on archive.org), then archive.org, GitHub, Joe Zbiciak's page and the

@@ -4,10 +4,13 @@
 # project's server (tools/ios_pack.py) and send their logs there live - both with the IOS_LOG_TOKEN secret.
 # Out: the app signed with Apple's cloud signing (the App Store Connect API key: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8,
 # APPLE_TEAM_ID) and uploaded to TestFlight as Vectrex_EMU, com.hugob.vectrexemu; the symbols kept with the run.
+# The branch ios-store (the same code) makes the App Store build instead: no token (nothing from the project's server,
+# no live log), its files inside it (tools/ios_base.py -> ios/Base), the name VX_EMU, VX_APPSTORE (the GCE games and the
+# box art to download, online play private only), no plain-HTTP exception - the build to submit for review.
 name: ios
 on:
   push:
-    branches: [ios]
+    branches: [ios, ios-store]
   workflow_dispatch:
 
 jobs:
@@ -29,7 +32,13 @@ jobs:
           VX_LOG_TOKEN: ${{ secrets.IOS_LOG_TOKEN }}
         run: |
           brew install xcodegen >/dev/null 2>&1 || brew install xcodegen
-          [ -n "$VX_LOG_TOKEN" ] && printf '#define VX_LOG_TOKEN "%s"\n' "$VX_LOG_TOKEN" > vx/ios/App/vx_token.h
+          if [ "$GITHUB_REF_NAME" = ios-store ]; then
+            python3 vx/tools/ios_base.py vx/ios/Base
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName VX_EMU" -c "Set :CFBundleName VX_EMU" -c "Delete :NSAppTransportSecurity" vx/ios/App/Info.plist
+            echo "the App Store build: VX_EMU, no token"
+          else
+            [ -n "$VX_LOG_TOKEN" ] && printf '#define VX_LOG_TOKEN "%s"\n' "$VX_LOG_TOKEN" > vx/ios/App/vx_token.h
+          fi
           cp vx/icons/ios_icon_1024.png vx/ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png
           cd vx/ios && xcodegen generate
       - name: Vectrex_EMU for iOS, signed and uploaded to TestFlight
@@ -43,11 +52,12 @@ jobs:
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"; printf '%s\n' "$ASC_KEY_P8" > "$KEY"
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
           VER=$(tr -d 'v\r\n ' < vx/VERSION)
+          X=(); [ "$GITHUB_REF_NAME" = ios-store ] && X=('GCC_PREPROCESSOR_DEFINITIONS=$(inherited) VX_APPSTORE=1')
           cd vx/ios
           # (archived unsigned; the export signs it with Apple's cloud signing, so no certificate is kept here)
           xcodebuild archive -project VectrexEMU.xcodeproj -scheme VectrexEMU -destination generic/platform=iOS -configuration Release \
             -archivePath "$RUNNER_TEMP/VX.xcarchive" DEVELOPMENT_TEAM=$TEAM MARKETING_VERSION=$VER CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- "${X[@]}" \
             > "$RUNNER_TEMP/archive.log" 2>&1 || { grep -B4 -A3 -E 'error:|FAILED|failed with' "$RUNNER_TEMP/archive.log" | tail -150; exit 1; }
           grep -E 'ARCHIVE SUCCEEDED' "$RUNNER_TEMP/archive.log"
           grep -c 'warning:' "$RUNNER_TEMP/archive.log" || true

@@ -7,17 +7,23 @@
 # The branch ios-store (the same code) makes the App Store build instead: no token (nothing from the project's server,
 # no live log), its files inside it (tools/ios_base.py -> ios/Base), the name Vec EMU, VX_APPSTORE (the GCE games and the
 # box art to download, online play private only), no plain-HTTP exception; the name Vec EMU (2026-12-21, was VX_EMU) - the build to submit for review.
+# Since 2026-12-21 (the owner: no more test builds, the public app updates by itself) only ios-store builds: each build
+# goes to TestFlight and then, by tools/asc_submit.py, into App Store review - released automatically once approved.
 name: ios
 on:
   push:
-    branches: [ios, ios-store]
+    branches: [ios-store]
   workflow_dispatch:
+
+concurrency:
+  group: ios-store
+  cancel-in-progress: false
 
 jobs:
   ios:
     runs-on: macos-15-intel   # (2026-11-18: GitHub's Apple Silicon macOS runners were often busy; the Intel ones started
                               #  at once, Xcode 26 on them too; the app is built for iOS arm64 either way)
-    timeout-minutes: 60
+    timeout-minutes: 150   # (the build ~30 min, then App Store Connect's processing before the review submission)
     steps:
       - uses: actions/checkout@v7
         with:
@@ -83,3 +89,12 @@ jobs:
         with:
           name: ios-symbols
           path: symbols
+      - name: Vec EMU submitted for App Store review (released automatically once approved)
+        if: github.ref_name == 'ios-store'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 -m pip install --quiet cryptography 2>/dev/null || python3 -m pip install --quiet --break-system-packages cryptography
+          python3 vx/tools/asc_submit.py "$(tr -d 'v\r\n ' < vx/VERSION)" "$GITHUB_RUN_NUMBER" vx/WHATS_NEW.md

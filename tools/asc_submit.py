@@ -7,7 +7,9 @@ when we make changes to it"). A version still waiting for review is taken out of
   python3 tools/asc_submit.py <version 2.0.4> <build number> [WHATS_NEW.md]
 
 The App Store Connect API key: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the workflow's secrets). Needs `cryptography`.
-What's New (for an update; the first version has none) comes from WHATS_NEW.md's section of that version."""
+What's New (for an update; the first version has none) comes from WHATS_NEW.md's section of that version; the
+description from ios/store_description.txt (the owner, 2026-12-21: the store text kept in the project, set with each
+submission - Apple locks it while a version waits for review)."""
 import base64, json, os, re, sys, time, urllib.error, urllib.request
 
 APP = '6836312922'                                  # (Vec EMU, com.hugob.vectrexemu)
@@ -129,13 +131,23 @@ def main():
                    'attributes': {'platform': 'IOS', 'versionString': ver, 'releaseType': 'AFTER_APPROVAL'},
                    'relationships': {'app': {'data': {'type': 'apps', 'id': APP}}}}})['data']['id']
     call('PATCH', '/appStoreVersions/%s/relationships/build' % vid, {'data': {'type': 'builds', 'id': build['id']}})
+    attrs = {}
+    try:                                            # (the description: the project's text)
+        desc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ios', 'store_description.txt'),
+                    encoding='utf-8').read().strip()
+        if 0 < len(desc) <= 4000:
+            attrs['description'] = desc
+    except OSError:
+        pass
     if any(st in LIVE for _, v, st in vs):           # (an update: What's New - the first version has none)
-        wn = whats_new(md, ver) or 'Fixes and improvements.'
+        attrs['whatsNew'] = whats_new(md, ver) or 'Fixes and improvements.'
+        log("What's New:", attrs['whatsNew'].replace('\n', ' | '))
+    if attrs:
         loc = call('GET', '/appStoreVersions/%s/appStoreVersionLocalizations' % vid).get('data', [])
         for l in loc:
             call('PATCH', '/appStoreVersionLocalizations/' + l['id'], {'data': {'type': 'appStoreVersionLocalizations',
-                 'id': l['id'], 'attributes': {'whatsNew': wn}}})
-        log("What's New:", wn.replace('\n', ' | '))
+                 'id': l['id'], 'attributes': attrs}})
+        log('store text set:', ', '.join(sorted(attrs)), '(%d localization%s)' % (len(loc), '' if len(loc) == 1 else 's'))
     r = call('GET', '/reviewSubmissions?filter[app]=%s&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW' % APP)
     sub = (r.get('data') or [None])[0]
     if sub:

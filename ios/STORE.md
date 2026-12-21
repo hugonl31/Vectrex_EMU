@@ -1,7 +1,7 @@
 # Vec EMU on the App Store - what to fill in
 
-The texts and answers for App Store Connect (com.hugob.vectrexemu). Submit only a build from the branch **ios-store**
-(the App Store build: Vec EMU, no test token); the `ios` branch's builds are the private test builds.
+The texts and answers for App Store Connect (com.hugob.vectrexemu). Only the branch **ios-store** builds (the App Store build: Vec EMU,
+no test token); each build is submitted for review by itself and released once approved (tools/asc_submit.py).
 
 ## App information
 
@@ -37,24 +37,10 @@ add your own games, or download the originals.
 
 ## Description
 
-Vec EMU emulates the 1982 vector-graphics console the way it looks on its own tube: the beam drawn as an analog beam,
-the phosphor's afterglow, the glow, the screen overlays, the glass and the case.
-
-- Mine Storm is built in, as on the console. Last Human - a new arena shooter written for this emulator - and the
-  UVMC2 Movie Player with Bad Apple come with the app.
-- The original games: download them from the app (free for non-commercial use by Smith Engineering's permission), or
-  add your own game files from Files. Homebrew too: Moon Lander, Telengard and Vectorblade, shared with their makers'
-  permission.
-- Overlays for the original games, box art and cartridge labels for over 100 games.
-- The Ultimate Vectrex Multicart 2 (UVMC2): its games run on an emulated RP2350, its SD card a folder of the app.
-  UVP packages (.uvp) install and play as they are.
-- The 3D Imager's games and the speech cartridges (VecVox).
-- Touch controls, game controllers and keyboards; save states.
-- Play online with a friend: with a code, on the same Wi-Fi, or with an iPhone or iPad nearby - also with the PC and
-  Android versions.
-
-Free and open source (GNU GPL v3): github.com/hugonl31/Vectrex_EMU. Vectrex is a trademark of its owners; this app is
-an independent emulator and not affiliated with them.
+The text is in `ios/store_description.txt` (one line per paragraph, as App Store Connect takes it). The publishing
+script (tools/asc_submit.py) sets it with every submission; Apple locks it while a version waits for review, so a
+change reaches the store with the next version. The Google Play text, `android/play_description.txt`, is the same
+with the Android details.
 
 ## Keywords (100)
 

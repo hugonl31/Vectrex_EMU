@@ -38,9 +38,8 @@ Google Group; they join with the link and install from Play). Then "Apply for pr
 
 **Short description (80):** The Vectrex as on its own tube: beam, afterglow, overlays. Mine Storm built in.
 
-**Full description (4000):** as ios/STORE.md's Description, with "iPhone or iPad nearby" changed to "an Android phone
-nearby (Wi-Fi Direct)" and "add your own game files from Files" to "add your own game files (Get games & extras >
-Add files)".
+**Full description (4000):** `android/play_description.txt` (one line per paragraph; the App Store text with the Android
+details - keep the two in step).
 
 **Graphics:** icon 512 x 512 (icons/ios_icon_1024.png scaled), feature graphic 1024 x 500, phone screenshots (2-8,
 portrait 9:16 or taller), 7" and 10" tablet screenshots (optional, needed to be featured for tablets).

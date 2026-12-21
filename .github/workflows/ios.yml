@@ -5,8 +5,8 @@
 # Out: the app signed with Apple's cloud signing (the App Store Connect API key: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8,
 # APPLE_TEAM_ID) and uploaded to TestFlight as Vectrex_EMU, com.hugob.vectrexemu; the symbols kept with the run.
 # The branch ios-store (the same code) makes the App Store build instead: no token (nothing from the project's server,
-# no live log), its files inside it (tools/ios_base.py -> ios/Base), the name VX_EMU, VX_APPSTORE (the GCE games and the
-# box art to download, online play private only), no plain-HTTP exception - the build to submit for review.
+# no live log), its files inside it (tools/ios_base.py -> ios/Base), the name Vec EMU, VX_APPSTORE (the GCE games and the
+# box art to download, online play private only), no plain-HTTP exception; the name Vec EMU (2026-12-21, was VX_EMU) - the build to submit for review.
 name: ios
 on:
   push:
@@ -34,8 +34,8 @@ jobs:
           brew install xcodegen >/dev/null 2>&1 || brew install xcodegen
           if [ "$GITHUB_REF_NAME" = ios-store ]; then
             python3 vx/tools/ios_base.py vx/ios/Base
-            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName VX_EMU" -c "Set :CFBundleName VX_EMU" -c "Delete :NSAppTransportSecurity" vx/ios/App/Info.plist
-            echo "the App Store build: VX_EMU, no token"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Vec EMU'" -c "Set :CFBundleName 'Vec EMU'" -c "Delete :NSAppTransportSecurity" vx/ios/App/Info.plist
+            echo "the App Store build: Vec EMU, no token"
           else
             mkdir -p vx/ios/Base   # (the project names the folder; the test build's is empty - the server gives it its files)
             [ -n "$VX_LOG_TOKEN" ] && printf '#define VX_LOG_TOKEN "%s"\n' "$VX_LOG_TOKEN" > vx/ios/App/vx_token.h

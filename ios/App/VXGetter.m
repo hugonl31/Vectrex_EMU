@@ -19,7 +19,8 @@
 #ifdef VX_APPSTORE
 static NSString *const VXG_DISCLAIMER = @"These files are not part of " VX_APP_NAME @" and do not come with it. You, the user, download them "
 	"yourself from the sites named, and you take the responsibility for doing so. The original Vectrex games are free for "
-	"non-commercial use by Smith Engineering's permission; this app is free and sells nothing.";
+	"non-commercial use by Smith Engineering's permission; the homebrew games are offered with their makers' permission: "
+	"Moon Lander (Clay Cowgill), Telengard and Vectorblade (Malban). This app is free and sells nothing.";
 #else
 static NSString *const VXG_DISCLAIMER = @"These files are not part of Vectrex_EMU and do not come with it. The maintainer of Vectrex_EMU on GitHub "
 	"does not take responsibility for the sharing of these files. You, the user, download them yourself from "
@@ -40,10 +41,16 @@ static NSString *const VXG_GCE[] = { @"3D Crazy Coaster", @"3D Mine Storm", @"3D
 	@"Heads-Up Action Soccer", @"HyperChase Auto Race", @"Lunar Lander (Proto)", @"Mail Plane (Proto)", @"Mine Storm",
 	@"Mine Storm II", @"Mine Storm III (Proto)", @"Mr. Boston Clean Sweep", @"Pitcher's Duel (Proto)", @"Polar Rescue",
 	@"Pole Position", @"Rip Off", @"Rocket Sledge (Proto)", @"Scramble", @"Solar Quest", @"Space Wars", @"Spike",
-	@"Spinball", @"Star Castle", @"Star Ship", @"Star Trek - The Motion Picture", @"StarHawk", @"Tour De France (Proto)",
+	@"Spinball", @"Star Castle", @"Star Trek - The Motion Picture", @"StarHawk", @"Tour De France (Proto)",
 	@"Web Wars", @"ZZAP (Proto)" };
+#ifdef VX_APPSTORE   /* (the App Store build: only the games whose makers said yes - ios/PERMISSIONS.md) */
+static NSString *const VXG_HB[] = { @"Moon Lander", @"Telengard", @"Vectorblade" };
+#define VXG_HB_MIN 1
+#else
 static NSString *const VXG_HB[] = { @"Moon Lander", @"Nebula Commander", @"Thrust", @"Vectrexians",   /* (v2.0.1: Omega Chase, Patriots, Spike Hoppin' out - getter.py) */
-	@"Web Warp", @"Telengard", @"Vectorblade", @"Neon Hawk (Demo)" };
+	@"Telengard", @"Vectorblade", @"Neon Hawk (Demo)" };   /* (v2.0.3: Web Warp and Star Ship out - Europe's names for Web Wars, Star Trek) */
+#define VXG_HB_MIN 3
+#endif
 #define VXG_NGCE ((int) (sizeof VXG_GCE / sizeof VXG_GCE[0]))
 #define VXG_NHB ((int) (sizeof VXG_HB / sizeof VXG_HB[0]))
 static NSString *const VXG_SUMLIST[] = { @"a81c9e4ca6c68e42", @"3D Crazy Coaster", @"e3b8594d71d33cc9", @"3D Mine Storm", @"8988075388910d62", @"3D Narrow Escape",
@@ -90,6 +97,7 @@ static void vxg_init (void)
 		k[@"headsupsoccer"] = @"Heads-Up Action Soccer"; k[@"startrek"] = @"Star Trek - The Motion Picture";
 		for (NSString *n in vxg_hb) h[vxg_key (vxg_rep (n, @"\\s*\\(Demo\\)", @"", NO))] = n;
 		h[@"neonhawkdemo"] = @"Neon Hawk (Demo)"; h[@"telengard256kflash"] = @"Telengard"; h[@"vectrexthrust"] = @"Thrust";
+		for (NSString *key in h.allKeys) if (![vxg_hb containsObject:h[key]]) [h removeObjectForKey:key];   /* (only this build's games: the App Store's three) */
 		const int n = (int) (sizeof VXG_SUMLIST / sizeof VXG_SUMLIST[0]); for (int i = 0; i + 1 < n; i += 2) s[VXG_SUMLIST[i]] = VXG_SUMLIST[i + 1];
 		vxg_known = k; vxg_hbknown = h; vxg_sums = s; });
 }
@@ -349,7 +357,7 @@ static BOOL vxg_check (int k, NSString *url, NSString *f)
 	if (sz > (64LL << 20)) return NO;
 	NSData *d = [NSData dataWithContentsOfFile:f]; if (!d) return NO;
 	if (!vxg_iszip (d)) { if (k == 0) return NO; NSString *g = vxg_sums[vxg_fp (d)]; return g && [vxg_hb containsObject:g]; }
-	NSMutableSet *got = [NSMutableSet set]; vxg_found (d, k, got, 0); return (int) got.count >= (k == 0 ? 20 : 4);
+	NSMutableSet *got = [NSMutableSet set]; vxg_found (d, k, got, 0); return (int) got.count >= (k == 0 ? 20 : VXG_HB_MIN);
 }
 
 /* ------------------------------------------------------------ unpacked and named */
@@ -507,8 +515,8 @@ static NSString *const VXG_SITE[] = { @"archive.org", @"archive.org, GitHub", @"
 /* (the rows: the items the page shows - the App Store build only the original GCE games (Smith Engineering's
  *  non-commercial permission) and this project's own box art; the rest by Add files) */
 #ifdef VX_APPSTORE
-static const int VXG_ROW[] = { 0, 4 };
-#define VXG_NROWS 2
+static const int VXG_ROW[] = { 0, 1, 4 };
+#define VXG_NROWS 3
 #else
 static const int VXG_ROW[] = { 0, 1, 2, 3, 4, 5 };
 #define VXG_NROWS VXG_ITEMS

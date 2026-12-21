@@ -39,9 +39,9 @@ automatically. The sender's IP address is used only in memory to limit reports p
 The iPhone / iPad and Android apps and the RetroArch core follow the same rules: online play as above, debug reports
 where the program offers them (the Android app has none), nothing else sent. The Android app's **Get games & extras**
 downloads, only when you ask, from the sites it names (Google Drive, archive.org, GitHub, the authors' sites); those
-sites see the request as any download. The App Store version of the iPhone / iPad app (Vec EMU) downloads the same way,
-the original Vectrex games, this project's box art and the homebrew games their makers allowed; when its download
-page opens it reads that list (a small file, catalog.json) from this project's GitHub. It offers online play only with
+sites see the request as any download. The App Store version of the iPhone / iPad app and the Google Play version of the Android app (both Vec EMU) download the same way,
+the original Vectrex games, this project's box art and the homebrew games their makers allowed; when their download
+page opens they read that list (a small file, catalog.json) from this project's GitHub. They offer online play only with
 a code or nearby (no public game room). Test builds given privately to testers may send detailed diagnostic logs to
 the author's server; the public versions do not.
 

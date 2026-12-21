@@ -6,7 +6,8 @@
  * and named as the emulator lists it. Files already there are kept. Nothing of it comes with the app: the user downloads
  * it and takes the responsibility (the disclaimer, accepted once). Add files...: the user's own (a game, a zip of games,
  * the speech ROM, a PiTrex SD card zip), through Android's file picker. The public build's downloads - the private test
- * build has the project's own server (Pack).
+ * build has the project's own server (Pack). The Google Play build (Flavor.PLAY) as the iOS App Store build (VXGetter.m,
+ * VX_APPSTORE): the original games, the homebrew games whose makers said yes (the catalog) and the box art.
  * Copyright (c) 2026 Hugo Bokhorst. Part of Vectrex_EMU; see LICENSE.md. */
 package com.hugob.vectrexemu;
 
@@ -46,7 +47,11 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
 final class Getter {
-	static final String DISCLAIMER = "These files are not part of Vectrex_EMU and do not come with it. The maintainer of Vectrex_EMU on GitHub "
+	static final String DISCLAIMER = Flavor.PLAY ? "These files are not part of " + Flavor.NAME + " and do not come with it. You, the user, download them "
+		+ "yourself from the sites named, and you take the responsibility for doing so. The original Vectrex games are free for "
+		+ "non-commercial use by Smith Engineering's permission; the homebrew games and extras are offered with their makers' "
+		+ "permission. This app is free and sells nothing."
+		: "These files are not part of Vectrex_EMU and do not come with it. The maintainer of Vectrex_EMU on GitHub "
 		+ "does not take responsibility for the sharing of these files. You, the user, download them yourself from "
 		+ "the sites named, and you take the responsibility for doing so and for respecting their copyrights, which "
 		+ "belong to their owners. (The original Vectrex games are free for non-commercial use by Smith Engineering's "
@@ -68,15 +73,25 @@ final class Getter {
 		"Web Wars", "ZZAP (Proto)" };
 	static final String[] HOMEBREW = { "Moon Lander", "Nebula Commander", "Thrust", "Vectrexians",   /* (v2.0.1: Omega Chase, Patriots, Spike Hoppin' out - getter.py) */
 		"Telengard", "Vectorblade", "Neon Hawk (Demo)" };   /* (v2.0.3: Web Warp and Star Ship out - Europe's names for Web Wars, Star Trek) */
-	static final Map<String, String> KNOWN = new HashMap<> (), HB_KNOWN = new HashMap<> (), SUMS = new HashMap<> ();
+	/* (the Google Play build, as the App Store's: every homebrew game it knows, it offers only those whose makers said yes -
+	 *  the catalog (CATALOG), or before it is read the three of v2.0.3: ios/PERMISSIONS.md) */
+	static final String[] HB_START = { "Moon Lander", "Telengard", "Vectorblade" };
+	static final int HB_MIN = Flavor.PLAY ? 1 : 3;
+	/* (the catalog: what the Google Play build offers beyond the original games, changed without an update - this project's
+	 *  own branch "catalog" on GitHub, never the project's server. {"homebrew": [names of HOMEBREW], "files": [{"title",
+	 *  "url" (https), "sha256", "path" (where it goes: roms/..., system/vectrex_emu/overlays/..., system/vectrex_emu/uvmc2/...)}]}
+	 *  - each file checked by its sha256 before it is kept; the last one read kept for the next start) */
+	static final String CATALOG = "https://raw.githubusercontent.com/hugonl31/Vectrex_EMU/catalog/catalog.json";
+	static volatile List<String> hb; static volatile Map<String, String> HB_KNOWN;   /* (the homebrew games this build offers, and the names they go by) */
+	static volatile List<String[]> extra = new ArrayList<> ();   /* (the catalog's files: url, sha256, path, title - none in a build without one) */
+	static final Map<String, String> KNOWN = new HashMap<> (), SUMS = new HashMap<> ();
 	static {
 		for (String n : GCE) KNOWN.put (key (n.replaceAll ("\\s*\\(Proto\\)", "")), n);
 		String[][] al = { { "zzapscrollingspacegame", "ZZAP (Proto)" }, { "minestorm3", "Mine Storm III (Proto)" }, { "hyperchase", "HyperChase Auto Race" },
 			{ "blitz", "Blitz! Action Football" }, { "blitzfootball", "Blitz! Action Football" }, { "headsup", "Heads-Up Action Soccer" },
 			{ "headsupsoccer", "Heads-Up Action Soccer" }, { "startrek", "Star Trek - The Motion Picture" } };
 		for (String[] a : al) KNOWN.put (a[0], a[1]);
-		for (String n : HOMEBREW) HB_KNOWN.put (key (n.replaceAll ("\\s*\\(Demo\\)", "")), n);
-		HB_KNOWN.put ("neonhawkdemo", "Neon Hawk (Demo)"); HB_KNOWN.put ("telengard256kflash", "Telengard"); HB_KNOWN.put ("vectrexthrust", "Thrust");
+		setHb (Flavor.PLAY ? Arrays.asList (HB_START) : null);
 		String[] s = { "a81c9e4ca6c68e42", "3D Crazy Coaster", "e3b8594d71d33cc9", "3D Mine Storm", "8988075388910d62", "3D Narrow Escape",
 			"eb76f860130f8cc8", "Armor Attack", "6efd76b38d603797", "Bedlam", "6e27b509020260e3", "Berzerk", "d4fd15ceed0d4eff", "Blitz! Action Football",
 			"67f8513958c04e93", "Clean Sweep", "56a7f277bf09f944", "Cosmic Chasm", "fbfd58464d42986d", "Dark Tower (Proto)", "bc27411caba93e4d", "Fortress of Narzod",
@@ -93,6 +108,52 @@ final class Getter {
 		for (int i = 0; i < s.length; i += 2) SUMS.put (s[i], s[i + 1]);
 	}
 	static String key (String s) { return s.toLowerCase (Locale.ROOT).replaceAll ("[^a-z0-9]", ""); }
+	static void setHb (List<String> allow)   /* (the homebrew games this build offers - allow null: all it knows - and the names they go by) */
+	{
+		List<String> a = new ArrayList<> (); for (String n : HOMEBREW) if (allow == null || allow.contains (n)) a.add (n);
+		Map<String, String> h = new HashMap<> (); for (String n : a) h.put (key (n.replaceAll ("\\s*\\(Demo\\)", "")), n);
+		h.put ("neonhawkdemo", "Neon Hawk (Demo)"); h.put ("telengard256kflash", "Telengard"); h.put ("vectrexthrust", "Thrust");
+		h.values ().retainAll (a);   /* (only the games offered) */
+		hb = a; HB_KNOWN = h;
+	}
+	static final class Catalog { final List<String> hb = new ArrayList<> (); final List<String[]> files = new ArrayList<> (); }
+	static Catalog catalogParse (String s)   /* (the catalog, checked: its homebrew names and its files; null - not one) */
+	{
+		if (s == null) return null; Catalog c = new Catalog ();
+		try { JSONObject j = new JSONObject (s);
+			JSONArray a = j.optJSONArray ("homebrew"); if (a != null) for (int i = 0; i < a.length (); i++) if (a.opt (i) instanceof String) c.hb.add ((String) a.opt (i));
+			a = j.optJSONArray ("files"); if (a != null) for (int i = 0; i < a.length (); i++) { JSONObject f = a.optJSONObject (i); if (f == null) continue;
+				Object u = f.opt ("url"), h = f.opt ("sha256"), p = f.opt ("path"), t = f.opt ("title");
+				if (!(u instanceof String) || !(h instanceof String) || !(p instanceof String)) continue;
+				String us = (String) u, hs = (String) h, ps = (String) p;
+				if (!us.startsWith ("https://") || hs.length () != 64 || ps.startsWith ("/") || ps.contains ("\\") || Arrays.asList (ps.split ("/")).contains ("..")) continue;
+				if (!ps.startsWith ("roms/") && !ps.startsWith ("system/vectrex_emu/overlays/") && !ps.startsWith ("system/vectrex_emu/uvmc2/")) continue;   /* (only where games and overlays go) */
+				c.files.add (new String[] { us, hs.toLowerCase (Locale.ROOT), ps, t instanceof String ? (String) t : ps.substring (ps.lastIndexOf ('/') + 1) }); } }
+		catch (Exception e) { return null; }
+		return c;
+	}
+	static void catalogApply (Catalog c) { setHb (c.hb); extra = c.files; }
+	static boolean catRead;
+	static synchronized void catalogLast (Main m)   /* (the Google Play build: the catalog last read, kept from the last start - once) */
+	{
+		if (!Flavor.PLAY || catRead) return; catRead = true;
+		Catalog c = catalogParse (m.prefs.getString ("vxg.catalog", null)); if (c != null) catalogApply (c);
+	}
+	/* (the catalog read anew when the page opens - a few hundred bytes from GitHub; kept for the next start) */
+	static void catalogRefresh (Main m)
+	{
+		new Thread (() -> {
+			catalogLast (m); String t = null; try { t = getText (CATALOG, 15); } catch (Exception e) { }
+			Catalog c = catalogParse (t); if (c == null) { Main.log ("catalog: not read - the last one stays"); return; }
+			synchronized (Getter.class) { catalogApply (c); }
+			m.prefs.edit ().putString ("vxg.catalog", t).apply ();
+			Main.log ("catalog: " + c.hb.size () + " homebrew games, " + c.files.size () + " files");
+			final Set<String> h = present (m);
+			m.h.post (() -> { if (rows != null && rows[1] != null && said[1] == null) rows[1].setText (state (m, 1, h) + "  -  " + SIZE[1] + ", " + SITE[1]); ticked (m, h); }); }, "catalog").start ();
+	}
+	/* a catalog file's place: roms/... in the app's folder, system/... in the Vectrex's files (as the artwork set's) */
+	static File extraFile (Main m, String path) { return path.startsWith ("system/") ? new File (m.sysDir, path.substring (7)) : new File (m.ext (), path); }
+	static boolean extrasHere (Main m) { for (String[] f : extra) if (!extraFile (m, f[2]).exists ()) return false; return true; }
 	static final Pattern BAD = Pattern.compile ("\\[(b|h|a|f|o|t|p)\\d*\\]");
 	static String hbName (String stem)
 	{
@@ -133,18 +194,20 @@ final class Getter {
 	static byte[] readFile (File f) throws IOException { try (InputStream in = new FileInputStream (f)) { return Pack.read (in); } }
 	static Set<String> present (Main m)
 	{
-		Set<String> have = new HashSet<> ();
+		catalogLast (m); final List<String> hbs = hb; Set<String> have = new HashSet<> ();
 		for (File f : romFiles (m)) { String s = stem (f.getName ());
-			for (String n : new String[] { s, gameName (s), hbName (s) }) if (n != null && (Arrays.asList (GCE).contains (n) || Arrays.asList (HOMEBREW).contains (n))) have.add (n);
+			for (String n : new String[] { s, gameName (s), hbName (s) }) if (n != null && (Arrays.asList (GCE).contains (n) || hbs.contains (n))) have.add (n);
 			try { String n = SUMS.get (fp (readFile (f))); if (n != null) have.add (n); } catch (Exception e) { } }
 		return have;
 	}
-	static int count (Set<String> have, String[] of) { int n = 0; for (String s : of) if (have.contains (s)) n++; return n; }
+	static int count (Set<String> have, String[] of) { return count (have, Arrays.asList (of)); }
+	static int count (Set<String> have, List<String> of) { int n = 0; for (String s : of) if (have.contains (s)) n++; return n; }
 	static String state (Main m, int k, Set<String> have)
 	{
 		switch (k) {
 		case 0: return count (have, GCE) + " of the " + GCE.length + " original games";
-		case 1: return count (have, HOMEBREW) + " of " + HOMEBREW.length + " free homebrew games";
+		case 1: { final List<String> hbs = hb; final List<String[]> xs = extra; int xn = 0; for (String[] f : xs) if (extraFile (m, f[2]).exists ()) xn++;
+			return count (have, hbs) + " of " + hbs.size () + " free homebrew games" + (xs.isEmpty () ? "" : ", " + xn + " of " + xs.size () + " extras"); }
 		case 2: return new File (pxDir (m), "pitrex.img").exists () ? "found" : "not there";
 		case 5: return new File (roms (m), "VecDoom.um2").exists () && new File (roms (m), "Tests/Photo Test.bin").exists ()
 		               && new File (roms (m), "Vector Tank (UVMC2).um2").exists () && new File (roms (m), "Tests/3D Imager Test.bin").exists () ? "found" : "not there";   /* (the test carts too: 2026-11-25; Nigel Harrison's UVMC2 ports, Dragon's Lair to Vector Tank: 2026-11-27) */
@@ -153,7 +216,7 @@ final class Getter {
 	}
 	static boolean complete (Main m, int k, Set<String> have)
 	{
-		return k == 0 ? count (have, GCE) >= GCE.length : k == 1 ? count (have, HOMEBREW) >= HOMEBREW.length : state (m, k, have).startsWith ("found");
+		return k == 0 ? count (have, GCE) >= GCE.length : k == 1 ? extrasHere (m) && count (have, hb) >= hb.size () : state (m, k, have).startsWith ("found");
 	}
 
 	/* ------------------------------------------------------------ the sources: each a chain of addresses */
@@ -263,7 +326,7 @@ final class Getter {
 	/* the item's games (by their fingerprints) a zip has - zips in zips too */
 	static void found (byte[] zip, int k, Set<String> out, int depth)
 	{
-		List<String> want = Arrays.asList (k == 0 ? GCE : HOMEBREW);
+		List<String> want = k == 0 ? Arrays.asList (GCE) : hb;
 		try (ZipInputStream z = new ZipInputStream (new java.io.ByteArrayInputStream (zip))) { ZipEntry e;
 			while ((e = z.getNextEntry ()) != null) { if (e.isDirectory ()) continue; String n = e.getName ();
 				if (n.toLowerCase (Locale.ROOT).endsWith (".zip") && depth < 2) found (Pack.read (z), k, out, depth + 1);
@@ -285,8 +348,8 @@ final class Getter {
 			for (String key : PITREX_KEYS) if (!tops.contains (key)) return false; return true; }
 		if (f.length () > 64L << 20) return false;
 		byte[] d = readFile (f); Set<String> got = new HashSet<> ();
-		if (!isZip (d)) { if (k == 0) return false; String g = SUMS.get (fp (d)); return g != null && Arrays.asList (HOMEBREW).contains (g); }
-		found (d, k, got, 0); return got.size () >= (k == 0 ? 20 : 3);
+		if (!isZip (d)) { if (k == 0) return false; String g = SUMS.get (fp (d)); return g != null && hb.contains (g); }
+		found (d, k, got, 0); return got.size () >= (k == 0 ? 20 : HB_MIN);
 	}
 
 	/* ------------------------------------------------------------ unpacked and named */
@@ -366,9 +429,20 @@ final class Getter {
 				try { fetch (u, tmp, p); if (!check (k, u, tmp)) { Main.log ("get: " + u + " - not the file it should be"); continue; }
 					synchronized (Getter.class) { added += k == 4 ? unpackArt (m, tmp) : k == 2 ? unpackPitrex (m, tmp) : unpackBytes (m, k, dec (u.substring (u.lastIndexOf ('/') + 1)), readFile (tmp), 0); }
 					ok = true; Main.log ("get: " + u + " - " + added + " files");
-					if (complete (m, k, present (m))) break outer; }
+					if (k == 1 ? count (present (m), hb) >= hb.size () : complete (m, k, present (m))) break outer; }   /* (the homebrew: its games - the catalog's files next) */
 				catch (Exception e) { Main.log ("get: " + u + " - " + e); }
 				finally { tmp.delete (); } } }
+		if (Flavor.PLAY && k == 1) {   /* (the catalog's files not here yet: each fetched, kept only when its sha256 is the catalog's) */
+			final List<String[]> xs = extra; int xbad = 0;
+			for (String[] f : xs) { File to = extraFile (m, f[2]); if (to.exists ()) continue;
+				say.say ("fetching " + f[3] + "..."); File part = new File (to.getPath () + ".part");   /* (beside it: then renamed - never half a file under its name) */
+				try { to.getParentFile ().mkdirs (); fetch (f[0], part, p);
+					if (!fileSha256 (part).equals (f[1])) throw new IOException ("not the file it should be");
+					if (!part.renameTo (to)) throw new IOException ("not saved");
+					added++; }
+				catch (Exception e) { Main.log ("get: " + f[0] + " - " + e.getMessage ()); xbad++; }
+				finally { part.delete (); } }
+			if (!xs.isEmpty () && xbad == 0) ok = true; }
 		if (!ok) throw new IOException ("none of its sources worked");
 		return added;
 	}
@@ -401,30 +475,36 @@ final class Getter {
 	static Screens.Panel show (Main m)
 	{
 		Main.log ("ui get games & extras"); m.findContent (); Set<String> have = present (m);
+		if (Flavor.PLAY) catalogRefresh (m);
 		Screens.Panel p = new Screens.Panel (m, "Get games & extras");
 		p.header ("Download");
 		final TextView[] det = new TextView[N];
 		for (int i = 0; i < N; i++) if (!busy[i]) said[i] = null;
-		for (int i = 0; i < items (m); i++) { final int k = i;   /* (a download going on: its line, orange - as iOS) */
+		for (final int k : shown (m)) {   /* (a download going on: its line, orange - as iOS) */
 			LinearLayout r = p.row (TITLE[k], said[k] != null ? said[k] : state (m, k, have) + "  -  " + SIZE[k] + ", " + SITE[k], () -> start (m, new int[] { k }));
 			det[k] = r.findViewWithTag ("d"); if (busy[k]) det[k].setTextColor (Main.CHG); ticks[k] = Screens.withTick (m, r); }
 		LinearLayout all = p.row ("Download all", "What is not here yet", () -> { List<Integer> ks = new ArrayList<> (); Set<String> h = present (m);
-			for (int i = 0; i < items (m); i++) if (!complete (m, i, h)) ks.add (i); if (ks.isEmpty ()) { m.toast ("Everything is here", 2); return; }
+			for (int i : shown (m)) if (!complete (m, i, h)) ks.add (i); if (ks.isEmpty ()) { m.toast ("Everything is here", 2); return; }
 			int[] a = new int[ks.size ()]; for (int i = 0; i < a.length; i++) a[i] = ks.get (i); start (m, a); });
 		allTick = Screens.withTick (m, all);
-		p.foot ("Files already there are kept. The box art for 112 games comes with the app; the full set has 280. The PiTrex's SD card (190 MB) and the full box art (96 MB) are large: best on Wi-Fi.");
+		p.foot (Flavor.PLAY ? "Files already there are kept. The box art for 112 games comes with the app; the full set has 280 (96 MB): best on Wi-Fi."
+			: "Files already there are kept. The box art for 112 games comes with the app; the full set has 280. The PiTrex's SD card (190 MB) and the full box art (96 MB) are large: best on Wi-Fi.");
 		p.header ("Your own files");
 		p.row ("Add files...", "Games (.bin, .vec, a zip of them), UVMC2 games (.um2, .uvp), the speech ROM, a PiTrex SD card zip", () -> pick (m));
+		if (Flavor.PLAY) p.row ("What you can add", "Your games, UVMC2 games and their SD card, speech, the PiTrex - and where they go", () -> Screens.addHelp (m));   /* (as the iOS app's) */
 		p.header ("Notice");
 		p.foot (DISCLAIMER);
 		rows = det; ticked (m, have); m.push (p); return p;
 	}
+	/* (the rows: the items the page shows - the Google Play build, as the App Store's, only the original GCE games (Smith
+	 *  Engineering's non-commercial permission), the homebrew their makers allowed and this project's own box art; the rest by Add files) */
+	static int[] shown (Main m) { if (Flavor.PLAY) return new int[] { 0, 1, 4 }; int[] a = new int[items (m)]; for (int i = 0; i < a.length; i++) a[i] = i; return a; }
 	/* the green ticks: an item all here (not while it downloads), Download all when every item is (the owner, 2026-11-26) */
 	static final View[] ticks = new View[N]; static View allTick;
 	static void ticked (Main m, Set<String> have)
 	{
 		boolean all = true;
-		for (int i = 0; i < items (m); i++) { boolean c = complete (m, i, have); all &= c; if (ticks[i] != null) ticks[i].setVisibility (c && !busy[i] ? View.VISIBLE : View.INVISIBLE); }
+		for (int i : shown (m)) { boolean c = complete (m, i, have); all &= c; if (ticks[i] != null) ticks[i].setVisibility (c && !busy[i] ? View.VISIBLE : View.INVISIBLE); }
 		if (allTick != null) allTick.setVisibility (all ? View.VISIBLE : View.INVISIBLE);
 	}
 	static boolean anyBusy () { for (boolean b : busy) if (b) return true; return false; }
@@ -434,7 +514,7 @@ final class Getter {
 	{
 		if (m.prefs.getBoolean ("dl.agreed", false)) { run (m, ks); return; }
 		StringBuilder s = new StringBuilder ("The files and where they come from:\n");
-		for (String[] w : WHAT) s.append ("\n").append (w[0]).append (": ").append (w[1]);
+		for (int k : shown (m)) if (k < WHAT.length) s.append ("\n").append (WHAT[k][0]).append (": ").append (WHAT[k][1]);
 		Screens.Panel p = new Screens.Panel (m, "Before you download");   /* (the app's own panel, as the iOS app's prompt) */
 		p.header ("Notice"); p.body (DISCLAIMER);
 		p.row ("I agree - download", "", () -> { m.prefs.edit ().putBoolean ("dl.agreed", true).apply (); Main.log ("downloads: the notice agreed to"); m.pop (); run (m, ks); });

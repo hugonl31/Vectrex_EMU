@@ -2,11 +2,11 @@
  * Vectrex_EMU; see LICENSE.md. */
 #import <UIKit/UIKit.h>
 
-/* VX_APPSTORE: the App Store build (.github/workflows/ios.yml, the branch ios-store) - its own name (Vectrex is a
+/* VX_APPSTORE: the App Store build (.github/workflows/ios.yml, the branch ios-store) - its own name, Vec EMU (Vectrex is a
  * trademark of others), the original GCE games and this project's box art to download, online play private only (a
  * code, this Wi-Fi, nearby: no public game room, no strangers) */
 #ifdef VX_APPSTORE
-#define VX_APP_NAME @"VX_EMU"
+#define VX_APP_NAME @"Vec EMU"
 #else
 #define VX_APP_NAME @"Vectrex_EMU"
 #endif

@@ -64,10 +64,10 @@ final class Getter {
 		"Heads-Up Action Soccer", "HyperChase Auto Race", "Lunar Lander (Proto)", "Mail Plane (Proto)", "Mine Storm",
 		"Mine Storm II", "Mine Storm III (Proto)", "Mr. Boston Clean Sweep", "Pitcher's Duel (Proto)", "Polar Rescue",
 		"Pole Position", "Rip Off", "Rocket Sledge (Proto)", "Scramble", "Solar Quest", "Space Wars", "Spike",
-		"Spinball", "Star Castle", "Star Ship", "Star Trek - The Motion Picture", "StarHawk", "Tour De France (Proto)",
+		"Spinball", "Star Castle", "Star Trek - The Motion Picture", "StarHawk", "Tour De France (Proto)",
 		"Web Wars", "ZZAP (Proto)" };
 	static final String[] HOMEBREW = { "Moon Lander", "Nebula Commander", "Thrust", "Vectrexians",   /* (v2.0.1: Omega Chase, Patriots, Spike Hoppin' out - getter.py) */
-		"Web Warp", "Telengard", "Vectorblade", "Neon Hawk (Demo)" };
+		"Telengard", "Vectorblade", "Neon Hawk (Demo)" };   /* (v2.0.3: Web Warp and Star Ship out - Europe's names for Web Wars, Star Trek) */
 	static final Map<String, String> KNOWN = new HashMap<> (), HB_KNOWN = new HashMap<> (), SUMS = new HashMap<> ();
 	static {
 		for (String n : GCE) KNOWN.put (key (n.replaceAll ("\\s*\\(Proto\\)", "")), n);
@@ -286,7 +286,7 @@ final class Getter {
 		if (f.length () > 64L << 20) return false;
 		byte[] d = readFile (f); Set<String> got = new HashSet<> ();
 		if (!isZip (d)) { if (k == 0) return false; String g = SUMS.get (fp (d)); return g != null && Arrays.asList (HOMEBREW).contains (g); }
-		found (d, k, got, 0); return got.size () >= (k == 0 ? 20 : 4);
+		found (d, k, got, 0); return got.size () >= (k == 0 ? 20 : 3);
 	}
 
 	/* ------------------------------------------------------------ unpacked and named */

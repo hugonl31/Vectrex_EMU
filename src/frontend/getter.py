@@ -30,7 +30,7 @@ GCE_GAMES = ['3D Crazy Coaster', '3D Mine Storm', '3D Narrow Escape', 'Armor Att
              'Heads-Up Action Soccer', 'HyperChase Auto Race', 'Lunar Lander (Proto)', 'Mail Plane (Proto)', 'Mine Storm',
              'Mine Storm II', 'Mine Storm III (Proto)', 'Mr. Boston Clean Sweep', "Pitcher's Duel (Proto)", 'Polar Rescue',
              'Pole Position', 'Rip Off', 'Rocket Sledge (Proto)', 'Scramble', 'Solar Quest', 'Space Wars', 'Spike',
-             'Spinball', 'Star Castle', 'Star Ship', 'Star Trek - The Motion Picture', 'StarHawk', 'Tour De France (Proto)',
+             'Spinball', 'Star Castle', 'Star Trek - The Motion Picture', 'StarHawk', 'Tour De France (Proto)',
              'Web Wars', 'ZZAP (Proto)']
 ALIASES = {'zzapscrollingspacegame': 'ZZAP (Proto)', 'minestorm3': 'Mine Storm III (Proto)', 'hyperchase': 'HyperChase Auto Race',
            'blitz': 'Blitz! Action Football', 'blitzfootball': 'Blitz! Action Football', 'headsup': 'Heads-Up Action Soccer',
@@ -48,8 +48,10 @@ KNOWN.update(ALIASES)
 # the Neon Hawk demo by the MiSTer project, with their authors' permission - fetched from there only; Thrust freeware).
 # Others with an overlay are sold (Protector & YASI, Harmagedon) or have no free source. Out since v2.0.1: Omega Chase
 # (its author, Christopher Tumber: none of his games may be redistributed), Patriots and Spike Hoppin' (John Dondzila's,
-# still sold as cartridges) - they were here as public domain, which they are not
-HOMEBREW = ['Moon Lander', 'Nebula Commander', 'Thrust', 'Vectrexians', 'Web Warp', 'Telengard', 'Vectorblade',
+# still sold as cartridges) - they were here as public domain, which they are not. Out since v2.0.3, one version of
+# each game - the North American (GCE) one: Web Warp (MB's European Web Wars, the same bytes) and, from GCE_GAMES, Star
+# Ship (MB's European Star Trek: The Motion Picture, renamed)
+HOMEBREW = ['Moon Lander', 'Nebula Commander', 'Thrust', 'Vectrexians', 'Telengard', 'Vectorblade',
             'Neon Hawk (Demo)']
 HB_KNOWN = {_key(re.sub(r'\s*\(Demo\)', '', n)): n for n in HOMEBREW}
 HB_KNOWN.update({'neonhawkdemo': 'Neon Hawk (Demo)', 'telengard256kflash': 'Telengard', 'vectrexthrust': 'Thrust'})
@@ -359,7 +361,7 @@ PINNED.update({MIRROR_GAMES: PINNED[DRIVE_GAMES], MIRROR_HOMEBREW: PINNED[DRIVE_
 SPEECH_SHA256 = PINNED[DRIVE_SPEECH][1]                 # al2.bin, wherever it comes from
 # a set of games from elsewhere: at least this many of the item's games in it, found by their fingerprints (2026-11:
 # the GCE sets on archive.org have 24-36 of the 36 and 8 of the homebrew games); one homebrew file: a known one
-MIN_FOUND = {'games': 20, 'homebrew': 4}
+MIN_FOUND = {'games': 20, 'homebrew': 3}
 # the PiTrex's SD card (it changes: no fixed file): a zip with these in its top folder
 PITREX_KEYS = ('pitrex.img', 'bootcode.bin', 'start.elf', 'config.txt')
 

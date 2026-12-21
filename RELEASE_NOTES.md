@@ -3,6 +3,12 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.3
+
+* Get games & extras: one version of each game - the North American one. Star Ship (the European name of Star Trek:
+  The Motion Picture, renamed) and Web Warp (the European Web Wars, the very same game) are no longer offered. Copies
+  you already have stay where they are.
+
 ## v2.0.2
 
 * UVMC2: the game that runs is on the cartridge's SD card too, at its top - as on a real UVMC2, where every game is on

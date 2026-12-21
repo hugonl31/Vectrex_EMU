@@ -48,6 +48,6 @@ UIViewController *vxa_addhelp_vc (void)
 		@[ @"The UVMC2's SD card", @"Some UVMC2 games need files of their own on the cartridge's SD card: Doom needs DOOM1.WAD (the shareware Doom works) in a folder doom, Quake its pak0.pak in a folder quake, vector movies go in movies. A game that misses a file says which. Copy them with the Files app to: On My iPhone > " VX_APP_NAME @" > system > vectrex_emu > uvmc2. Have a real UVMC2? Its card's files can go there as they are." ],
 		@[ @"Speech", @"The speech cartridges (VecVox, VecVoice) need the speech chip's ROM: al2.bin, 2 KB, from the SP0256-AL2. Add files recognises it and puts it in place. Without it those games play without their voice." ],
 		@[ @"PiTrex", @"The PiTrex, a cartridge with a Raspberry Pi in it, runs from its own SD card. Add files takes a zip of a PiTrex SD card (with pitrex.img in it) and unpacks it; the games list then shows the PiTrex." ],
-		@[ @"Your own copies", @"Add only files you have the right to use. " VX_APP_NAME @" comes with Mine Storm, Last Human and the UVMC2 Movie Player; Get games & extras downloads the original GCE games." ] ];
+		@[ @"Your own copies", @"Add only files you have the right to use. " VX_APP_NAME @" comes with Mine Storm, Last Human and the UVMC2 Movie Player; Get games & extras downloads the original GCE games, and homebrew games shared with their makers' permission." ] ];
 	return a;
 }

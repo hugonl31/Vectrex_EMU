@@ -25,6 +25,7 @@ STORE_OVERLAYS = (
     'Narrow Escape 2D.art', "Pitcher's Duel.art", 'Polar Rescue.art', 'Rip Off.art', 'Scramble.art', 'Solar Quest.art',
     'Space Wars.art', 'Spike.art', 'Spinball.art', 'Star Castle.art', 'StarHawk.art', 'Star Ship.art',
     'Star Trek - The Motion Picture.art', 'Telengard.art', 'Tour De France.art', 'Web Wars.art',
+    'Vectorblade.art',                              # (Jacek Selanski's design: its licence grants Vectorblade overlays)
     'CREDITS.md', 'LICENSE-libretro-overlay-borders.txt')
 
 
@@ -47,6 +48,8 @@ def main():
     for f in STORE_OVERLAYS:
         put(os.path.join(R, 'overlays', f), os.path.join(sysd, 'overlays', f))
     for p in glob.glob(os.path.join(R, 'package', 'overlays', '*.png')):      # (Last Human's own)
+        put(p, os.path.join(sysd, 'overlays', os.path.basename(p)))
+    for p in glob.glob(os.path.join(R, 'ios', 'overlays', '*.png')):          # (this project's own: tools/make_store_overlays.py)
         put(p, os.path.join(sysd, 'overlays', os.path.basename(p)))
     shutil.copytree(os.path.join(R, 'package', 'uvmc2'), os.path.join(sysd, 'uvmc2'))
     for p in glob.glob(os.path.join(R, 'package', 'roms', '*.bin')) + glob.glob(os.path.join(R, 'package', 'roms', '*.um2')):

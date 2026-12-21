@@ -42,7 +42,8 @@ the phosphor's afterglow, the glow, the screen overlays, the glass and the case.
 - Mine Storm is built in, as on the console. Last Human - a new arena shooter written for this emulator - and the
   UVMC2 Movie Player with Bad Apple come with the app.
 - The original games: download them from the app (free for non-commercial use by Smith Engineering's permission), or
-  add your own game files from Files.
+  add your own game files from Files. Homebrew too: Moon Lander, Telengard and Vectorblade, shared with their makers'
+  permission.
 - Overlays for the original games, box art and cartridge labels for over 100 games.
 - The Ultimate Vectrex Multicart 2 (UVMC2): its games run on an emulated RP2350, its SD card a folder of the app.
   UVP packages (.uvp) install and play as they are.
@@ -70,8 +71,11 @@ Third-party content and rights:
 - The console's system ROM with Mine Storm, and the original games offered under Get games & extras: Smith Engineering
   (the rights holder of the original Vectrex software) allows them to be copied freely for non-commercial use. The app
   is free and sells nothing.
+- The three homebrew games offered under Get games & extras, each with its maker's written permission: Moon Lander
+  (Clay Cowgill), Telengard and Vectorblade (Christopher Salomon, "Malban").
 - Last Human: written by the app's developer. Bad Apple (vector movie): by Malban, included with his permission.
-- Overlays: the Libretro overlay-borders collection (MIT licence, included in the app) and the developer's own designs.
+- Overlays: the Libretro overlay-borders collection (MIT licence, included in the app), Vectorblade's (Jacek Selanski's
+  design, whose licence grants Vectorblade overlays) and the developer's own designs (Pole Position, Telengard).
 - Box art and labels: the developer's own remakes; title artwork by Simon Quincey, used with his permission.
 - No other games are included or downloaded; users can add their own files with Files.
 

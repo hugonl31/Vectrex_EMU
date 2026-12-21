@@ -40,8 +40,9 @@ The iPhone / iPad and Android apps and the RetroArch core follow the same rules:
 where the program offers them (the Android app has none), nothing else sent. The Android app's **Get games & extras**
 downloads, only when you ask, from the sites it names (Google Drive, archive.org, GitHub, the authors' sites); those
 sites see the request as any download. The App Store version of the iPhone / iPad app (Vec EMU) downloads the same way,
-only the original Vectrex games and this project's box art, and offers online play only with a code or nearby (no
-public game room). Test builds given privately to testers may send detailed diagnostic logs to
+the original Vectrex games, this project's box art and the homebrew games their makers allowed; when its download
+page opens it reads that list (a small file, catalog.json) from this project's GitHub. It offers online play only with
+a code or nearby (no public game room). Test builds given privately to testers may send detailed diagnostic logs to
 the author's server; the public versions do not.
 
 ## Contact

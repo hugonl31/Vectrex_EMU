@@ -536,7 +536,7 @@ int vxg_any_busy (void) { for (int i = 0; i < VXG_N; i++) if (vxg_busy[i]) retur
 	if (!_closed && (self.navigationController.isBeingDismissed || self.isBeingDismissed || !self.navigationController.presentingViewController)) { _closed = YES; if (self.onClose) self.onClose (); }
 }
 - (NSInteger) numberOfSectionsInTableView:(UITableView *)t { return 3; }
-- (NSInteger) tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? VXG_NROWS + 1 : s == 1 ? 1 : 0; }
+- (NSInteger) tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? VXG_NROWS + 1 : s == 1 ? 2 : 0; }
 - (NSString *) tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s == 0 ? @"DOWNLOAD" : s == 1 ? @"YOUR OWN FILES" : @"NOTICE"; }
 - (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s
 {
@@ -561,6 +561,8 @@ static UIView *vxg_tick (void)
 	c.backgroundColor = VX_PANEL; c.textLabel.textColor = VX_FG; c.detailTextLabel.textColor = VX_DIM; c.detailTextLabel.numberOfLines = 0;
 	UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb;
 	const NSInteger r = ip.row;
+	if (ip.section == 1 && r == 1) { c.textLabel.text = @"What you can add"; c.detailTextLabel.text = @"Your games, UVMC2 games and their SD card, speech, the PiTrex - and where they go";
+		c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; return c; }
 	if (ip.section == 1) { c.textLabel.text = @"Add files..."; c.detailTextLabel.text = @"from Files: iCloud, this device, a USB stick"; return c; }
 	if (r == VXG_NROWS) { c.textLabel.text = @"Download all"; c.detailTextLabel.text = @"What is not here yet"; c.textLabel.textColor = VX_HI;
 		BOOL all = YES; for (int i = 0; i < VXG_NROWS; i++) all &= vxg_complete (VXG_ROW[i], _have); if (all) c.accessoryView = vxg_tick (); return c; }
@@ -573,6 +575,7 @@ static UIView *vxg_tick (void)
 - (void) tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip
 {
 	[t deselectRowAtIndexPath:ip animated:YES];
+	if (ip.section == 1 && ip.row == 1) { extern UIViewController *vxa_addhelp_vc (void); [self.navigationController pushViewController:vxa_addhelp_vc () animated:YES]; return; }
 	if (ip.section == 1) { [self pick]; return; }
 	if (ip.section) return;
 	if (ip.row == VXG_NROWS) { NSSet *h = vxg_present (); NSMutableArray *ks = [NSMutableArray array]; for (int i = 0; i < VXG_NROWS; i++) if (!vxg_complete (VXG_ROW[i], h)) [ks addObject:@(VXG_ROW[i])];

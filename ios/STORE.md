@@ -1,13 +1,13 @@
-# VX_EMU on the App Store - what to fill in
+# Vec EMU on the App Store - what to fill in
 
 The texts and answers for App Store Connect (com.hugob.vectrexemu). Submit only a build from the branch **ios-store**
-(the App Store build: VX_EMU, no test token); the `ios` branch's builds are the private test builds.
+(the App Store build: Vec EMU, no test token); the `ios` branch's builds are the private test builds.
 
 ## App information
 
 | Field | Value |
 |---|---|
-| Name | VX_EMU |
+| Name | Vec EMU |
 | Subtitle (30) | Vectrex console emulator |
 | Category | Entertainment (secondary: Games) |
 | Content rights | Contains third-party content, with the rights to use it (see Review notes) |
@@ -36,7 +36,7 @@ add your own games, or download the originals.
 
 ## Description
 
-VX_EMU emulates the 1982 vector-graphics console the way it looks on its own tube: the beam drawn as an analog beam,
+Vec EMU emulates the 1982 vector-graphics console the way it looks on its own tube: the beam drawn as an analog beam,
 the phosphor's afterglow, the glow, the screen overlays, the glass and the case.
 
 - Mine Storm is built in, as on the console. Last Human - a new arena shooter written for this emulator - and the
@@ -60,7 +60,7 @@ vector,emulator,retro,arcade,classic,console,phosphor,crt,mine storm,overlay,uvm
 
 ## Review notes (App Review Information)
 
-VX_EMU is a free emulator of a 1982 home console with a vector screen. No sign-in is needed.
+Vec EMU is a free emulator of a 1982 home console with a vector screen. No sign-in is needed.
 
 To test: at the first start the app offers to download the original games (Get games & extras - "Close" skips it), then
 measures the device for a few seconds and starts Mine Storm, the console's built-in game (touch controls or a

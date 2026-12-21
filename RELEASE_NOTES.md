@@ -3,6 +3,15 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.4
+
+* The Android and iPhone/iPad apps: when the game played last has been removed, the app no longer hangs on its
+  start screen. It starts Mine Storm instead, wherever it is among your games; with no Mine Storm either, the
+  Vectrex runs its built-in Mine Storm (no cartridge) and Get games & extras opens. A game that will not start
+  is handled the same way. (The PC version already fell back to the built-in Mine Storm.)
+* The Vectrex buzz is a little quieter by default: 0.75x (Settings > Audio > Buzz volume) - PC, RetroArch, the
+  Android and iPhone/iPad apps, EmuVR. If you changed it yourself, your setting stays.
+
 ## v2.0.3
 
 * Get games & extras: one version of each game - the North American one. Star Ship (the European name of Star Trek:

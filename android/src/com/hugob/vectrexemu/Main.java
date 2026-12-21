@@ -361,8 +361,10 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	void startCore ()
 	{
 		if (started) return; started = true; findContent (); Pack.retire (this); showBar ();   /* (the bar hiding itself: shown a while at the start) */
-		String g = prefs.getString ("lastGame", ""); if (g.isEmpty () || !new File (g).exists ()) g = firstGame ();
+		String g = prefs.getString ("lastGame", "");
+		if (g.isEmpty () || !new File (g).isFile ()) { if (!g.isEmpty ()) log ("the last game is gone: " + g); g = firstGame (); }
 		log ("starting with " + g);
+		h.postDelayed (this::noGameGetter, 2500);
 		VX.start (sysDir.getAbsolutePath (), savesDir.getAbsolutePath (), g, defaults ());
 		tuneWait (System.currentTimeMillis ());           /* (the start screen stays while the first start tunes this device) */
 		layout (); Live.start (this);
@@ -403,11 +405,28 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		if (jo != null) h.postDelayed (() -> { log ("test: join " + jo); VX.netJoin (jo, Online.clean (Online.name (this)), Online.key (this)); }, g != null ? 1500 : 0);
 		i.removeExtra ("vx.game"); i.removeExtra ("vx.host"); i.removeExtra ("vx.join"); i.removeExtra ("vx.opts"); i.removeExtra ("vx.snap"); i.removeExtra ("vx.adhoc"); i.removeExtra ("vx.screen");
 	}
+	/* the game to start when the last one is gone: Mine Storm, wherever it is among the games; none: the Vectrex without a
+	 * cartridge - its built-in Mine Storm - and the download page over it (noGameGetter) - the owner, 2026-12-21 */
 	String firstGame ()
 	{
-		for (File r : romRoots) { File m = new File (r, "Mine Storm.bin"); if (m.exists ()) return m.getAbsolutePath (); }
-		for (Library.Game x : Library.scan (this)) if (x.kind.equals ("Games")) return x.path;
-		return new File (romRoots.isEmpty () ? new File (ext (), "roms") : romRoots.get (0), "Mine Storm.bin").getAbsolutePath ();   /* (none: the core's built-in Mine Storm) */
+		for (File r : romRoots) { File m = new File (r, "Mine Storm.bin"); if (m.isFile ()) return m.getAbsolutePath (); }
+		for (Library.Game x : Library.scan (this)) if (new File (x.path).getName ().equalsIgnoreCase ("Mine Storm.bin")) return x.path;
+		File n = new File (sysDir, "vectrex_emu/nocart/Mine Storm.bin");   /* (an empty cartridge file: no cartridge, as the eject) */
+		try { n.getParentFile ().mkdirs (); new java.io.FileOutputStream (n).close (); } catch (Exception e) { log ("no cartridge file: " + e); }
+		log ("no Mine Storm among the games: the built-in one, the download page next");
+		return n.getAbsolutePath ();
+	}
+	int noGameTries; boolean noGameShown;
+	void noGameGetter ()   /* (the Vectrex runs without a cartridge - no game to start, or it would not start: the download page, once the device test and such are closed) */
+	{
+		if (noGameShown || ++noGameTries > 120) return;
+		final String cur = VX.game ();
+		if (cur == null || cur.isEmpty ()) { h.postDelayed (this::noGameGetter, 1500); return; }   /* (not started yet) */
+		if (!cur.replace ('\\', '/').contains ("/vectrex_emu/nocart/")) return;
+		if (Pack.token (this) == null && !prefs.getBoolean ("getter.offered", false)) return;   /* (the first start offers it already: offerGetter) */
+		final int t = VX.tuning ();
+		if (!stack.isEmpty () || welcome.getParent () != null || t == 1 || t == 3) { h.postDelayed (this::noGameGetter, 1500); return; }
+		noGameShown = true; log ("no game to start: get games & extras"); Getter.show (this);
 	}
 
 	/* ---------------------------------------------------------------- the surface */

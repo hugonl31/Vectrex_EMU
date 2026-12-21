@@ -820,6 +820,37 @@ static void vxa_retire (void)
 		vlog ("retired: %s %s", r[0].UTF8String, ok ? "removed" : "could not be removed"); }
 }
 
+/* the game a start begins with (the owner, 2026-12-21: a removed last game left the app on its start screen for good):
+ * Mine Storm wherever it is among the games, roms/ first; the last game played while its file is there; none: nil */
+static int vxa_nogame_asked;                       /* (the download page shown this run for want of a game: once) */
+static NSString *vxa_mine_storm (void)
+{
+	NSFileManager *fm = NSFileManager.defaultManager; NSString *roms = [vxa_docs () stringByAppendingPathComponent:@"roms"]; BOOL dir = NO;
+	NSString *m = [roms stringByAppendingPathComponent:@"Mine Storm.bin"];
+	if ([fm fileExistsAtPath:m isDirectory:&dir] && !dir) return m;
+	for (NSString *r in [fm enumeratorAtPath:roms])
+		if ([r.lastPathComponent caseInsensitiveCompare:@"Mine Storm.bin"] == NSOrderedSame && [fm fileExistsAtPath:[roms stringByAppendingPathComponent:r] isDirectory:&dir] && !dir)
+			return [roms stringByAppendingPathComponent:r];
+	return nil;
+}
+static NSString *vxa_start_game (void)
+{
+	NSString *last = [NSUserDefaults.standardUserDefaults stringForKey:@"lastGame"]; BOOL dir = NO;
+	if (last.length) { NSString *p = [vxa_docs () stringByAppendingPathComponent:last];
+		if ([NSFileManager.defaultManager fileExistsAtPath:p isDirectory:&dir] && !dir) return p;
+		vlog ("the last game is gone: %s", last.UTF8String); }
+	return vxa_mine_storm ();
+}
+/* no game: the Vectrex without a cartridge - its built-in Mine Storm (an empty cartridge file, as the eject), outside the
+ * games so it is never remembered as the last game */
+static NSString *vxa_nocart (void)
+{
+	NSString *d = [NSTemporaryDirectory () stringByAppendingPathComponent:@"nocart"];
+	[NSFileManager.defaultManager createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+	NSString *p = [d stringByAppendingPathComponent:@"Mine Storm.bin"]; [NSData.data writeToFile:p atomically:YES];
+	vlog ("no game to start: the built-in Mine Storm (no cartridge)"); return p;
+}
+
 @interface VXGameVC : UIViewController
 - (void) gotFrame:(unsigned)w :(unsigned)h;
 - (void) setRunning:(int)on;
@@ -1003,6 +1034,7 @@ static void vxa_base_install (void)
 {
 	if (![NSUserDefaults.standardUserDefaults boolForKey:@"getter.offered"] && [VXUI getterGames] == 0) {
 		[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"getter.offered"]; vlog ("first start: get games & extras, then the device test");
+		vxa_nogame_asked = 1;                       /* (shown already: not again for want of a game) */
 		_status.text = @"First the games"; __weak VXGameVC *ws = self;
 		[VXUI showGetterFrom:self then:^{ [ws startAfterDownloads]; }]; return; }
 	[self startCore];
@@ -1087,6 +1119,11 @@ static void vxa_base_install (void)
 	static int starting; if (_link || starting) return;   /* (running already: a download from Settings while playing; or tuning) */
 	starting = 1;
 	vxa_retire ();                                  /* (before the last game is looked for: it may be one of them) */
+	if (!vxa_nogame_asked && !vxa_start_game ()) {   /* (the last game gone, no Mine Storm: the download page first, once - then
+		                                              *  whatever came, or the Vectrex's built-in Mine Storm - the owner, 2026-12-21) */
+		vxa_nogame_asked = 1; starting = 0; vlog ("no game to start: get games & extras first");
+		_status.text = @"First the games"; __weak VXGameVC *ws = self;
+		[VXUI showGetterFrom:self then:^{ [ws startAfterDownloads]; }]; return; }
 	_status.text = @"";                             /* (the start screen fades once the game is on: after the first start's tuning) */
 	_ctx = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3]; [EAGLContext setCurrentContext:_ctx]; [self makeDisplayBuffer];   /* (OpenGL ES: the core's; no layer of its own) */
 	vlog ("GL: %s / %s / %s", glGetString (GL_VENDOR), glGetString (GL_RENDERER), glGetString (GL_VERSION));
@@ -1097,15 +1134,21 @@ static void vxa_base_install (void)
 	{ extern int vx_app_tunes; vx_app_tunes = 1; }       /* (the app tests the device itself, the player asked first: the core never measures on its own) */
 	retro_set_environment (vxa_env); vxa_set_callbacks ();
 	retro_init ();
-	NSString *game = [NSUserDefaults.standardUserDefaults stringForKey:@"lastGame"];
-	NSString *docs = NSSearchPathForDirectoriesInDomains (NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-	if (!game || ![NSFileManager.defaultManager fileExistsAtPath:[docs stringByAppendingPathComponent:game]]) game = @"roms/Mine Storm.bin";
-	NSString *path = [docs stringByAppendingPathComponent:game];
-	struct retro_game_info gi = { path.fileSystemRepresentation, NULL, 0, NULL };
-	BOOL ok = retro_load_game (&gi);
-	vxa_loaded = 1; for (NSString *s in vxa_early) fputs (s.UTF8String, stderr); [vxa_early removeAllObjects];   /* (the core's log exists now) */
-	vlog ("game %s: %s", game.UTF8String, ok ? "loaded" : "FAILED");
-	if (!ok) { _status.text = [NSString stringWithFormat:@"%@ could not be started.", game.lastPathComponent]; starting = 0; return; }
+	/* the game: the last one played; gone - Mine Storm, wherever it is among the games; none (the download page came first:
+	 * startCore's top) or a game that will not start - the Vectrex without a cartridge, its built-in Mine Storm: never stuck
+	 * on the start screen (the owner, 2026-12-21) */
+	NSString *path = vxa_start_game (), *game = path.lastPathComponent;
+	BOOL ok = NO;
+	for (int k = 0; k < 3 && !ok; k++) {
+		if (k == 1) { NSString *ms = vxa_mine_storm (); if (!ms || [ms isEqualToString:path]) continue; path = ms; }
+		if (k == 2 || !path) path = vxa_nocart ();
+		struct retro_game_info gi = { path.fileSystemRepresentation, NULL, 0, NULL };
+		ok = retro_load_game (&gi);
+		if (!vxa_loaded) { vxa_loaded = 1; for (NSString *s in vxa_early) fputs (s.UTF8String, stderr); [vxa_early removeAllObjects]; }   /* (the core's log exists now) */
+		vlog ("game %s: %s", path.lastPathComponent.UTF8String, ok ? "loaded" : "FAILED");
+		if (!ok && k == 0 && path) [NSUserDefaults.standardUserDefaults removeObjectForKey:@"lastGame"];   /* (not tried again next time) */
+		if (k == 2) break; }
+	if (!ok) { _status.text = [NSString stringWithFormat:@"%@ could not be started.", game ?: @"Mine Storm"]; starting = 0; return; }
 	retro_get_system_av_info (&vxa_av);
 	vlog ("av: %u x %u (max %u x %u), aspect %.3f, %.2f Hz, sound %.0f Hz", vxa_av.geometry.base_width, vxa_av.geometry.base_height, vxa_av.geometry.max_width, vxa_av.geometry.max_height, vxa_av.geometry.aspect_ratio, vxa_av.timing.fps, vxa_av.timing.sample_rate);
 	if (vxa_hw_on) { vxa_core_fb (vxa_av.geometry.max_width, vxa_av.geometry.max_height); if (vxa_hw.context_reset) vxa_hw.context_reset (); vlog ("GL context handed to the core"); }

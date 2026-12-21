@@ -499,6 +499,7 @@ static int vxa_state_file (int save, int slot)
 static pthread_t vxa_th; static volatile int vxa_quit, vxa_running = 1, vxa_started, vxa_ok;
 static int vxa_tune_l, vxa_tune_s, vxa_tune_hz = 60; static volatile int vxa_tune_st, vxa_tune_go;   /* (the first start's tuning: the screen's sides, its fastest rate;
                                                     3 the player asked, 1 testing, 2 done; go: their answer, 1 now, -1 later) */
+static void vxa_mkdirs (const char *path, int last);
 static char vxa_game0[1100]; static volatile int vxa_browser;     /* (the core's ROM browser asked for: the library instead) */
 static volatile int vxa_stat_rps, vxa_stat_pps, vxa_stat_ms;
 extern int vx_app_noshape, vx_app_osd_on;
@@ -594,6 +595,12 @@ static void *vxa_main (void *u)
 	struct retro_game_info gi = { vxa_game0, NULL, 0, NULL };
 	bool ok = retro_load_game (&gi);
 	vlog ("game %s: %s", vxa_game0, ok ? "loaded" : "FAILED");
+	if (!ok) {   /* (the game could not be started - gone, damaged: the Vectrex without a cartridge, its built-in Mine Storm, as
+	              *  the eject - never stuck on the start screen; the app offers the download page then - the owner, 2026-12-21) */
+		char p[1200]; snprintf (p, sizeof p, "%s/vectrex_emu/nocart/Mine Storm.bin", vxa_sys); vxa_mkdirs (p, 0);
+		FILE *f = fopen (p, "wb"); if (f) fclose (f);
+		snprintf (vxa_game0, sizeof vxa_game0, "%s", p); gi.path = vxa_game0; ok = retro_load_game (&gi);
+		vlog ("the built-in Mine Storm (no cartridge): %s", ok ? "loaded" : "FAILED"); }
 	if (!ok) { vxa_ok = -1; return NULL; }
 	retro_get_system_av_info (&vxa_av);
 	vlog ("av: %u x %u (max %u x %u), aspect %.3f, %.2f Hz, sound %.0f Hz", vxa_av.geometry.base_width, vxa_av.geometry.base_height, vxa_av.geometry.max_width, vxa_av.geometry.max_height, vxa_av.geometry.aspect_ratio, vxa_av.timing.fps, vxa_av.timing.sample_rate);

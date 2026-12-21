@@ -19,8 +19,8 @@
 #ifdef VX_APPSTORE
 static NSString *const VXG_DISCLAIMER = @"These files are not part of " VX_APP_NAME @" and do not come with it. You, the user, download them "
 	"yourself from the sites named, and you take the responsibility for doing so. The original Vectrex games are free for "
-	"non-commercial use by Smith Engineering's permission; the homebrew games are offered with their makers' permission: "
-	"Moon Lander (Clay Cowgill), Telengard and Vectorblade (Malban). This app is free and sells nothing.";
+	"non-commercial use by Smith Engineering's permission; the homebrew games and extras are offered with their makers' "
+	"permission. This app is free and sells nothing.";
 #else
 static NSString *const VXG_DISCLAIMER = @"These files are not part of Vectrex_EMU and do not come with it. The maintainer of Vectrex_EMU on GitHub "
 	"does not take responsibility for the sharing of these files. You, the user, download them yourself from "
@@ -43,9 +43,16 @@ static NSString *const VXG_GCE[] = { @"3D Crazy Coaster", @"3D Mine Storm", @"3D
 	@"Pole Position", @"Rip Off", @"Rocket Sledge (Proto)", @"Scramble", @"Solar Quest", @"Space Wars", @"Spike",
 	@"Spinball", @"Star Castle", @"Star Trek - The Motion Picture", @"StarHawk", @"Tour De France (Proto)",
 	@"Web Wars", @"ZZAP (Proto)" };
-#ifdef VX_APPSTORE   /* (the App Store build: only the games whose makers said yes - ios/PERMISSIONS.md) */
-static NSString *const VXG_HB[] = { @"Moon Lander", @"Telengard", @"Vectorblade" };
+#ifdef VX_APPSTORE   /* (the App Store build: every homebrew game it knows; it offers only those whose makers said yes -
+                        the catalog (VXG_CATALOG), or before it is read the three of v2.0.3: ios/PERMISSIONS.md) */
+static NSString *const VXG_HB[] = { @"Moon Lander", @"Nebula Commander", @"Thrust", @"Vectrexians", @"Telengard", @"Vectorblade", @"Neon Hawk (Demo)" };
+static NSString *const VXG_HB_START[] = { @"Moon Lander", @"Telengard", @"Vectorblade" };
 #define VXG_HB_MIN 1
+/* (the catalog: what the App Store build offers beyond the original games, changed without an update - this project's
+ *  own branch "catalog" on GitHub, never the project's server. {"homebrew": [names of VXG_HB], "files": [{"title",
+ *  "url" (https), "sha256", "path" (where it goes: roms/..., system/vectrex_emu/overlays/..., system/vectrex_emu/uvmc2/...)}]}
+ *  - each file checked by its sha256 before it is kept; the last one read kept for the next start) */
+#define VXG_CATALOG @"https://raw.githubusercontent.com/hugonl31/Vectrex_EMU/catalog/catalog.json"
 #else
 static NSString *const VXG_HB[] = { @"Moon Lander", @"Nebula Commander", @"Thrust", @"Vectrexians",   /* (v2.0.1: Omega Chase, Patriots, Spike Hoppin' out - getter.py) */
 	@"Telengard", @"Vectorblade", @"Neon Hawk (Demo)" };   /* (v2.0.3: Web Warp and Star Ship out - Europe's names for Web Wars, Star Trek) */
@@ -85,21 +92,53 @@ static NSString *vxg_key (NSString *s)
 	for (NSUInteger i = 0; i < l.length; i++) { unichar c = [l characterAtIndex:i]; if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) [o appendFormat:@"%C", c]; }
 	return o;
 }
+static NSArray<NSDictionary *> *vxg_extra;   /* (the catalog's files - none in a build without one) */
+static void vxg_sethb (NSArray *allow)   /* (the homebrew games this build offers - allow nil: all it knows - and the names they go by) */
+{
+	NSMutableArray *a = [NSMutableArray array];
+	for (int i = 0; i < VXG_NHB; i++) if (!allow || [allow containsObject:VXG_HB[i]]) [a addObject:VXG_HB[i]];
+	NSMutableDictionary *h = [NSMutableDictionary dictionary];
+	for (NSString *n in a) h[vxg_key (vxg_rep (n, @"\\s*\\(Demo\\)", @"", NO))] = n;
+	h[@"neonhawkdemo"] = @"Neon Hawk (Demo)"; h[@"telengard256kflash"] = @"Telengard"; h[@"vectrexthrust"] = @"Thrust";
+	for (NSString *key in h.allKeys) if (![a containsObject:h[key]]) [h removeObjectForKey:key];   /* (only the games offered) */
+	vxg_hb = a; vxg_hbknown = h;
+}
+#ifdef VX_APPSTORE
+static NSDictionary *vxg_catalog_parse (NSData *d)   /* (the catalog, checked: its homebrew names and its files; nil - not one) */
+{
+	NSDictionary *j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil; if (![j isKindOfClass:NSDictionary.class]) return nil;
+	NSMutableArray *hb = [NSMutableArray array], *files = [NSMutableArray array];
+	if ([j[@"homebrew"] isKindOfClass:NSArray.class]) for (id n in j[@"homebrew"]) if ([n isKindOfClass:NSString.class]) [hb addObject:n];
+	if ([j[@"files"] isKindOfClass:NSArray.class]) for (NSDictionary *f in j[@"files"]) {
+		if (![f isKindOfClass:NSDictionary.class]) continue;
+		NSString *u = f[@"url"], *h = f[@"sha256"], *p = f[@"path"];
+		if (![u isKindOfClass:NSString.class] || ![h isKindOfClass:NSString.class] || ![p isKindOfClass:NSString.class]) continue;
+		if (![u hasPrefix:@"https://"] || h.length != 64 || [p hasPrefix:@"/"] || [p containsString:@"\\"] || [p.pathComponents containsObject:@".."]) continue;
+		if (![p hasPrefix:@"roms/"] && ![p hasPrefix:@"system/vectrex_emu/overlays/"] && ![p hasPrefix:@"system/vectrex_emu/uvmc2/"]) continue;   /* (only where games and overlays go) */
+		[files addObject:@{ @"url": u, @"sha256": h.lowercaseString, @"path": p, @"title": [f[@"title"] isKindOfClass:NSString.class] ? f[@"title"] : p.lastPathComponent }]; }
+	return @{ @"homebrew": hb, @"files": files };
+}
+static void vxg_catalog_apply (NSDictionary *c) { vxg_sethb (c[@"homebrew"]); vxg_extra = c[@"files"]; }
+#endif
 static void vxg_init (void)
 {
 	static dispatch_once_t once; dispatch_once (&once, ^{
 		vxg_lock = [NSObject new];
-		vxg_gce = [NSArray arrayWithObjects:VXG_GCE count:VXG_NGCE]; vxg_hb = [NSArray arrayWithObjects:VXG_HB count:VXG_NHB];
+		vxg_gce = [NSArray arrayWithObjects:VXG_GCE count:VXG_NGCE];
 		NSMutableDictionary *k = [NSMutableDictionary dictionary], *h = [NSMutableDictionary dictionary], *s = [NSMutableDictionary dictionary];
 		for (NSString *n in vxg_gce) k[vxg_key (vxg_rep (n, @"\\s*\\(Proto\\)", @"", NO))] = n;
 		k[@"zzapscrollingspacegame"] = @"ZZAP (Proto)"; k[@"minestorm3"] = @"Mine Storm III (Proto)"; k[@"hyperchase"] = @"HyperChase Auto Race";
 		k[@"blitz"] = @"Blitz! Action Football"; k[@"blitzfootball"] = @"Blitz! Action Football"; k[@"headsup"] = @"Heads-Up Action Soccer";
 		k[@"headsupsoccer"] = @"Heads-Up Action Soccer"; k[@"startrek"] = @"Star Trek - The Motion Picture";
-		for (NSString *n in vxg_hb) h[vxg_key (vxg_rep (n, @"\\s*\\(Demo\\)", @"", NO))] = n;
-		h[@"neonhawkdemo"] = @"Neon Hawk (Demo)"; h[@"telengard256kflash"] = @"Telengard"; h[@"vectrexthrust"] = @"Thrust";
-		for (NSString *key in h.allKeys) if (![vxg_hb containsObject:h[key]]) [h removeObjectForKey:key];   /* (only this build's games: the App Store's three) */
 		const int n = (int) (sizeof VXG_SUMLIST / sizeof VXG_SUMLIST[0]); for (int i = 0; i + 1 < n; i += 2) s[VXG_SUMLIST[i]] = VXG_SUMLIST[i + 1];
-		vxg_known = k; vxg_hbknown = h; vxg_sums = s; });
+		vxg_known = k; vxg_sums = s; (void) h;
+#ifdef VX_APPSTORE
+		vxg_sethb ([NSArray arrayWithObjects:VXG_HB_START count:(sizeof VXG_HB_START / sizeof VXG_HB_START[0])]);
+		NSDictionary *c = vxg_catalog_parse ([NSUserDefaults.standardUserDefaults dataForKey:@"vxg.catalog"]); if (c) vxg_catalog_apply (c);   /* (the last one read) */
+#else
+		vxg_sethb (nil);
+#endif
+		});
 }
 static BOOL vxg_bad (NSString *low) { return vxg_has (low, @"\\[(b|h|a|f|o|t|p)\\d*\\]", NO); }
 static NSString *vxg_hbname (NSString *stem)
@@ -194,7 +233,9 @@ static NSString *vxg_state (int k, NSSet *have)
 	NSFileManager *fm = NSFileManager.defaultManager;
 	switch (k) {
 	case 0: return [NSString stringWithFormat:@"%d of the %d original games", vxg_count (have, vxg_gce), VXG_NGCE];
-	case 1: return [NSString stringWithFormat:@"%d of %d free homebrew games", vxg_count (have, vxg_hb), VXG_NHB];
+	case 1: { NSString *x = @""; int xn = 0; for (NSDictionary *f in vxg_extra) if ([fm fileExistsAtPath:[vxa_docs () stringByAppendingPathComponent:f[@"path"]]]) xn++;
+		if (vxg_extra.count) x = [NSString stringWithFormat:@", %d of %d extras", xn, (int) vxg_extra.count];
+		return [NSString stringWithFormat:@"%d of %d free homebrew games%@", vxg_count (have, vxg_hb), (int) vxg_hb.count, x]; }
 	case 2: return [fm fileExistsAtPath:[vxg_px () stringByAppendingPathComponent:@"pitrex.img"]] ? @"found" : @"not there";
 	case 5: return [fm fileExistsAtPath:[vxg_roms () stringByAppendingPathComponent:@"VecDoom.um2"]] && [fm fileExistsAtPath:[vxg_roms () stringByAppendingPathComponent:@"Tests/Photo Test.bin"]]
 	               && [fm fileExistsAtPath:[vxg_roms () stringByAppendingPathComponent:@"Vector Tank (UVMC2).um2"]] && [fm fileExistsAtPath:[vxg_roms () stringByAppendingPathComponent:@"Tests/3D Imager Test.bin"]] ? @"found" : @"not there";   /* (the test carts too; Nigel Harrison's UVMC2 ports: 2026-11-27) */
@@ -204,7 +245,9 @@ static NSString *vxg_state (int k, NSSet *have)
 }
 static BOOL vxg_complete (int k, NSSet *have)
 {
-	return k == 0 ? vxg_count (have, vxg_gce) >= VXG_NGCE : k == 1 ? vxg_count (have, vxg_hb) >= VXG_NHB : [vxg_state (k, have) hasPrefix:@"found"];
+	if (k == 1) { for (NSDictionary *f in vxg_extra) if (![NSFileManager.defaultManager fileExistsAtPath:[vxa_docs () stringByAppendingPathComponent:f[@"path"]]]) return NO;
+		return vxg_count (have, vxg_hb) >= (int) vxg_hb.count; }
+	return k == 0 ? vxg_count (have, vxg_gce) >= VXG_NGCE : [vxg_state (k, have) hasPrefix:@"found"];
 }
 
 /* ------------------------------------------------------------ the sources: each a chain of addresses */
@@ -465,8 +508,21 @@ static int vxg_getitem (int k, void (^prog) (long long, long long), void (^say) 
 				else { NSData *d = [NSData dataWithContentsOfFile:tmp]; if (d) added += vxg_unpackbytes (k, vxg_dec (u.lastPathComponent), d, 0); } }
 			[NSFileManager.defaultManager removeItemAtPath:tmp error:nil];
 			ok = YES; ulog ([NSString stringWithFormat:@"get: %@ - %d files", u, added]);
-			if (vxg_complete (k, vxg_present ())) { done = YES; break; } }
+			if (k == 1 ? vxg_count (vxg_present (), vxg_hb) >= (int) vxg_hb.count : vxg_complete (k, vxg_present ())) { done = YES; break; } }
 		if (done) break; }
+#ifdef VX_APPSTORE
+	if (k == 1) {   /* (the catalog's files not here yet: each fetched, kept only when its sha256 is the catalog's) */
+		NSArray *xs = vxg_extra; int xok = 0, xbad = 0;
+		for (NSDictionary *f in xs) { NSString *to = [vxa_docs () stringByAppendingPathComponent:f[@"path"]];
+			if ([NSFileManager.defaultManager fileExistsAtPath:to]) continue;
+			say ([NSString stringWithFormat:@"fetching %@...", f[@"title"]]); NSString *e = nil;
+			NSString *xt = [NSTemporaryDirectory () stringByAppendingPathComponent:@"download1x.tmp"];
+			if (!vxg_fetch (f[@"url"], xt, prog, &e) || ![vxg_file_sha256 (xt) isEqualToString:f[@"sha256"]]) {
+				ulog ([NSString stringWithFormat:@"get: %@ - %@", f[@"url"], e ?: @"not the file it should be"]); [NSFileManager.defaultManager removeItemAtPath:xt error:nil]; xbad++; continue; }
+			[NSFileManager.defaultManager createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+			if ([NSFileManager.defaultManager moveItemAtPath:xt toPath:to error:nil]) { xok++; added++; } else xbad++; }
+		if (xs.count && !xbad) ok = YES; }
+#endif
 	if (!ok && err) *err = @"none of its sources worked";
 	return ok ? added : -1;
 }
@@ -526,6 +582,19 @@ static BOOL vxg_busy[VXG_N];
 static NSString *vxg_det[VXG_N];   /* (a row's line while it downloads, and its result) */
 int vxg_any_busy (void) { for (int i = 0; i < VXG_N; i++) if (vxg_busy[i]) return 1; return 0; }
 
+#ifdef VX_APPSTORE
+/* (the catalog read anew when the page opens - a few hundred bytes from GitHub; kept for the next start) */
+static void vxg_catalog_refresh (void (^done) (void))
+{
+	dispatch_async (dispatch_get_global_queue (QOS_CLASS_UTILITY, 0), ^{
+		vxg_init (); NSString *t = vxg_text (VXG_CATALOG, 15); NSData *d = [t dataUsingEncoding:NSUTF8StringEncoding];
+		NSDictionary *c = vxg_catalog_parse (d); if (!c) { ulog (@"catalog: not read - the last one stays"); return; }
+		@synchronized (vxg_lock) { vxg_catalog_apply (c); }
+		[NSUserDefaults.standardUserDefaults setObject:d forKey:@"vxg.catalog"];
+		ulog ([NSString stringWithFormat:@"catalog: %lu homebrew games, %lu files", (unsigned long) [c[@"homebrew"] count], (unsigned long) [c[@"files"] count]]);
+		dispatch_async (dispatch_get_main_queue (), done); });
+}
+#endif
 @interface VXGetterVC : UITableViewController <UIDocumentPickerDelegate>
 @property (nonatomic, copy) void (^onClose) (void);
 @end
@@ -535,6 +604,9 @@ int vxg_any_busy (void) { for (int i = 0; i < VXG_N; i++) if (vxg_busy[i]) retur
 	[super viewDidLoad]; self.title = @"Get games & extras"; self.tableView.backgroundColor = VX_BG; self.tableView.separatorColor = VX_EDGE;
 	_have = vxg_present (); for (int i = 0; i < VXG_N; i++) if (!vxg_busy[i]) vxg_det[i] = nil;
 	__weak VXGetterVC *ws = self;
+#ifdef VX_APPSTORE
+	vxg_catalog_refresh (^{ VXGetterVC *g = ws; if (g) { g->_have = vxg_present (); if (g.tableView.window) [g.tableView reloadData]; } });
+#endif
 	self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithPrimaryAction:[UIAction actionWithTitle:@"Close" image:nil identifier:nil handler:^(UIAction *a) { (void) a; [ws.navigationController dismissViewControllerAnimated:YES completion:nil]; }]];
 	ulog (@"ui get games & extras");
 }

@@ -13,6 +13,7 @@ The texts and answers for App Store Connect (com.hugob.vectrexemu). Submit only 
 | Content rights | Contains third-party content, with the rights to use it (see Review notes) |
 | Age rating | Questionnaire: mild/infrequent cartoon or fantasy violence (Mine Storm, shooters); messaging - chat with the other player in a private online game only; no web browser, no gambling, no user-generated content shared publicly |
 | Price | Free, no in-app purchases (keep it so: the Vectrex BIOS and the original games are free for non-commercial use only) |
+| Availability | All countries except China mainland (games there need a government licence) |
 | Support URL | https://github.com/hugonl31/Vectrex_EMU/issues |
 | Marketing URL | https://github.com/hugonl31/Vectrex_EMU |
 | Privacy policy URL | https://github.com/hugonl31/Vectrex_EMU/blob/main/PRIVACY.md |
@@ -78,6 +79,9 @@ Third-party content and rights:
   design, whose licence grants Vectorblade overlays) and the developer's own designs (Pole Position, Telengard).
 - Box art and labels: the developer's own remakes; title artwork by Simon Quincey, used with his permission.
 - No other games are included or downloaded; users can add their own files with Files.
+- The list of homebrew games and extras the app offers is a small file in the project's GitHub
+  (github.com/hugonl31/Vectrex_EMU/tree/catalog), so a newly approved game can be added without an update. Only
+  items whose makers gave written permission are ever put there.
 
 Online play (Menu > Online) is private only: a player hosts with a code that they give to a friend, or plays on the
 same Wi-Fi or with a device nearby. There is no public lobby. Chat goes only between the two players of a game.

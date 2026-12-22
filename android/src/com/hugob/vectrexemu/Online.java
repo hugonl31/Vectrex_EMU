@@ -1,7 +1,8 @@
 /* Online.java - online play, as the iOS app (ios/App/VXOnline.m and vxa_net_tick): the core's netvx.c speaks the PC's
  * protocol - phones and PCs together; host in the game room, with a code or on this Wi-Fi, join by a code, an address or
  * from the lists. Each moment (tick) the game the two agreed is started, a guest joins a running game (no reset), the
- * host's next game starts for both, RESET from either resets both; only Leave ends it - a gap is waited out.
+ * host's next game starts for both, RESET from either resets both; only Leave ends it - a gap is waited out. The Google
+ * Play build (Flavor.PLAY), as the iOS App Store build: private only - a code, this Wi-Fi, nearby; no game room.
  * Copyright (c) 2026 Hugo Bokhorst. Part of Vectrex_EMU; see LICENSE.md. */
 package com.hugob.vectrexemu;
 
@@ -72,7 +73,7 @@ final class Online {
 	static void nameScreen (Main m, boolean change)
 	{
 		Screens.Panel p = new Screens.Panel (m, "Your player name");
-		p.foot ("The name other players see when you play online - in the game room, the chat, on the deck. Up to 10 letters A-Z and digits 0-9. It is reserved for this device and stays the same in every online mode.");
+		p.foot ("The name other players see when you play online - " + (Flavor.PLAY ? "in the chat, on the deck" : "in the game room, the chat, on the deck") + ". Up to 10 letters A-Z and digits 0-9. It is reserved for this device and stays the same in every online mode.");
 		EditText e = new EditText (m); e.setText (name (m)); e.setHint ("YOUR NAME"); e.setTextColor (Main.HI); e.setHintTextColor (Main.DIM); e.setSingleLine (true); e.setTextSize (20);
 		e.setInputType (android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
 		e.setBackground (Screens.states (m, Main.PANEL, Main.EDGE, m.dp (10))); e.setPadding ((int) m.dp (14), (int) m.dp (12), (int) m.dp (14), (int) m.dp (12));
@@ -183,6 +184,7 @@ final class Online {
 	static boolean rehost (Main m)                         /* (the guest left: the host's game goes on, hosted again the same way) */
 	{
 		String rom = VX.game (); if (hostMode < 0 || rom.isEmpty ()) return false;
+		if (Flavor.PLAY && hostMode == 0) hostMode = 1;   /* (no game room: a code instead) */
 		String nm = clean (name (m)); if (hostMode == 0 && nm.isEmpty ()) return false;
 		hostRom = rom; int ok = VX.netHost (hostMode, nm, key (m), rom, skip ()); Main.log ("online: hosting " + rom + " again"); return ok != 0;
 	}
@@ -191,7 +193,7 @@ final class Online {
 	static void show (Main m) { if (!m.stack.isEmpty () || !m.started) return; Main.log ("ui online opened"); Screen s = new Screen (m); m.push (s); }
 	static final class Screen extends Screens.Panel {
 		String last = ""; int shownPlay, sawSetup; EditText nameField; final Runnable poll = this::poll;
-		Screen (Main m) { super (m, "Online"); Adhoc.lock (m, true); VX.net (6, 1); VX.net (5, 0); onClose = () -> { removeCallbacks (poll); VX.net (6, 0); Adhoc.lock (m, false); }; poll (); }
+		Screen (Main m) { super (m, "Online"); Adhoc.lock (m, true); VX.net (6, 1); if (!Flavor.PLAY) VX.net (5, 0); onClose = () -> { removeCallbacks (poll); VX.net (6, 0); Adhoc.lock (m, false); }; poll (); }
 		int phase (JSONObject st) { return st.optInt ("phase"); }
 		void poll ()
 		{
@@ -239,9 +241,9 @@ final class Online {
 				e.setOnFocusChangeListener ((v, has) -> { if (!has) { String n = clean (e.getText ().toString ()); e.setText (n);
 					if (!n.isEmpty () && !(n.equals (name (m)) && m.prefs.getBoolean ("net.name_ok", false))) claim (m, n, (r, got) -> m.toast (claimSays (r, got), 3));   /* (a new name: reserved) */
 					else if (n.isEmpty ()) m.prefs.edit ().putString ("net.name", "").putBoolean ("net.name_ok", false).apply (); } });
-				col.addView (e); foot ("Up to 10 letters A-Z and digits 0-9. Players see it in the game room and the chat.");
+				col.addView (e); foot (Flavor.PLAY ? "Up to 10 letters A-Z and digits 0-9. The other player sees it, and in the chat." : "Up to 10 letters A-Z and digits 0-9. Players see it in the game room and the chat.");
 				header (game.isEmpty () ? "Host" : "Host " + game);
-				row ("In the game room", "Public: anyone can join it there", () -> host (0));
+				if (!Flavor.PLAY) row ("In the game room", "Public: anyone can join it there", () -> host (0));   /* (the Google Play build: private only) */
 				row ("With a code", "Private: only who you tell the code", () -> host (1));
 				row ("On this Wi-Fi", "No internet needed: players on the same network", () -> host (2));
 				foot (game.isEmpty () ? "Start a game first, then host it here." : "Player 2 needs the same game. Both start it together; you are player 1.");
@@ -254,13 +256,14 @@ final class Online {
 				header ("Join");
 				row ("Enter a code", "Five letters from the host", () -> Screens.ask (m, "The host's code", "CODE", true, "Join", false, v -> join (v)));
 				row ("Enter an address", "A host on this Wi-Fi (its address)", () -> Screens.ask (m, "The host's address", "192.168.1.20", false, "Join", false, v -> join (v)));
-				header ("Game room");
-				JSONObject r = st.optJSONObject ("room"); int n = 0;
+				int n = 0;
+				if (!Flavor.PLAY) { header ("Game room");
+				JSONObject r = st.optJSONObject ("room");
 				if (r != null) { JSONArray g = r.optJSONArray ("g"); if (g != null) for (int i = 0; i < g.length (); i++) { JSONArray x = g.optJSONArray (i); if (x == null || x.length () < 6) continue;
 					final String code = x.optString (0); row (stem (x.optString (2)), (x.isNull (1) ? "?" : x.optString (1)) + " - waiting " + x.optInt (5) + " s", () -> join (code)); n++; } }
 				if (n == 0) { int rs = st.optInt ("room_state"); row (rs == 1 ? "Looking..." : rs == 3 ? "The meeting point does not answer" : "No games waiting", "", null); }
 				row ("Look again", "", () -> VX.net (5, 0));
-				foot ("Public games waiting for a player 2, from phones and PCs.");
+				foot ("Public games waiting for a player 2, from phones and PCs."); }
 				header ("On this Wi-Fi"); n = 0;
 				JSONArray lan = st.optJSONArray ("lan");
 				if (lan != null) for (int i = 0; i < lan.length (); i++) { JSONObject g = lan.optJSONObject (i); if (g == null) continue; final String where = g.optString ("ip") + ":" + g.optString ("port");
@@ -284,6 +287,7 @@ final class Online {
 		{
 			String rom = VX.game (); if (rom.isEmpty ()) { Screens.note (m, "Online", "Start a game first: the one you host"); return; }
 			if (!named ()) return;
+			if (Flavor.PLAY && mode == 0) mode = 1;   /* (no game room: a code instead) */
 			String nm = clean (name (m));
 			hostRom = rom; hostMode = mode; VX.netHost (mode, nm, key (m), rom, skip ());
 			Main.log ("online: hosting " + rom + " (" + (mode == 0 ? "game room" : mode == 1 ? "code" : "Wi-Fi") + ")"); last = "";

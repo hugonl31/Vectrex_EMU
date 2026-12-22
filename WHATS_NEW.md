@@ -4,6 +4,9 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.0.5
+- Vec EMU (App Store): the purple Spike overlay (Duimon's)
+
 ## v2.0.4
 - Apps: a removed last game no longer hangs the start
 - The Vectrex buzz is quieter by default (0.75x)

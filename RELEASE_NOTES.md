@@ -3,6 +3,13 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.5
+
+* Vec EMU (the iPhone/iPad app on the App Store): the Spike (purple) overlay is in it now - Duimon's, from his Mega
+  Bezel set, with his permission. The PC version, RetroArch and the Android app already had it.
+* Vec EMU's App Store page lists everything it does: 120 Hz, HDR, every cartridge from 4 KB to 512 KB and VecFever,
+  the UVMC2 and the PiTrex, the 3D Imager and the light pen, VecVoice and VecVox speech, overlays, box art and labels.
+
 ## v2.0.4
 
 * The Android and iPhone/iPad apps: when the game played last has been removed, the app no longer hangs on its

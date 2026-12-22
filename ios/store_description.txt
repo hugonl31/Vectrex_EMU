@@ -1,0 +1,13 @@
+Vec EMU emulates the 1982 vector-graphics console the way it looks on its own tube: the beam drawn as an analog beam, the phosphor's afterglow and glow, the overlays lit by the room, the glass and the case. Up to 120 Hz on ProMotion iPhones and iPads, and HDR on HDR screens: the brightest lines shine above white, as on the real tube.
+
+- Mine Storm is built in, as on the console. Last Human, a new arena shooter written for this emulator, and the UVMC2 Movie Player with Bad Apple come with the app.
+- The original games: download them from the app (free for non-commercial use by Smith Engineering's permission), or add your own game files from Files. Homebrew too: Moon Lander, Telengard and Vectorblade, shared with their makers' permission.
+- Overlays, box art and cartridge labels for over 100 games.
+- Every kind of cartridge, from 4 KB to 512 KB: bank-switched 64 KB, Vectorblade's 4 x 48 KB, 512 KB flash, multi-carts and RAM cartridges, and VecFever files (.v4e).
+- The Ultimate Vectrex Multicart 2 (UVMC2): its games run on an emulated RP2350, its SD card a folder of the app; UVP packages (.uvp) install and play as they are.
+- The PiTrex: its games and SD card, with your own PiTrex files.
+- The 3D Imager (in colour, or one eye at a time), the light pen, and both speech modules, VecVoice and VecVox (with the free speech ROM you add).
+- Touch controls, game controllers and keyboards; save states.
+- Play online with a friend: with a code, on the same Wi-Fi, or with an iPhone or iPad nearby, also with the PC and Android versions.
+
+Free and open source (GNU GPL v3): github.com/hugonl31/Vectrex_EMU. Vectrex is a trademark of its owners; this app is an independent emulator and not affiliated with them.

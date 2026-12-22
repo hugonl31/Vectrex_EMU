@@ -179,6 +179,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		welcome = welcomeView (); root.addView (welcome, new FrameLayout.LayoutParams (-1, -1));
 		setContentView (root); immersive ();
 		root.setOnApplyWindowInsetsListener ((v, ins) -> { insets (ins); return ins; });
+		backCallback ();
 		hdrSetup ();
 		h.postDelayed (this::tick, 100);
 		h.post (this::checkContent);
@@ -280,7 +281,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		findContent ();
 		boolean bios = new File (sysDir, "vectrex_emu/bios.bin").exists () || new File (sysDir, "vectrex_emu").isDirectory ();
 		if (Pack.token (this) != null) { Pack.check (this, bios); return; }   /* (the private test build: the parts from the project's server) */
-		if (!bios && !allFiles () && Build.VERSION.SDK_INT >= 30 && !prefs.getBoolean ("asked.files", false)) {
+		if (!Flavor.PLAY && !bios && !allFiles () && Build.VERSION.SDK_INT >= 30 && !prefs.getBoolean ("asked.files", false)) {   /* (the Play build: no all-files access - its own folder only) */
 			prefs.edit ().putBoolean ("asked.files", true).apply ();
 			status ("Vectrex_EMU reads the games and the Vectrex's files from RetroArch's folders (BIOS/vectrex_emu, ROMs/vectrex) or from its own folder.\n\nAllow access to all files, then come back.");
 			h.postDelayed (() -> { try { startActivity (new Intent (Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse ("package:" + getPackageName ()))); }
@@ -378,7 +379,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		final int t = VX.tuning ();   /* (not over the device test - its question, the test itself or its result) */
 		if (!stack.isEmpty () || welcome.getParent () != null || t == 1 || t == 3) { h.postDelayed (this::offerGetter, 1500); return; }
 		prefs.edit ().putBoolean ("getter.offered", true).apply ();
-		if (Getter.count (Getter.present (this), Getter.GCE) == 0) { log ("first start: get games & extras offered"); Getter.show (this); }
+		if (Getter.count (Getter.present (this), Getter.GCE) == 0) { noGameShown = true; log ("first start: get games & extras offered"); Getter.show (this); }   /* (shown: not again for want of a game) */
 	}
 	@Override protected void onActivityResult (int code, int res, Intent data)
 	{
@@ -396,7 +397,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		if (op != null) for (String kv : op.split (";")) { int q = kv.indexOf ('='); if (q > 0) { int k = VX.ofind ("vectrex_emu_" + kv.substring (0, q).trim ()); if (k >= 0) VX.oset (k, kv.substring (q + 1).trim ()); } }
 		if (sn != null) { log ("test: snapshot at run " + sn); VX.snap (Integer.parseInt (sn.trim ()), new File (ext (), "snap.ppm").getAbsolutePath ()); }
 		if (g != null) { log ("test: load " + g); VX.load (g); Library.remember (this, g); }
-		if (ho != null) h.postDelayed (() -> { log ("test: host " + ho); int mode = Integer.parseInt (ho); Online.hostRom = VX.game (); Online.hostMode = mode;
+		if (ho != null) h.postDelayed (() -> { log ("test: host " + ho); int mode = Integer.parseInt (ho); if (Flavor.PLAY && mode == 0) mode = 1;   /* (the Play build: no game room - with a code) */
+			Online.hostRom = VX.game (); Online.hostMode = mode;
 			VX.netHost (mode, Online.clean (Online.name (this)), Online.key (this), VX.game (), Online.skip ()); }, g != null ? 1500 : 0);
 		if ("settings".equals (i.getStringExtra ("vx.screen"))) h.postDelayed (() -> { log ("test: settings"); Screens.settings (this); }, 1200);
 		if (i.getStringExtra ("vx.adhoc") != null) h.postDelayed (() -> { log ("test: ad hoc host");   /* (as "Make a network and host") */
@@ -601,7 +603,10 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	/* ---------------------------------------------------------------- keys and controllers: Input.java; here what the activity gets */
 	@Override public boolean dispatchKeyEvent (KeyEvent e) { if (Input.key (this, e)) return true; return super.dispatchKeyEvent (e); }
 	@Override public boolean dispatchGenericMotionEvent (MotionEvent e) { if (Input.motion (this, e)) return true; return super.dispatchGenericMotionEvent (e); }
-	@Override public void onBackPressed () { if (Adjust.panel != null) Adjust.close (this); else if (!stack.isEmpty ()) pop (); else if (started) Screens.gameMenu (this); else super.onBackPressed (); }
+	@Override public void onBackPressed () { back (); }
+	void back () { if (Adjust.panel != null) Adjust.close (this); else if (!stack.isEmpty ()) pop (); else if (started) Screens.gameMenu (this); else finish (); }
+	/* (Android 13+: Back through the system's callback - targeting Android 16, onBackPressed is no longer called; the same steps) */
+	void backCallback () { if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher ().registerOnBackInvokedCallback (android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back); }
 
 	/* ---------------------------------------------------------------- the start screen */
 	/* (as the iOS app's: the vector logo, the name and its line in the middle; what happens, the progress and the version at the foot) */
@@ -610,7 +615,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		FrameLayout f = new FrameLayout (this); f.setBackgroundColor (BG);
 		LinearLayout mid = new LinearLayout (this); mid.setOrientation (LinearLayout.VERTICAL); mid.setGravity (Gravity.CENTER_HORIZONTAL);
 		mid.addView (new Logo (this), new LinearLayout.LayoutParams ((int) dp (170), (int) dp (180)));
-		TextView t = text ("Vectrex_EMU", 32, HI, true); t.setTypeface (Typeface.MONOSPACE, Typeface.BOLD); t.setGravity (Gravity.CENTER);
+		TextView t = text (Flavor.NAME, 32, HI, true); t.setTypeface (Typeface.MONOSPACE, Typeface.BOLD); t.setGravity (Gravity.CENTER);
 		LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams (-2, -2); tl.topMargin = (int) dp (10); mid.addView (t, tl);
 		TextView s = text ("The Vectrex, as faithful as it gets", 14, DIM, false); s.setGravity (Gravity.CENTER);
 		LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams (-2, -2); sl.topMargin = (int) dp (10); mid.addView (s, sl);
@@ -709,7 +714,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		final int t = VX.tuning (), st = VX.status ();
 		if (t == 3 && !tuneAsked && getterFirst ()) {   /* (the public build's first start: the games first, the device test after them -
 			                                         the owner, 2026-11-25: the download page broke into the test) */
-			tuneAsked = true; prefs.edit ().putBoolean ("getter.offered", true).apply (); log ("first start: get games & extras, then the device test");
+			tuneAsked = true; noGameShown = true; prefs.edit ().putBoolean ("getter.offered", true).apply (); log ("first start: get games & extras, then the device test");
 			status ("First the games"); Screens.Panel g = Getter.show (this); g.onClose = this::testAfterDownloads; }
 		else if (t == 3 && !tuneAsked) { tuneAsked = true; status ("A short test of this device first"); askTune (); }
 		else if (t == 3 && stack.isEmpty ()) VX.tuneAnswer (-1);   /* (the question closed without an answer: later) */

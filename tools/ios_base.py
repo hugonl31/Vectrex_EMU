@@ -23,9 +23,10 @@ STORE_OVERLAYS = (
     'Heads-Up Action Soccer.art', 'HyperChase Auto Race.art', 'Mine Storm (built in).art', 'Mine Storm (blue).art',
     'Mine Storm (blue grid).art', 'Mine Storm (cyan grid).art', 'Mine Storm (strategy).art', 'Mine Storm II.art',
     'Narrow Escape 2D.art', "Pitcher's Duel.art", 'Polar Rescue.art', 'Rip Off.art', 'Scramble.art', 'Solar Quest.art',
-    'Space Wars.art', 'Spike.art', 'Spinball.art', 'Star Castle.art', 'StarHawk.art', 'Star Ship.art',
+    'Space Wars.art', 'Spike.art', 'Spike (purple).art', 'Spinball.art', 'Star Castle.art', 'StarHawk.art', 'Star Ship.art',
     'Star Trek - The Motion Picture.art', 'Telengard.art', 'Tour De France.art', 'Web Wars.art',
     'Vectorblade.art',                              # (Jacek Selanski's design: its licence grants Vectorblade overlays)
+    # (Spike (purple): Duimon's, his yes 2026-12-21 - GitHub Duimon/Duimon-Mega-Bezel#20)
     'CREDITS.md', 'LICENSE-libretro-overlay-borders.txt')
 
 

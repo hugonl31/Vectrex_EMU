@@ -49,6 +49,14 @@ jobs:
           fi
           cp vx/icons/ios_icon_1024.png vx/ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png
           cd vx/ios && xcodegen generate
+      - name: Add files, tested here (a test that fails stops the build - nothing is uploaded or submitted)
+        run: |
+          # (VXGetter.m as it is, built for this Mac with Mac Catalyst: UIKit without a phone - ios/test/addfiles_test.m)
+          SDK=$(xcrun --sdk macosx --show-sdk-path); S="$SDK/System/iOSSupport"
+          xcrun clang -fobjc-arc -g -DVX_APPSTORE=1 -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -isystem "$S/usr/include" -iframework "$S/System/Library/Frameworks" \
+            -L"$S/usr/lib" -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework UniformTypeIdentifiers -lz \
+            -o "$RUNNER_TEMP/addfiles_test" vx/ios/test/addfiles_test.m
+          "$RUNNER_TEMP/addfiles_test"
       - name: Vectrex_EMU for iOS, signed and uploaded to TestFlight
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

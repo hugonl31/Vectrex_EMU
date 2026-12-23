@@ -4,6 +4,10 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.0.6
+- Apps, Add files: says if a game is already there, or why not added
+- Apps, Add files: a new build of a game replaces the old one
+
 ## v2.0.5
 - Vec EMU (App Store): the purple Spike overlay (Duimon's)
 

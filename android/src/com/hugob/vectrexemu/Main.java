@@ -807,7 +807,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	void toast (String s, double secs)
 	{
 		log ("toast: " + s);
-		TextView t = text ("  " + s + "  ", 14, HI, true); t.setGravity (Gravity.CENTER); t.setMaxLines (2); t.setPadding ((int) dp (12), (int) dp (7), (int) dp (12), (int) dp (7));
+		TextView t = text ("  " + s.replace ("\n", "  \n  ") + "  ", 14, HI, true); t.setGravity (Gravity.CENTER); t.setMaxLines (6); t.setPadding ((int) dp (12), (int) dp (7), (int) dp (12), (int) dp (7));
 		t.setBackground (round (0xf20b1511, EDGE2, dp (10)));
 		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams (-2, -2); lp.bottomMargin = (int) dp (6); lp.leftMargin = lp.rightMargin = (int) dp (20);
 		toasts.bringToFront ();   /* (over any open screen: a chat line came while a menu was open, under it) */

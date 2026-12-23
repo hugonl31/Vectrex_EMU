@@ -8,7 +8,8 @@ is the PC program's update message).
 - Controls: tap a function, then press the button for it on your controller
 - RESET, pause, overlay, game menu, games list, save and load on any button
 - Controls is in the game menu too
-- Even sound (Settings > Audio): steadier volume, a little quieter
+- Even sound (Settings > Audio): steadier volume; plays with the silent switch on
+- Overlays show the lines' own colour; Last Human v1.5.2
 - Online play: both players need version 2.0.8
 
 ## v2.0.7

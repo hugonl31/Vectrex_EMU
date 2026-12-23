@@ -3,6 +3,14 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.6
+
+* The iPhone/iPad and Android apps, Get games & extras > Add files: the message says what became of each file. A game
+  you already have is named ("Already in the app: ..."), and a file that is not a game, or could not be read or saved,
+  says so. Before, all of these showed the same "0 games added".
+* Add files: a new build of a game you added before, under the same file name, replaces the old one. Before, the app
+  kept the old one. Two different versions the app would give the same name are both kept.
+
 ## v2.0.5
 
 * Vec EMU (the iPhone/iPad app on the App Store): the Spike (purple) overlay is in it now - Duimon's, from his Mega

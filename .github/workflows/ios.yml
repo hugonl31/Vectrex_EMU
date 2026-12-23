@@ -155,8 +155,17 @@ jobs:
         with:
           name: ios-symbols
           path: symbols
+  # (only when the app also started on iOS 27: 2.0.7 went out without that and did not start there)
+  submit:
+    needs: [start, ios]
+    if: github.ref_name == 'ios-store' && !contains(github.event.head_commit.message, '[testflight]')   # (a test build: to TestFlight only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90   # (App Store Connect's processing first)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: vx
       - name: Vec EMU submitted for App Store review (released automatically once approved)
-        if: github.ref_name == 'ios-store' && !contains(github.event.head_commit.message, '[testflight]')   # (a test build: to TestFlight only)
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

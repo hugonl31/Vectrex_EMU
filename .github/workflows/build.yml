@@ -55,6 +55,8 @@ jobs:
           cat mac-source.log
       - name: the command line (its rules, and the built app's)
         run: venv/bin/python tools/cmdline_test.py dist-mac/Vectrex_EMU.app/Contents/MacOS/Vectrex_EMU
+      - name: as a launcher runs it (--kiosk)
+        run: dist-mac/Vectrex_EMU.app/Contents/MacOS/Vectrex_EMU --no-cartridge --kiosk --mute --quality low --exit-after 8
       - name: run the app
         run: |
           dist-mac/Vectrex_EMU.app/Contents/MacOS/Vectrex_EMU --demo 9 --scale 0.4 > mac-app.log 2>&1 &
@@ -141,6 +143,7 @@ jobs:
           cp system/bios.bin dist-linux/system/
           cp overlays/*.art dist-linux/overlays/
       - name: snapshot from the sources
+        shell: bash                    # (with pipefail: a failure is not hidden behind tee)
         run: xvfb-run -a -s "-screen 0 1600x1200x24" python tools/snapshot_test.py linux-source.png 5 2>&1 | tee linux-source.log
       - name: the command line (its rules, and the built program's)
         run: python tools/cmdline_test.py dist-linux/Vectrex_EMU

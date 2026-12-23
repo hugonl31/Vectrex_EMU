@@ -37,7 +37,7 @@ final class Input {
 	static int turnButton (int p, int code, int b)
 	{
 		if (p < 0 || p > 1 || !builtIn[p] || rot == 0 || b < 0) return b;
-		for (int v = 1; v <= 4; v++) if (Main.me.prefs.contains ("map." + v)) return b;
+		for (int v = 0; v < 4; v++) if (Main.me.prefs.contains ("bind." + v)) return b;
 		final int[] place = nintendo ? new int[] { KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_A }
 		                             : new int[] { KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B };   /* (left, top, bottom, right) */
 		final int[][] vec = { { -1, 0 }, { 0, -1 }, { 0, 1 }, { 1, 0 } };
@@ -51,7 +51,45 @@ final class Input {
 		b &= ~((1 << UP) | (1 << DOWN) | (1 << LEFT) | (1 << RIGHT));
 		if (t[1] < 0) b |= 1 << UP; if (t[1] > 0) b |= 1 << DOWN; if (t[0] < 0) b |= 1 << LEFT; if (t[0] > 0) b |= 1 << RIGHT; return b;
 	}
-	static int phys (int vec) { return Main.me.prefs.getInt ("map." + (vec + 1), (nintendo ? DEF_N : DEF)[vec]); }
+	/* what a controller's buttons can do, each on the button the player chose (Settings > Controls: pressed there on the
+	 * controller itself): "bind.N" a key code, 0 none; none kept: the default. RESET, pause and the overlay reach the core
+	 * as the RetroPad buttons its own settings have for them (L, L2, START), the rest the app does itself */
+	static final String[] FN = { "Button 1", "Button 2", "Button 3", "Button 4", "RESET", "Pause", "Overlay on / off", "Game menu", "Games list", "Eject / insert cartridge", "Save (slot 1)", "Load (slot 1)" };
+	static final int RESET = 4, PAUSE = 5, OVERLAY = 6, MENU = 7, GAMES = 8, EJECT = 9, SAVE = 10, LOAD = 11;
+	static int def (int f)
+	{
+		return f < 4 ? PHYS_KEY[(nintendo ? DEF_N : DEF)[f]] : f == RESET ? KeyEvent.KEYCODE_BUTTON_L1 : f == PAUSE ? KeyEvent.KEYCODE_BUTTON_L2
+			: f == OVERLAY ? KeyEvent.KEYCODE_BUTTON_START : f == MENU ? KeyEvent.KEYCODE_BUTTON_MODE : f == GAMES ? KeyEvent.KEYCODE_BUTTON_THUMBL : 0;   /* (L3: the core's ROM browser button until now) */
+	}
+	static int bound (int f) { return Main.me.prefs.getInt ("bind." + f, def (f)); }
+	static int fn (int code)                                    /* (the function on a button, -1 none: the player's own first) */
+	{
+		if (code == 0) return -1;
+		for (int f = 0; f < FN.length; f++) if (Main.me.prefs.contains ("bind." + f) && bound (f) == code) return f;
+		for (int f = 0; f < FN.length; f++) if (bound (f) == code) return f;
+		return -1;
+	}
+	static String keyName (int code)
+	{
+		for (int i = 0; i < 8; i++) if (PHYS_KEY[i] == code) return i < 4 ? PHYS[i].substring (0, 1) + (nintendo ? new String[] { " (right)", " (bottom)", " (top)", " (left)" } : new String[] { " (bottom)", " (right)", " (left)", " (top)" })[i] : PHYS[i];
+		switch (code) { case 0: return "-"; case KeyEvent.KEYCODE_BUTTON_START: return "Start"; case KeyEvent.KEYCODE_BUTTON_SELECT: return "Select"; case KeyEvent.KEYCODE_BUTTON_MODE: return "Home";
+			case KeyEvent.KEYCODE_BUTTON_THUMBL: return "L3 (left stick pressed)"; case KeyEvent.KEYCODE_BUTTON_THUMBR: return "R3 (right stick pressed)"; }
+		String s = KeyEvent.keyCodeToString (code).replace ("KEYCODE_", "").replace ("BUTTON_", "Button ").replace ('_', ' '); return s;
+	}
+	/* a function put on a button: one that had it takes this one's old button in exchange (null: done; else why not) */
+	static String assign (int f, int code)
+	{
+		final int old = bound (f), g = fn (code); if (old == code) return null;
+		if (g >= 0 && g < 4 && g != f && old == 0) return "That is " + FN[g] + ": give " + FN[g] + " another button first";
+		android.content.SharedPreferences.Editor e = Main.me.prefs.edit (); e.putInt ("bind." + f, code); if (g >= 0 && g != f) e.putInt ("bind." + g, old); e.apply ();
+		Main.log ("controls: " + FN[f] + " on " + keyName (code) + (g >= 0 && g != f ? ", " + FN[g] + " on " + keyName (old) : "")); letGo (); return null;
+	}
+	static void letGo () { for (int p = 0; p < 2; p++) { btn[p] = trig[p] = trigK[p] = 0; send (p); } }
+	interface Got { void go (int code); }
+	static int swallow;                                         /* (the button just assigned: nothing more until it is let go) */
+	static Got capture;                                         /* (Controls waiting for a button: the next one pressed goes there) */
+	static final int[] trigK = new int[2];                      /* (L2 / R2 as keys, bits 1 and 2; trig: the same as axes - many pads send both) */
+	static boolean dpad (int code) { return code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_CENTER || code >= KeyEvent.KEYCODE_DPAD_UP_LEFT && code <= KeyEvent.KEYCODE_DPAD_DOWN_RIGHT; }
 	static boolean isPad (InputDevice d) { if (d == null || d.isVirtual ()) return false; int s = d.getSources ();
 		return (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK; }
 	/* a handheld's own controls (they turn with the device): Android's "not external" - or a handheld maker's name, as the
@@ -65,29 +103,65 @@ final class Input {
 			|| (n.matches (".*(retroid|ayn|anbernic|ayaneo|odin).*") && d.getName ().toLowerCase (java.util.Locale.ROOT).matches (".*(pocket|controller|gamepad|internal|builtin|built-in).*"));
 	}
 	static int pads () { int n = 0; for (int id : InputDevice.getDeviceIds ()) if (isPad (InputDevice.getDevice (id))) n++; return n; }
-	static int port (int dev) { int i = devs.indexOf (dev); if (i < 0) { devs.add (dev); i = devs.size () - 1; InputDevice d = InputDevice.getDevice (dev);
+	/* (a controller gone leaves its place: one that dropped out and came back - with a new id - was player 2 then, dead to who
+	 *  plays alone, 2026-12-23; the other player keeps theirs) */
+	static void gone ()
+	{
+		for (int i = 0; i < devs.size (); i++) { if (devs.get (i) < 0 || InputDevice.getDevice (devs.get (i)) != null) continue;
+			devs.set (i, -9); if (i < 2) { java.util.Arrays.fill (ax[i], 0); btn[i] = hat[i] = trig[i] = trigK[i] = 0; send (i); Main.log ("controller of port " + (i + 1) + " gone: its place free"); } }
+	}
+	static int port (int dev) { int i = devs.indexOf (dev); if (i < 0) { gone (); i = devs.indexOf (-9); if (i < 0) { devs.add (dev); i = devs.size () - 1; } else devs.set (i, dev); InputDevice d = InputDevice.getDevice (dev);
 		boolean bi = handheld (d); if (i < 2) builtIn[i] = bi;
 		Main.log ("controller " + (d != null ? d.getName () : "?") + " -> port " + (i + 1) + (bi ? " (this device's own: turns with the screen)" : "")); } return i < 2 ? i : -1; }
 	static String bname (int b) { return new String[] { "B(3)", "Y(1)", "Select", "Start", "Up", "Down", "Left", "Right", "A(4)", "X(2)", "L1", "R1", "L2", "R2", "L3", "R3" }[b]; }
-	/* the RetroPad button a key is, the player's mapping (-1: none) */
+	/* the RetroPad button a key is for the game, the player's mapping (-1: none) */
 	static int pbit (int code)
 	{
-		for (int v = 0; v < 4; v++) { int p = phys (v); if (p >= 0 && p < 8 && PHYS_KEY[p] == code) return VID[v]; }
-		switch (code) {
-		case KeyEvent.KEYCODE_BUTTON_L1: return L; case KeyEvent.KEYCODE_BUTTON_R1: return R; case KeyEvent.KEYCODE_BUTTON_L2: return L2; case KeyEvent.KEYCODE_BUTTON_R2: return R2;
-		case KeyEvent.KEYCODE_BUTTON_THUMBL: return L3; case KeyEvent.KEYCODE_BUTTON_THUMBR: return R3; case KeyEvent.KEYCODE_BUTTON_SELECT: return SELECT; case KeyEvent.KEYCODE_BUTTON_START: return START;
-		case KeyEvent.KEYCODE_DPAD_UP: return UP; case KeyEvent.KEYCODE_DPAD_DOWN: return DOWN; case KeyEvent.KEYCODE_DPAD_LEFT: return LEFT; case KeyEvent.KEYCODE_DPAD_RIGHT: return RIGHT;
+		final int f = fn (code); if (f >= 0) return f < 4 ? VID[f] : f == RESET ? L : f == PAUSE ? L2 : f == OVERLAY ? START : -1;
+		return code == KeyEvent.KEYCODE_BUTTON_SELECT ? SELECT : dir (code);
+	}
+	static int dir (int code) { return code == KeyEvent.KEYCODE_DPAD_UP ? UP : code == KeyEvent.KEYCODE_DPAD_DOWN ? DOWN : code == KeyEvent.KEYCODE_DPAD_LEFT ? LEFT : code == KeyEvent.KEYCODE_DPAD_RIGHT ? RIGHT : -1; }
+	/* over a screen: buttons 1-4 as the player has them, L1 / R1 a page, the arrows */
+	static int nav (int code)
+	{
+		final int f = fn (code); if (f >= 0 && f < 4) return VID[f];
+		return code == KeyEvent.KEYCODE_BUTTON_L1 ? L : code == KeyEvent.KEYCODE_BUTTON_R1 ? R : dir (code) >= 0 ? dir (code) : f >= 0 || code == KeyEvent.KEYCODE_BUTTON_SELECT ? SELECT : -1;
+	}
+	/* what the app does itself (a button pressed in the game) */
+	static boolean action (Main m, int f)
+	{
+		switch (f) {
+		case MENU: Screens.gameMenu (m); return true;
+		case GAMES: Library.show (m); return true;
+		case EJECT: Main.log ("pad: eject"); VX.act (2, 0); return true;
+		case SAVE: m.quick ("save"); return true;
+		case LOAD: m.quick ("load"); return true;
 		}
-		return -1;
+		return false;
+	}
+	/* a button of the game down or up */
+	static void press (Main m, int p, int code, boolean down)
+	{
+		if (down && action (m, fn (code))) return;
+		final int b = turnButton (p, code, pbit (code)); if (b < 0) return;
+		final int was = btn[p]; if (down) btn[p] |= 1 << b; else btn[p] &= ~(1 << b);
+		if (was != btn[p]) Main.log ("in p" + (p + 1) + " " + bname (b) + (down ? " down" : " up"));
+		if (down && (btn[p] >> SELECT & 1) != 0 && b == X) { Main.log ("Select + X: the game menu"); btn[p] = 0; send (p); Screens.gameMenu (m); return; }
+		send (p);
+	}
+	/* L2 / R2: a key, an axis or both - one press */
+	static void trigger (Main m, int p, int keys, int axes)
+	{
+		final int was = trigK[p] | trig[p], now = keys | axes; trigK[p] = keys; trig[p] = axes;
+		for (int k = 0; k < 2; k++) if (((was ^ now) >> k & 1) != 0) press (m, p, k == 0 ? KeyEvent.KEYCODE_BUTTON_L2 : KeyEvent.KEYCODE_BUTTON_R2, (now >> k & 1) != 0);
 	}
 	static void send (int p)
 	{
 		int[] s = turn (p, ax[p][0], ax[p][1]);                   /* (the stick and the pad turned with the screen on a handheld) */
-		int b = turnBits (p, btn[p] | hat[p]) | trig[p]; if (s[1] < -16000) b |= 1 << UP; if (s[1] > 16000) b |= 1 << DOWN; if (s[0] < -16000) b |= 1 << LEFT; if (s[0] > 16000) b |= 1 << RIGHT;
+		int b = turnBits (p, btn[p] | hat[p]); if (s[1] < -16000) b |= 1 << UP; if (s[1] > 16000) b |= 1 << DOWN; if (s[0] < -16000) b |= 1 << LEFT; if (s[0] > 16000) b |= 1 << RIGHT;
 		int[] r = turn (p, ax[p][2], ax[p][3]);                   /* (the right stick turned too) */
 		VX.setPad (p, b, s[0], s[1], r[0], r[1]);
 	}
-	static int prevAll;
 	static boolean key (Main m, KeyEvent e)
 	{
 		InputDevice d = e.getDevice (); final int code = e.getKeyCode (), act = e.getAction ();
@@ -97,16 +171,16 @@ final class Input {
 		if (down && e.getRepeatCount () == 0 && pbit (code) >= 0) VX.inputMark (e.getEventTime ());   /* (the input delay measurement: the press's own time) */
 		if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) return false;
 		if (pad) {
+			if (swallow != 0 && code == swallow) { if (!down) swallow = 0; return true; }
+			if (capture != null && !dpad (code)) { if (down && e.getRepeatCount () == 0) { swallow = code; Main.log ("controls: pressed " + KeyEvent.keyCodeToString (code)); capture.go (code); } return true; }
 			if (!m.stack.isEmpty ()) return screenKey (m, e, code, down);
 			if (!m.started) return false;
 			int p = port (e.getDeviceId ()); if (p < 0) return true;
-			int b = turnButton (p, code, pbit (code)); if (b < 0) { if (code == KeyEvent.KEYCODE_BUTTON_MODE && down && e.getRepeatCount () == 0) Screens.gameMenu (m); return true; }
 			if (e.getRepeatCount () > 0) return true;
 			if (down) Main.log ("in key " + KeyEvent.keyCodeToString (code) + " (" + (d != null ? d.getName () : "?") + ")");
-			int was = btn[p]; if (down) btn[p] |= 1 << b; else btn[p] &= ~(1 << b);
-			if (was != btn[p]) Main.log ("in p" + (p + 1) + " " + bname (b) + (down ? " down" : " up"));
-			if (down && (btn[p] >> SELECT & 1) != 0 && b == X) { Main.log ("Select + X: the game menu"); btn[p] = 0; send (p); Screens.gameMenu (m); return true; }
-			send (p); return true; }
+			final int tk = code == KeyEvent.KEYCODE_BUTTON_L2 ? 1 : code == KeyEvent.KEYCODE_BUTTON_R2 ? 2 : 0;
+			if (tk != 0) trigger (m, p, down ? trigK[p] | tk : trigK[p] & ~tk, trig[p]); else press (m, p, code, down);
+			return true; }
 		/* a keyboard */
 		if (!m.stack.isEmpty ()) { if (code == KeyEvent.KEYCODE_ESCAPE && down) { m.pop (); return true; } return false; }
 		if (!m.started) return false;
@@ -121,7 +195,7 @@ final class Input {
 	 * starts a UVMC2 game open its calibration, as on the cartridge; 1 and 4 (back, pick) reach the game only pressed anew */
 	static boolean screenKey (Main m, KeyEvent e, int code, boolean down)
 	{
-		int b = pbit (code); View root = m.top ();
+		int b = nav (code); View root = m.top ();
 		if (b == Y || b == X || b == B || b == A) { int p = port (e.getDeviceId ());
 			if (p >= 0) { int t = turnButton (p, code, b); if (!down) btn[p] &= ~(1 << t); else if (t == X || t == B) btn[p] |= 1 << t; } }
 		if (b == Y) { if (down && e.getRepeatCount () == 0) { Main.log ("pad: back"); Screens.back (m); } return true; }
@@ -137,24 +211,41 @@ final class Input {
 	static boolean motion (Main m, MotionEvent e)
 	{
 		if (!isPad (e.getDevice ()) || (e.getSource () & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK || e.getAction () != MotionEvent.ACTION_MOVE) return false;
+		if (capture != null) { final int t = trigs (e); if (t != 0) { Main.log ("controls: pressed trigger " + t); capture.go ((t & 1) != 0 ? KeyEvent.KEYCODE_BUTTON_L2 : KeyEvent.KEYCODE_BUTTON_R2); return true; } }
 		if (!m.stack.isEmpty ()) return false;                               /* (a screen: the system turns the stick into the arrows) */
 		int p = port (e.getDeviceId ()); if (p < 0) return true;
 		ax[p][0] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_X)) * 32767); ax[p][1] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_Y)) * 32767);
 		ax[p][2] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_Z)) * 32767); ax[p][3] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_RZ)) * 32767);
 		float hx = e.getAxisValue (MotionEvent.AXIS_HAT_X), hy = e.getAxisValue (MotionEvent.AXIS_HAT_Y); int hb = 0;
 		if (hy < -0.5f) hb |= 1 << UP; if (hy > 0.5f) hb |= 1 << DOWN; if (hx < -0.5f) hb |= 1 << LEFT; if (hx > 0.5f) hb |= 1 << RIGHT; hat[p] = hb;
-		int tb = 0; if (Math.max (e.getAxisValue (MotionEvent.AXIS_LTRIGGER), e.getAxisValue (MotionEvent.AXIS_BRAKE)) > 0.5f) tb |= 1 << L2;
-		if (Math.max (e.getAxisValue (MotionEvent.AXIS_RTRIGGER), e.getAxisValue (MotionEvent.AXIS_GAS)) > 0.5f) tb |= 1 << R2; trig[p] = tb;
+		trigger (m, p, trigK[p], trigs (e));
 		send (p); return true;
+	}
+	static int trigs (MotionEvent e)                            /* (the triggers as axes: bit 1 L2, 2 R2) */
+	{
+		return (Math.max (e.getAxisValue (MotionEvent.AXIS_LTRIGGER), e.getAxisValue (MotionEvent.AXIS_BRAKE)) > 0.5f ? 1 : 0)
+			| (Math.max (e.getAxisValue (MotionEvent.AXIS_RTRIGGER), e.getAxisValue (MotionEvent.AXIS_GAS)) > 0.5f ? 2 : 0);
 	}
 	static float dz (float v) { return Math.abs (v) < 0.12f ? 0 : v; }
 	static int lastPads = -1; static long lastCheck;
 	static void poll (Main m)
 	{
 		long now = System.currentTimeMillis (); if (now - lastCheck < 1000) return; lastCheck = now;
-		int n = pads (); if (n != lastPads) { lastPads = n; StringBuilder s = new StringBuilder ();
+		gone (); int n = pads (); if (n != lastPads) { lastPads = n; StringBuilder s = new StringBuilder ();
 			for (int id : InputDevice.getDeviceIds ()) { InputDevice d = InputDevice.getDevice (id); if (isPad (d)) s.append (d.getName ()).append ("; "); }
 			Main.log ("devices: controllers " + (n > 0 ? s : "none")); m.layout (); }
+		if (n > 0) hello (m);
+	}
+	/* a controller seen for the first time: one small line over the game - its buttons 1-4, a tap opens Controls. Once for
+	 * each controller, gone by itself, the game goes on; never over a screen or online (the owner, 2026-12-23) */
+	static void hello (Main m)
+	{
+		if (!m.started || !m.stack.isEmpty () || m.welcome.getParent () != null || Online.playing) return;
+		final java.util.Set<String> seen = m.prefs.getStringSet ("pads.seen", new java.util.HashSet<> ());
+		for (int id : InputDevice.getDeviceIds ()) { final InputDevice d = InputDevice.getDevice (id); if (!isPad (d) || seen.contains (d.getName ())) continue;
+			final java.util.Set<String> s = new java.util.HashSet<> (seen); s.add (d.getName ()); m.prefs.edit ().putStringSet ("pads.seen", s).apply ();
+			nintendo = nintendoPad (d); String b = ""; for (int f = 0; f < 4; f++) b += " " + keyName (bound (f)).replaceAll (" \\(.*", "");
+			m.toast (d.getName () + ": buttons 1-4 =" + b + ". Tap to change", 5, () -> { if (m.stack.isEmpty ()) Screens.controls (m); }); return; }
 	}
 	static int retrok (int c)
 	{

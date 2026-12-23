@@ -14,6 +14,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.content.SharedPreferences;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -304,6 +305,10 @@ final class Screens {
 			else { ln.setColor (col); ln.setStrokeWidth (s * 0.11f); tp.setColor (col);
 				if (ic == 20) { final float[] kx = { -0.35f, 0.4f, -0.1f };      /* (the settings: three sliders) */
 					for (int i = -1; i <= 1; i++) { c.drawLine (cx - h * 0.9f, cy + i * h * 0.6f, cx + h * 0.9f, cy + i * h * 0.6f, ln); c.drawCircle (cx + kx[i + 1] * h, cy + i * h * 0.6f, s * 0.1f, tp); } }
+				else if (ic == 22) {                                            /* (the controls: a game controller) */
+					c.drawRoundRect (cx - h * 1.15f, cy - h * 0.6f, cx + h * 1.15f, cy + h * 0.6f, h * 0.6f, h * 0.6f, ln);
+					c.drawLine (cx - h * 0.85f, cy, cx - h * 0.3f, cy, ln); c.drawLine (cx - h * 0.57f, cy - h * 0.28f, cx - h * 0.57f, cy + h * 0.28f, ln);
+					c.drawCircle (cx + h * 0.4f, cy + h * 0.17f, s * 0.07f, tp); c.drawCircle (cx + h * 0.75f, cy - h * 0.17f, s * 0.07f, tp); }
 				else { c.drawCircle (cx, cy, h * 0.92f, ln); c.drawLine (cx, cy - h * 0.45f, cx, cy + h * 0.4f, ln);   /* (a download: a circle with its arrow down) */
 					c.drawLine (cx - h * 0.35f, cy + h * 0.05f, cx, cy + h * 0.4f, ln); c.drawLine (cx + h * 0.35f, cy + h * 0.05f, cx, cy + h * 0.4f, ln); } }
 			tp.setColor (col); tp.setTypeface (Typeface.DEFAULT_BOLD); tp.setTextAlign (Paint.Align.CENTER); tp.setTextSize (10.5f * d);
@@ -368,7 +373,12 @@ final class Screens {
 		p.add (acts, -2, 14);
 		final Object[][] big = { { "All settings", 20, (Runnable) () -> { m.pop (); settings (m); } }, { "Online: play with a friend", 5, (Runnable) () -> { m.pop (); Online.show (m); } },
 			{ "Get games & extras", 21, (Runnable) () -> { m.pop (); Getter.show (m); } } };
-		for (Object[] b : big) { final String nm = (String) b[0]; final Runnable go = (Runnable) b[2]; IconBtn x = new IconBtn (m, nm, (Integer) b[1], false);
+		{ LinearLayout two = new LinearLayout (m); two.setOrientation (LinearLayout.HORIZONTAL);   /* (all settings, the controls beside them) */
+		  final Object[][] tw = { big[0], { "Controls", 22, (Runnable) () -> { m.pop (); controls (m); } } };
+		  for (int k = 0; k < 2; k++) { final String nm = (String) tw[k][0]; final Runnable go = (Runnable) tw[k][2]; IconBtn x = new IconBtn (m, nm, (Integer) tw[k][1], false);
+			x.setOnClickListener (v -> { Main.log ("ui " + nm); go.run (); }); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams (0, -1, 1); if (k > 0) lp.leftMargin = (int) m.dp (8); two.addView (x, lp); }
+		  p.add (two, 56, 14); }
+		for (Object[] b : new Object[][] { big[1], big[2] }) { final String nm = (String) b[0]; final Runnable go = (Runnable) b[2]; IconBtn x = new IconBtn (m, nm, (Integer) b[1], false);
 			x.setOnClickListener (v -> { Main.log ("ui " + nm); go.run (); }); p.add (x, 56, 14); }
 		p.add (m.text ("VECTREX HARDWARE", 11, Main.DIM, true), -2, 24);
 		LinearLayout hw = new LinearLayout (m); hw.setOrientation (LinearLayout.HORIZONTAL);
@@ -414,7 +424,7 @@ final class Screens {
 		  final int[] LV = { 0, 2, 1 }; final int ls = lk == 0 ? 0 : lk == 2 ? 1 : 2;
 		  segRow (p, "Look", ls == 0 ? "As a real Vectrex" : ls == 1 ? "Between Vectrex and Bright" : "Brighter, wider lines - for a small screen", new String[] { "Vectrex", "Medium", "Bright" }, ls, k -> {
 			final int s = LV[k]; m.prefs.edit ().putInt ("app.look", s).apply (); VX.setBright (s); Main.log ("look " + s); reopenSettings (m); }); }
-		p.row ("Controls", "controllers, touch, keyboard", () -> { m.pop (); controls (m); });
+		p.row ("Controls", "controller buttons, touch, keyboard", () -> { m.pop (); controls (m); });
 		p.row ("About and help", "how to play, online, credits", () -> about (m));
 		{ final int n = m.settingsChanged (), changed = n;   /* (the core's options and the app's own: Main.factoryReset) */
 		  /* (one version on both apps: the title dimmed when nothing is changed - a tap then only says so; else the prompt) */
@@ -433,7 +443,8 @@ final class Screens {
 		final int n = VX.nopts (), nc = VX.ncats ();
 		java.util.List<String> order = java.util.Arrays.asList ("video", "overlay", "case", "tube", "controls", "audio", "system", "unit", "circuit");
 		java.util.List<String> top = java.util.Arrays.asList ("vectrex_emu_profile");
-		java.util.List<String> hide = java.util.Arrays.asList ("vectrex_emu_shape", "vectrex_emu_btn_browser", "vectrex_emu_deck_look", "vectrex_emu_deck", "vectrex_emu_skip_intro", "vectrex_emu_tube_look", "vectrex_emu_gamelist");   /* (the game list: RetroArch's own browser - the app has its library) */   /* (the deck, skip intro, the look: under App) */
+		java.util.List<String> hide = java.util.Arrays.asList ("vectrex_emu_shape", "vectrex_emu_btn_browser", "vectrex_emu_deck_look", "vectrex_emu_deck", "vectrex_emu_skip_intro", "vectrex_emu_tube_look", "vectrex_emu_gamelist",
+			"vectrex_emu_btn_reset", "vectrex_emu_btn_pause", "vectrex_emu_btn_eject", "vectrex_emu_keys");   /* (in Controls, with buttons 1-4) */   /* (the game list: RetroArch's own browser - the app has its library) */   /* (the deck, skip intro, the look: under App) */
 		java.util.ArrayList<Integer> cs = new java.util.ArrayList<> ();
 		for (String k : order) for (int c = 0; c < nc; c++) if (VX.cat (c, 0).equals (k)) cs.add (c);
 		for (int c = 0; c < nc; c++) if (!cs.contains (c)) cs.add (c);
@@ -446,6 +457,7 @@ final class Screens {
 			rows.sort ((x, y) -> { int a = top.indexOf (VX.opt (x, 0)), b = top.indexOf (VX.opt (y, 0)); if (a < 0) a = 999; if (b < 0) b = 999; return Integer.compare (a, b); });
 			if (rows.isEmpty ()) continue;
 			p.header (c >= 0 ? VX.cat (c, 1) : "General");
+			if (ck.equals ("controls")) p.row ("Buttons and controllers", "what each button does, touch, keyboard", () -> { m.pop (); controls (m); });   /* (one place for them all: who looks here finds it too - the owner, 2026-12-23) */
 			for (int i : rows) {
 				final int ix = i; String v = VX.opt (i, 5); boolean chg = !v.equals (VX.opt (i, 6));
 				final String vals = VX.opt (i, 4); final boolean onoff = vals.equals ("on|off") || vals.equals ("off|on");   /* (on / off: the row's switch turns it) */
@@ -461,7 +473,7 @@ final class Screens {
 					if (chg) ((TextView) r.findViewWithTag (onoff ? "t" : "d")).setTextColor (Main.CHG); }
 				r.setOnLongClickListener (x -> { x.performHapticFeedback (HapticFeedbackConstants.LONG_PRESS); help (m, ix); return true; });   /* (a long press: what it does, and back to its default) */
 				if (i == focus) focusRow = r; }
-			if (c >= 0 && !VX.cat (c, 2).isEmpty ()) p.foot (VX.cat (c, 2));
+			if (c >= 0 && !VX.cat (c, 2).isEmpty () && !ck.equals ("controls")) p.foot (VX.cat (c, 2));
 		}
 		m.push (p);
 		if (focusRow != null) { final View fr = focusRow; p.postDelayed (() -> { p.sc.scrollTo (0, Math.max (0, fr.getTop () + fr.getHeight () / 2 - p.sc.getHeight () / 2));
@@ -507,6 +519,28 @@ final class Screens {
 		p.foot (VX.opt (i, 3) + "\nDefault: " + VX.opt (i, 6));
 		m.push (p); if (first != null) first.requestFocus ();
 	}
+	/* one function's button: the next one pressed on the controller (Input.capture) */
+	static void bindPanel (Main m, int f)
+	{
+		final Panel p = new Panel (m, Input.FN[f]);
+		p.body (Input.pads () > 0 ? "Press the button for it on your controller now." : "Connect a controller, then press the button for it here.");
+		final TextView said = p.body (""); said.setTextColor (Main.CHG); said.setVisibility (View.GONE);
+		p.row ("Now: " + Input.keyName (Input.bound (f)), null, null);
+		if (Input.bound (f) != Input.def (f)) p.row ("Back to the default: " + Input.keyName (Input.def (f)), null, () -> { final String no = Input.def (f) == 0 ? clear (m, f) : Input.assign (f, Input.def (f));
+			if (no != null) { said.setText (no); said.setVisibility (View.VISIBLE); return; } m.pop (); reControls (m); });
+		if (f >= 4 && Input.bound (f) != 0 && Input.def (f) != 0) p.row ("No button", null, () -> { clear (m, f); m.pop (); reControls (m); });
+		p.foot ("A button that already does something else changes places with this one. The stick and the D-pad always steer.");
+		p.onClose = () -> Input.capture = null;
+		m.push (p);
+		Input.capture = code -> { final String no = Input.assign (f, code); if (no != null) { said.setText (no); said.setVisibility (View.VISIBLE); return; }
+			m.pop (); reControls (m); m.toast (Input.FN[f] + ": " + Input.keyName (code), 2); };
+	}
+	static String clear (Main m, int f) { m.prefs.edit ().putInt ("bind." + f, 0).apply (); Input.letGo (); Main.log ("controls: " + Input.FN[f] + " on no button"); return null; }
+	static void reControls (Main m)                              /* (the list again, scrolled where it was) */
+	{
+		View t = m.top (); final int y = t instanceof Panel ? ((Panel) t).sc.getScrollY () : 0; m.pop (); controls (m);
+		final View n = m.top (); if (n instanceof Panel) n.post (() -> ((Panel) n).sc.scrollTo (0, y));
+	}
 	/* Settings > Controls, as the iOS app's: what is connected, the Vectrex's buttons on the controller, the touch
 	 * controls, the keyboard */
 	static void controls (Main m)
@@ -519,16 +553,15 @@ final class Screens {
 		if (kb) p.row ("Keyboard", "the PC keys", null);   /* (a keyboard: its row too, beside the controllers - as iOS) */
 		else if (np == 0) p.row ("Nothing connected", "touch", null);
 		p.foot ("Player 1 is the first controller, player 2 the second.");
-		p.header ("Vectrex buttons on the controller");
-		for (int v = 0; v < 4; v++) { final int k = v;
-			LinearLayout r = p.row ("Button " + (v + 1), Input.PHYS[Input.phys (v)], () -> {
-				Object[][] ch = new Object[8][]; for (int j = 0; j < 8; j++) { final int s = j;
-					ch[j] = new Object[] { Input.PHYS[j], "", (Runnable) () -> { m.prefs.edit ().putInt ("map." + (k + 1), s).apply (); Main.log ("controls: button " + (k + 1) + " on " + Input.PHYS[s]); m.pop (); controls (m); } }; }
-				prompt (m, "Vectrex button " + (k + 1), "On the controller's", null, ch, null); });
-			final String mk = "map." + (v + 1);   /* (moved from the default: orange, as a changed setting) */
-			if (m.prefs.contains (mk) && m.prefs.getInt (mk, 0) != (Input.nintendo ? Input.DEF_N : Input.DEF)[v]) ((TextView) r.findViewWithTag ("d")).setTextColor (Main.CHG); }
-		p.row ("As the Vectrex controller (default)", Input.nintendo ? "1 Y, 2 X, 3 B, 4 A (this pad's labels)" : "1 X, 2 Y, 3 A, 4 B", () -> { for (int j = 1; j <= 4; j++) m.prefs.edit ().remove ("map." + j).apply (); m.pop (); controls (m); });
-		p.foot ("Tap a button to choose. The Vectrex controller's four buttons in a row; on a modern pad's diamond by default 1 left, 2 top, 3 bottom, 4 right.");
+		p.header ("Buttons on the controller");
+		boolean own = false;
+		for (int f = 0; f < Input.FN.length; f++) { final int k = f;
+			LinearLayout r = p.row (Input.FN[f], Input.keyName (Input.bound (f)), () -> bindPanel (m, k));
+			if (Input.bound (f) != Input.def (f)) { own = true; ((TextView) r.findViewWithTag ("d")).setTextColor (Main.CHG); } }   /* (moved from the default: orange, as a changed setting) */
+		{ final boolean any = own; LinearLayout r = p.row ("All buttons back to their defaults", null, () -> { if (!any) { m.toast ("Every button is at its default", 2); return; }
+			SharedPreferences.Editor e = m.prefs.edit (); for (int f = 0; f < Input.FN.length; f++) e.remove ("bind." + f); e.apply (); Input.letGo (); Main.log ("controls: every button at its default"); reControls (m); });
+		  ((TextView) r.findViewWithTag ("t")).setTextColor (own ? Main.CHG : Main.DIM); }
+		p.foot ("Tap one, then press the button for it on your controller. Buttons 1-4 are the Vectrex controller's row of four. Select + button 2 opens the game menu too.");
 		p.header ("Touch controls");
 		{ final String ts = m.prefs.getString ("touch.show", "auto"); final String[] SV = { "auto", "always", "never" };
 		  segRow (p, "Show", null, new String[] { "Automatic", "Always", "Never" }, ts.equals ("always") ? 1 : ts.equals ("never") ? 2 : 0, k -> {

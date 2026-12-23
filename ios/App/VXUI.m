@@ -300,6 +300,7 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 }
 @end
 
+enum { VXS_CTL = -101, VXS_EVEN = -102 };                 /* (rows of the app's own among the core's groups) */
 @interface VXSettings : UITableViewController
 @property (nonatomic, weak) UIViewController *game; @property (nonatomic) int focus;
 @end
@@ -314,7 +315,8 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 	 *  screen's shape, RetroArch's ROM browser button) */
 	NSArray *order = @[ @"video", @"overlay", @"case", @"tube", @"controls", @"audio", @"system", @"unit", @"circuit" ];
 	NSArray *top = @[ @"vectrex_emu_profile" ];
-	NSSet *hide = [NSSet setWithArray:@[ @"vectrex_emu_shape", @"vectrex_emu_btn_browser", @"vectrex_emu_deck", @"vectrex_emu_skip_intro", @"vectrex_emu_tube_look", @"vectrex_emu_gamelist" ]];   /* (the game list: RetroArch's own browser - the app has its library) */   /* (the deck, skip intro, the look: under App, on top) */
+	NSSet *hide = [NSSet setWithArray:@[ @"vectrex_emu_shape", @"vectrex_emu_btn_browser", @"vectrex_emu_deck", @"vectrex_emu_skip_intro", @"vectrex_emu_tube_look", @"vectrex_emu_gamelist",
+		@"vectrex_emu_btn_reset", @"vectrex_emu_btn_pause", @"vectrex_emu_btn_eject", @"vectrex_emu_keys" ]];   /* (those four in Controls, with buttons 1-4) */   /* (the game list: RetroArch's own browser - the app has its library) */   /* (the deck, skip intro, the look: under App, on top) */
 	NSMutableArray *cs = [NSMutableArray array];
 	for (NSString *k in order) for (int c = 0; c < vxa_ncats (); c++) if ([k isEqualToString:@(vxa_ckey (c))]) [cs addObject:@(c)];
 	for (int c = 0; c < vxa_ncats (); c++) if (![cs containsObject:@(c)]) [cs addObject:@(c)];
@@ -324,6 +326,8 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 		[r sortWithOptions:NSSortStable usingComparator:^NSComparisonResult (NSNumber *x, NSNumber *y) {
 			NSUInteger a = [top indexOfObject:@(vxa_okey (x.intValue))], b = [top indexOfObject:@(vxa_okey (y.intValue))];
 			return a < b ? NSOrderedAscending : a > b ? NSOrderedDescending : NSOrderedSame; }];
+		if (!strcmp (vxa_ckey (c), "controls")) [r insertObject:@(VXS_CTL) atIndex:0];   /* (one place for them all: who looks here finds it too - the owner, 2026-12-23) */
+		if (!strcmp (vxa_ckey (c), "audio")) [r addObject:@(VXS_EVEN)];
 		if (r.count) { [_rows addObject:r]; [_cats addObject:@(c)]; } }
 	__weak VXSettings *ws = self;
 	self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithPrimaryAction:[UIAction actionWithTitle:@"Done" image:nil identifier:nil handler:^(UIAction *a) { (void) a; [ws dismissViewControllerAnimated:YES completion:nil]; }]];
@@ -345,7 +349,7 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 - (UIContextMenuConfiguration *) tableView:(UITableView *)t contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)ip point:(CGPoint)p
 {
 	if (!ip.section) return nil;
-	int i = _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue; __weak VXSettings *ws = self; ulog ([NSString stringWithFormat:@"help %s", vxa_okey (i)]);
+	int i = _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue; if (i < 0) return nil; __weak VXSettings *ws = self; ulog ([NSString stringWithFormat:@"help %s", vxa_okey (i)]);
 	return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *sg) { (void) sg;
 		UIAction *d = [UIAction actionWithTitle:[NSString stringWithFormat:@"Back to the default: %s", vxa_odef (i)] image:[UIImage systemImageNamed:@"arrow.uturn.backward"] identifier:nil
 			handler:^(UIAction *a) { (void) a; vxa_oset (i, vxa_odef (i)); [ws.tableView reloadData]; }];
@@ -393,7 +397,7 @@ static UITableViewCell *vxs_cell (NSString *title)
 	c.textLabel.text = title; c.textLabel.textColor = VX_FG; c.backgroundColor = VX_PANEL; c.selectionStyle = UITableViewCellSelectionStyleNone; return c;
 }
 - (NSString *) tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s ? @(vxa_cdesc (_cats[(NSUInteger) s - 1].intValue)).uppercaseString : @"APP"; }
-- (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { return s ? @(vxa_cinfo (_cats[(NSUInteger) s - 1].intValue)) : @"Auto: what fits this screen with the picture at its full width. Top bar auto-hide: tap the top of the screen to bring it back. Deck pop-up: hidden until you tap the picture's bottom. Skip intro: games start straight away."; }
+- (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { if (s && !strcmp (vxa_ckey (_cats[(NSUInteger) s - 1].intValue), "controls")) return nil; return s ? @(vxa_cinfo (_cats[(NSUInteger) s - 1].intValue)) : @"Auto: what fits this screen with the picture at its full width. Top bar auto-hide: tap the top of the screen to bring it back. Deck pop-up: hidden until you tap the picture's bottom. Skip intro: games start straight away."; }
 - (void) tableView:(UITableView *)t willDisplayHeaderView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.textColor = VX_DIM; }
 - (void) tableView:(UITableView *)t willDisplayFooterView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.textColor = VX_DIM; }
 - (UITableViewCell *) tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip
@@ -454,7 +458,7 @@ static UITableViewCell *vxs_cell (NSString *title)
 		c.backgroundColor = VX_PANEL; c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb; return c; }
 	if (R == 4) {                                   /* (the controls: controllers, buttons, touch, keyboard) */
 		UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-		c.textLabel.text = @"Controls"; c.textLabel.textColor = VX_FG; c.detailTextLabel.text = @"controllers, touch, keyboard"; c.detailTextLabel.textColor = VX_DIM;
+		c.textLabel.text = @"Controls"; c.textLabel.textColor = VX_FG; c.detailTextLabel.text = @"buttons, touch, keyboard"; c.detailTextLabel.textColor = VX_DIM;
 		c.backgroundColor = VX_PANEL; c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb; return c; }
 	if (R == 3) {                                   /* (HDR: the brightest dots above the screen's white) */
 		extern float vxa_hdr_headroom (void); extern void vxa_hdr_update (void); float hr = vxa_hdr_headroom ();
@@ -491,6 +495,15 @@ static UITableViewCell *vxs_cell (NSString *title)
 			ulog ([NSString stringWithFormat:@"clock and battery %@", on ? @"on" : @"off"]); [ws.game setNeedsStatusBarAppearanceUpdate]; }] forControlEvents:UIControlEventValueChanged];
 		c.accessoryView = sw; return c; }
 	{ int i = _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue; const char *onv, *offv; NSString *tt, *non, *noff;
+	  if (i == VXS_CTL || i == VXS_EVEN) {
+		UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil]; const BOOL ev = [NSUserDefaults.standardUserDefaults boolForKey:@"app.evensound"];
+		c.textLabel.text = i == VXS_CTL ? @"Buttons and controllers" : @"Even sound"; c.textLabel.textColor = i == VXS_EVEN && ev ? VX_CHG : VX_FG; c.textLabel.font = VF (15, UIFontWeightRegular);
+		c.detailTextLabel.text = i == VXS_CTL ? @"What each button does, touch, keyboard" : @"Less of iOS's own volume levelling: quieter, steadier. Plays with the silent switch on too.";
+		c.detailTextLabel.textColor = VX_DIM; c.detailTextLabel.numberOfLines = 3; c.backgroundColor = VX_PANEL;
+		if (i == VXS_CTL) { c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb; return c; }
+		c.selectionStyle = UITableViewCellSelectionStyleNone; UISwitch *sw = [UISwitch new]; sw.onTintColor = VX_G; sw.on = ev;
+		[sw addAction:[UIAction actionWithHandler:^(UIAction *x) { [NSUserDefaults.standardUserDefaults setBool:((UISwitch *) x.sender).on forKey:@"app.evensound"]; vxa_audio_session (); [ws.tableView reloadData]; }] forControlEvents:UIControlEventValueChanged];
+		c.accessoryView = sw; return c; }
 	  if (vxs_switch (i, &onv, &offv, &tt, &non, &noff)) {   /* (two choices: a switch - its own cell, not reused) */
 		const BOOL on = !strcmp (vxa_oval (i), onv), chg = strcmp (vxa_oval (i), vxa_odef (i)) != 0; NSString *note = on ? non : noff;
 		UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:note ? UITableViewCellStyleSubtitle : UITableViewCellStyleDefault reuseIdentifier:nil];
@@ -515,7 +528,8 @@ static UITableViewCell *vxs_cell (NSString *title)
 	const NSInteger R = vxs_app (ip);
 	if (R == 3) { extern float vxa_hdr_headroom (void); [t deselectRowAtIndexPath:ip animated:YES]; if (vxa_hdr_headroom () <= 1.05) return;
 		UIViewController *g = self.game; [self dismissViewControllerAnimated:YES completion:^{ [VXUI adjustOption:VX_ADJ_HDR over:g fromSettings:YES]; }]; return; }
-	if (R == 4) { UIViewController *g = self.game; [self dismissViewControllerAnimated:YES completion:^{ [VXUI showControlsFrom:g]; }]; return; }
+	if (ip.section && _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue == VXS_EVEN) return;   /* (its switch) */
+	if (R == 4 || (ip.section && _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue == VXS_CTL)) { UIViewController *g = self.game; [self dismissViewControllerAnimated:YES completion:^{ [VXUI showControlsFrom:g]; }]; return; }
 	if (R == 6) { [t deselectRowAtIndexPath:ip animated:YES]; __weak VXSettings *ws = self;
 		{ const int n = vxa_settings_changed ();   /* (nothing changed: only said - the owner, 2026-11-26) */
 		  if (!n) { UIViewController *tv = self.navigationController; if (!tv) tv = self; VToast (tv, @"Every setting is at its default"); return; } }
@@ -973,7 +987,8 @@ static void vxu_release (UIViewController *game)
 		VB (@"Room light", @"lightbulb", NO, ^{ UIViewController *gm = ws.game; [ws close:^{ [VXUI adjustOption:vxa_ofind ("vectrex_emu_room") over:gm]; }]; }) ]];
 	acts.distribution = UIStackViewDistributionFillEqually; acts.spacing = 8; [acts.heightAnchor constraintEqualToConstant:64].active = YES;
 	UIButton *allb = VB (@"All settings", @"slider.horizontal.3", NO, ^{ UIViewController *gm = ws.game; [ws dismissViewControllerAnimated:YES completion:^{ [VXUI showSettingsFrom:gm]; }]; });
-	[allb.heightAnchor constraintEqualToConstant:56].active = YES;
+	UIButton *ctb = VB (@"Controls", @"gamecontroller", NO, ^{ UIViewController *gm = ws.game; [ws dismissViewControllerAnimated:YES completion:^{ [VXUI showControlsFrom:gm]; }]; });
+	UIStackView *setr = [[UIStackView alloc] initWithArrangedSubviews:@[ allb, ctb ]]; setr.distribution = UIStackViewDistributionFillEqually; setr.spacing = 8; [setr.heightAnchor constraintEqualToConstant:56].active = YES;
 	UIButton *onl = VB (@"Online: play with a friend", @"globe", NO, ^{ UIViewController *gm = ws.game; [ws dismissViewControllerAnimated:YES completion:^{ [VXUI showOnlineFrom:gm]; }]; });
 	[onl.heightAnchor constraintEqualToConstant:56].active = YES;
 	UILabel *hw = VL (@"VECTREX HARDWARE", VF (11, UIFontWeightSemibold), VX_DIM);
@@ -987,7 +1002,7 @@ static void vxu_release (UIViewController *game)
 	UIStackView *hwr = [[UIStackView alloc] initWithArrangedSubviews:@[ ej, pb ]]; hwr.distribution = UIStackViewDistributionFillEqually; hwr.spacing = 8;
 	UIButton *getb = VB (@"Get games & extras", @"arrow.down.circle", NO, ^{ UIViewController *gm = ws.game; [ws dismissViewControllerAnimated:YES completion:^{ vxa_hold (1); [VXUI showGetterFrom:gm then:^{ vxa_hold (0); }]; }]; });
 	[getb.heightAnchor constraintEqualToConstant:56].active = YES;
-	UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[ head, st, slots, stn, acts, allb, onl, getb, hw, hwr ]]; all.axis = UILayoutConstraintAxisVertical; all.spacing = 14;
+	UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[ head, st, slots, stn, acts, setr, onl, getb, hw, hwr ]]; all.axis = UILayoutConstraintAxisVertical; all.spacing = 14;
 	[all setCustomSpacing:24 afterView:getb]; self.all = all;
 	UIScrollView *sc = [UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints = NO; all.translatesAutoresizingMaskIntoConstraints = NO; [sc addSubview:all]; [self.view addSubview:sc];
 	[NSLayoutConstraint activateConstraints:@[ [sc.topAnchor constraintEqualToAnchor:self.view.topAnchor constant:24], [sc.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -1053,13 +1068,18 @@ static void vxu_release (UIViewController *game)
 		[a.bottomAnchor constraintEqualToAnchor:sa.bottomAnchor constant:-8], [a.widthAnchor constraintLessThanOrEqualToConstant:560] ]];
 	a.alpha = 0; [UIView animateWithDuration:0.2 animations:^{ a.alpha = 1; }];
 }
++ (void) quickState:(BOOL)save from:(UIViewController *)vc   /* (slot 1: the quick bar's, a controller's button) */
+{
+	VToast (vc, vxa_net_playing () ? @"No save states during an online game" : save ? (vxa_state (1, 1) ? @"Saved in slot 1" : @"This game has no save states")
+		: vxa_state_exists (1) && vxa_state (0, 1) ? @"Slot 1 loaded" : @"Nothing saved in slot 1");
+}
 + (UIView *) quickBarFor:(UIViewController *)vc
 {
 	__weak UIViewController *w = vc;
 	UIStackView *s = [[UIStackView alloc] initWithArrangedSubviews:@[
 		VB (@"GAMES", @"square.grid.2x2", NO, ^{ [VXUI showLibraryFrom:w]; }),
-		VB (@"SAVE", @"square.and.arrow.down", NO, ^{ VToast (w, vxa_net_playing () ? @"No save states during an online game" : vxa_state (1, 1) ? @"Saved in slot 1" : @"This game has no save states"); }),   /* (online: a state would part the two games) */
-		VB (@"LOAD", @"square.and.arrow.up", NO, ^{ VToast (w, vxa_net_playing () ? @"No save states during an online game" : vxa_state_exists (1) && vxa_state (0, 1) ? @"Slot 1 loaded" : @"Nothing saved in slot 1"); }),
+		VB (@"SAVE", @"square.and.arrow.down", NO, ^{ [VXUI quickState:YES from:w]; }),   /* (online: a state would part the two games) */
+		VB (@"LOAD", @"square.and.arrow.up", NO, ^{ [VXUI quickState:NO from:w]; }),
 		VB (@"OVERLAY", @"rectangle.on.rectangle", NO, ^{ vxa_do (@"overlay"); }),
 		VB (@"ROOM", @"lightbulb", NO, ^{ [VXUI adjustOption:vxa_ofind ("vectrex_emu_room") over:w]; }),
 		VB (@"MENU", @"line.3.horizontal", NO, ^{ [VXUI showGameMenuFrom:w]; }) ]];
@@ -1538,12 +1558,28 @@ static UIImage *VXSym (NSString *n, NSString *fallback, CGFloat pt)
 
 /* ------------------------------------------------ Settings > Controls: what is connected, the Vectrex buttons on the
  * controller's, the touch controls (shown, size, opacity, left-handed), the PC keys */
+/* one function's button: the next one pressed on a controller */
+static void vxu_bind (UIViewController *vc, int f, void (^done) (void))
+{
+	__block __weak UIViewController *wp = nil; void (^dn) (void) = [done copy]; NSMutableArray *rows = [NSMutableArray array]; NSString *cur = vxa_bound (f), *def = vxa_bind_def (f);
+	[rows addObject:@[ [@"Now: " stringByAppendingString:vxa_key_name (cur)], @"", NSNull.null ]];
+	if (![cur isEqualToString:def]) [rows addObject:@[ [@"Back to the default: " stringByAppendingString:vxa_key_name (def)], @"", VXGO (^(NSString *x) { (void) x;
+		NSString *no = vxa_assign (f, def); if (no) vxa_prompt_say (wp, no); else vxa_prompt_close (wp); }), @YES ]];
+	if (f >= 4 && cur.length && def.length) [rows addObject:@[ @"No button", @"", VXGO (^(NSString *x) { (void) x; vxa_assign (f, @""); vxa_prompt_close (wp); }), @YES ]];
+	UIViewController *p = vxa_prompt (vc, vxa_fn_name[f], nil, vxa_ctrl_names ().count ? @"Press the button for it on your controller now." : @"Connect a controller, then press the button for it here.", nil, nil, NO, rows,
+		@"A button that already does something else changes places with this one. The stick and the D-pad always steer.", dn);
+	wp = p; vxa_capture = 1; __block BOOL armed = NO; __weak UIViewController *w2 = p;   /* (armed: nothing held any more) */
+	NSTimer *tm = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *t) {
+		UIViewController *q = w2; if (!q || q.isBeingDismissed) { [t invalidate]; vxa_capture = 2; return; }
+		NSString *b = vxa_pressed_now (); if (!armed) { armed = !b; return; }
+		if (!b) return; armed = NO; NSString *no = vxa_assign (f, b); if (no) { vxa_prompt_say (q, no); return; }
+		[[UISelectionFeedbackGenerator new] selectionChanged]; vxa_prompt_close (q); }];
+	[NSRunLoop.mainRunLoop addTimer:tm forMode:NSRunLoopCommonModes];
+}
 @interface VXControls : UITableViewController
 @property (nonatomic, weak) UIViewController *game;
 @end
 @implementation VXControls
-static NSString *const VXPhys[8] = { @"A (bottom)", @"B (right)", @"X (left)", @"Y (top)", @"L1", @"R1", @"L2", @"R2" };
-static const int VXPhysDef[4] = { 2, 3, 0, 1 };
 - (void) viewDidLoad
 {
 	[super viewDidLoad]; self.title = @"Controls"; self.tableView.backgroundColor = VX_BG; self.tableView.separatorColor = VX_EDGE;
@@ -1554,14 +1590,14 @@ static const int VXPhysDef[4] = { 2, 3, 0, 1 };
 - (NSInteger) numberOfSectionsInTableView:(UITableView *)t { return 4; }
 - (NSInteger) tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s
 {
-	if (s == 0) return (NSInteger) MAX (1, GCController.controllers.count + (GCKeyboard.coalescedKeyboard ? 1 : 0));
-	return s == 1 ? 5 : s == 2 ? 6 : 1;   /* (1: the four, then back to the default; 2: ... the right stick of this game) */
+	if (s == 0) return (NSInteger) MAX (1, vxa_ctrl_names ().count + (GCKeyboard.coalescedKeyboard ? 1 : 0));
+	return s == 1 ? VXA_FN + 1 : s == 2 ? 6 : 1;   /* (1: the four, then back to the default; 2: ... the right stick of this game) */
 }
-- (NSString *) tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return @[ @"CONNECTED", @"VECTREX BUTTONS ON THE CONTROLLER", @"TOUCH CONTROLS", @"KEYBOARD" ][(NSUInteger) s]; }
+- (NSString *) tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return @[ @"CONNECTED", @"BUTTONS ON THE CONTROLLER", @"TOUCH CONTROLS", @"KEYBOARD" ][(NSUInteger) s]; }
 - (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s
 {
 	return @[ @"Player 1 is the first controller, player 2 the second.",
-		@"Tap a button to choose. The Vectrex controller's four buttons in a row; on a modern pad's diamond by default 1 left, 2 top, 3 bottom, 4 right.",
+		@"Tap one, then press the button for it on your controller. Buttons 1-4 are the Vectrex controller's row of four. Select + button 2 opens the game menu too.",
 		@"Automatic: shown only while no controller or keyboard is connected. The stick appears where the thumb lands; the D-pad gives clear up, down, left, right (the small switch beside it changes it too). Between two buttons a finger presses both. The switch by the buttons makes them a stick in this game; hold it to choose each direction's button.",
 		@"As on the PC: the arrows the stick (Shift: half), A W S D buttons 1-4, P pause, L the games, O overlay, Ctrl+R RESET, Ctrl+E eject, Page Up / Down volume, M the menu." ][(NSUInteger) s];
 }
@@ -1586,14 +1622,13 @@ static const int VXPhysDef[4] = { 2, 3, 0, 1 };
 {
 	NSUserDefaults *u = NSUserDefaults.standardUserDefaults; __weak VXControls *ws = self;
 	if (ip.section == 0) {
-		NSArray<GCController *> *cs = GCController.controllers;
-		if ((NSUInteger) ip.row < cs.count) { UITableViewCell *c = [self cell:cs[(NSUInteger) ip.row].vendorName ?: @"Controller" detail:[NSString stringWithFormat:@"player %ld", (long) ip.row + 1]]; c.selectionStyle = UITableViewCellSelectionStyleNone; return c; }
+		NSArray<NSString *> *cs = vxa_ctrl_names ();
+		if ((NSUInteger) ip.row < cs.count) { UITableViewCell *c = [self cell:cs[(NSUInteger) ip.row] detail:[NSString stringWithFormat:@"player %ld", (long) ip.row + 1]]; c.selectionStyle = UITableViewCellSelectionStyleNone; return c; }
 		UITableViewCell *c = [self cell:GCKeyboard.coalescedKeyboard ? @"Keyboard" : @"Nothing connected" detail:GCKeyboard.coalescedKeyboard ? @"the PC keys" : @"touch"]; c.selectionStyle = UITableViewCellSelectionStyleNone; return c; }
-	if (ip.section == 1 && ip.row == 4) { UITableViewCell *c = [self cell:@"As the Vectrex controller (default)" detail:@"1 X, 2 Y, 3 A, 4 B"]; c.detailTextLabel.textColor = VX_DIM; return c; }   /* (the four back to the default, as the Android app's) */
-	if (ip.section == 1) {
-		NSNumber *m = [u objectForKey:[NSString stringWithFormat:@"map.%ld", (long) ip.row + 1]]; int src = m ? m.intValue : VXPhysDef[ip.row];
-		UITableViewCell *c = [self cell:[NSString stringWithFormat:@"Button %ld", (long) ip.row + 1] detail:VXPhys[src >= 0 && src < 8 ? src : 0]];
-		c.detailTextLabel.textColor = m && m.intValue != VXPhysDef[ip.row] ? VX_CHG : VX_HI; return c; }
+	if (ip.section == 1 && ip.row < VXA_FN) { const int f = (int) ip.row; UITableViewCell *c = [self cell:vxa_fn_name[f] detail:vxa_key_name (vxa_bound (f))];
+		if (![vxa_bound (f) isEqualToString:vxa_bind_def (f)]) c.detailTextLabel.textColor = VX_CHG; return c; }   /* (moved from the default: orange, as a changed setting) */
+	if (ip.section == 1) { BOOL own = NO; for (int f = 0; f < VXA_FN; f++) if (![vxa_bound (f) isEqualToString:vxa_bind_def (f)]) own = YES;
+		UITableViewCell *c = [self cell:@"All buttons back to their defaults" detail:nil]; c.textLabel.textColor = own ? VX_CHG : VX_DIM; return c; }
 	if (ip.section == 2) {
 		if (ip.row == 0) { UITableViewCell *c = [self cell:@"Show" detail:nil]; c.selectionStyle = UITableViewCellSelectionStyleNone;
 			UISegmentedControl *sg = [[UISegmentedControl alloc] initWithItems:@[ @"Automatic", @"Always", @"Never" ]]; NSString *mo = [u stringForKey:@"touch.show"] ?: @"auto";
@@ -1628,13 +1663,9 @@ static const int VXPhysDef[4] = { 2, 3, 0, 1 };
 	if (ip.section == 2 && ip.row == 5) { [t deselectRowAtIndexPath:ip animated:YES]; ulog (@"controls: right stick map");
 		vxa_rmap_panel (self, ^{ VXControls *c = ws; if (c) { [c.tableView reloadData]; [c changed]; } }); return; }
 	if (ip.section != 1) return;
-	if (ip.row == 4) { for (int i = 1; i <= 4; i++) [NSUserDefaults.standardUserDefaults removeObjectForKey:[NSString stringWithFormat:@"map.%d", i]];
-		ulog (@"controls: buttons as the Vectrex controller"); [t deselectRowAtIndexPath:ip animated:YES]; [t reloadData]; return; }
-	NSInteger btn = ip.row; NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
-	NSMutableArray *rows = [NSMutableArray array];
-	for (int i = 0; i < 8; i++) [rows addObject:@[ VXPhys[i], @"", VXGO (^(NSString *x) { (void) x;
-		[u setInteger:i forKey:[NSString stringWithFormat:@"map.%ld", (long) btn + 1]]; ulog ([NSString stringWithFormat:@"controls: button %ld on %@", (long) btn + 1, VXPhys[i]]); [ws.tableView reloadData]; }) ]];
-	vxa_prompt (self, [NSString stringWithFormat:@"Vectrex button %ld", (long) btn + 1], @"On the controller's", nil, nil, nil, NO, rows, nil, nil);
+	if (ip.row == VXA_FN) { for (int f = 0; f < VXA_FN; f++) [NSUserDefaults.standardUserDefaults removeObjectForKey:[NSString stringWithFormat:@"bind.%d", f]];
+		ulog (@"controls: every button at its default"); [t deselectRowAtIndexPath:ip animated:YES]; [t reloadData]; return; }
+	vxu_bind (self, (int) ip.row, ^{ [ws.tableView reloadData]; });
 	[t deselectRowAtIndexPath:ip animated:YES];
 }
 @end

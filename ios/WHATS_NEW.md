@@ -4,8 +4,12 @@ Only what concerns the iPhone and iPad app (tools/asc_submit.py takes the sectio
 is the PC program's update message).
 
 ## v2.0.8
-- Fixed: version 2.0.7 did not start on iOS 27
-- Your games, saves and settings are still there
+- Fixed: version 2.0.7 did not start on iOS 27; your games and saves are kept
+- Controls: tap a function, then press the button for it on your controller
+- RESET, pause, overlay, game menu, games list, save and load on any button
+- Controls is in the game menu too
+- Even sound (Settings > Audio): steadier volume, a little quieter
+- Text in some UVMC2 games is no longer missing its corners
 
 ## v2.0.7
 - More game controllers work, also ones without sticks

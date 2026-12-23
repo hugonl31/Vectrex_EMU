@@ -20,6 +20,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # the app started in a simulated iPhone with iOS 27 (2.0.7 did not start there and nobody had tried, 2026-12-23): as the App
+  # Store build has it (the iOS 26 SDK noted in the program - iOS decides by that) it must run; as built here, for the record
+  start:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: vx
+      - name: built for the simulator
+        run: |
+          X=$(find /Applications -maxdepth 1 -type d -name 'Xcode_2[7-9]*.app' | grep -v -i -E 'beta|release_candidate|_rc' | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+          brew install xcodegen >/dev/null 2>&1 || brew install xcodegen
+          python3 vx/tools/ios_base.py vx/ios/Base
+          cp vx/icons/ios_icon_1024.png vx/ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png
+          cd vx/ios && xcodegen generate
+          xcodebuild build -project VectrexEMU.xcodeproj -scheme VectrexEMU -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$(tr -d 'v\r\n ' < ../VERSION) \
+            'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) VX_APPSTORE=1' > "$RUNNER_TEMP/sim.log" 2>&1 || { grep -B4 -A3 -E 'error:|FAILED' "$RUNNER_TEMP/sim.log" | tail -80; exit 1; }
+      - name: started on iOS 27
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/start"; O="$GITHUB_WORKSPACE/start"; ID=com.hugob.vectrexemu
+          A=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app); xcrun vtool -show-build "$A/Vectrex_EMU"
+          xcrun simctl list runtimes
+          D=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; c=[(k,x['udid'],x['name']) for k in d if 'iOS-27' in k for x in d[k] if 'iPhone' in x['name']]
+          print(sorted(c)[-1][1] if c else '')")
+          test -n "$D" || { echo "no iPhone with iOS 27 here"; exit 1; }
+          xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b | tail -2
+          run () {   # $1 the SDK noted in the program, $2 a name
+            rm -rf "$RUNNER_TEMP/t"; mkdir "$RUNNER_TEMP/t"; cp -R "$A" "$RUNNER_TEMP/t/V.app"
+            xcrun vtool -set-build-version 7 15.0 $1 -replace -output "$RUNNER_TEMP/t/V.app/Vectrex_EMU" "$A/Vectrex_EMU" 2>/dev/null; codesign -f -s - "$RUNNER_TEMP/t/V.app" 2>/dev/null
+            xcrun simctl uninstall "$D" $ID 2>/dev/null; xcrun simctl install "$D" "$RUNNER_TEMP/t/V.app"
+            # (as a phone that had an older version: buttons chosen there)
+            xcrun simctl spawn "$D" defaults write $ID map.1 -int 0; xcrun simctl spawn "$D" defaults write $ID opt.vectrex_emu_btn_pause R2
+            xcrun simctl launch "$D" $ID; sleep 25
+            if xcrun simctl spawn "$D" launchctl list | grep "$ID" | grep -qE '^[0-9]+'; then R=RUNS; else R=ENDED; fi
+            xcrun simctl io "$D" screenshot "$O/$2.png" >/dev/null 2>&1; cp "$(xcrun simctl get_app_container "$D" $ID data)/Documents/applog.txt" "$O/$2.txt" 2>/dev/null
+            echo "SDK $1: $R"; tail -25 "$O/$2.txt" 2>/dev/null || true; eval "$2=$R"; }
+          run 27.0 sdk27; run 26.2 sdk26
+          cp ~/Library/Logs/DiagnosticReports/Vectrex_EMU*.ips "$O/" 2>/dev/null || true
+          for f in "$O"/*.ips; do [ -f "$f" ] && python3 - "$f" <<'PY'
+          import sys,json
+          t=open(sys.argv[1]).read().split('\n',1)[1]; d=json.loads(t); print(sys.argv[1].rsplit('/',1)[1], json.dumps(d.get('asi') or d.get('exception'))[:700], json.dumps(d.get('lastExceptionBacktrace') or '')[:300])
+          PY
+          done
+          echo "as 2.0.7 was built: $sdk27; as the App Store build now: $sdk26"; [ "$sdk26" = RUNS ]
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-start
+          path: start
   ios:
     runs-on: macos-15-intel   # (Xcode 26 on purpose: an app built with the iOS 27 SDK must use UIKit's scene life cycle or iOS 27
                               #  ends it at its start - 2.0.7, built with Xcode 27, did not start, 2026-12-23. Xcode 27 again once

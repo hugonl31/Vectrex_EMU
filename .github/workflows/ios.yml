@@ -106,4 +106,4 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           python3 -m pip install --quiet cryptography 2>/dev/null || python3 -m pip install --quiet --break-system-packages cryptography
-          python3 vx/tools/asc_submit.py "$(tr -d 'v\r\n ' < vx/VERSION)" "$GITHUB_RUN_NUMBER" vx/WHATS_NEW.md
+          python3 vx/tools/asc_submit.py "$(tr -d 'v\r\n ' < vx/VERSION)" "$GITHUB_RUN_NUMBER" vx/ios/WHATS_NEW.md

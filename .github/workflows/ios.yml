@@ -75,6 +75,7 @@ jobs:
           name: ios-start
           path: start
   ios:
+    if: ${{ !contains(github.event.head_commit.message, '[start-only]') }}   # (only the start test: nothing built for a phone, nothing uploaded)
     runs-on: macos-15-intel   # (Xcode 26 on purpose: an app built with the iOS 27 SDK must use UIKit's scene life cycle or iOS 27
                               #  ends it at its start - 2.0.7, built with Xcode 27, did not start, 2026-12-23. Xcode 27 again once
                               #  the app has scenes and was started on iOS 27; App Store Connect asks for it from April 2027)

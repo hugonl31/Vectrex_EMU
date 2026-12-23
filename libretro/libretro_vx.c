@@ -2365,8 +2365,7 @@ VX_INLINE uint32_t pixel_out (float r, float g, float b, int x, int y)
 	                                         lit by the room (the print x its brightness) - per overlay pixel in ov_lm / ov_la */
 		if (!ov_made) ov_make ();
 		const float *m = ov_lm + ((size_t) ov_ty[y] + ov_tx[x]) * 6;   /* (the overlay's pixel: tables - no divisions per pixel) */
-		float lum = (r + g + b) * (1.0f / 3.0f);
-		r = lum * m[0]; g = lum * m[1]; b = lum * m[2];   /* (1.1: the lines' light and the lit overlay added as light, not as
+		r *= m[0]; g *= m[1]; b *= m[2];   /* (2026-12-24: the light's own colour through the filter, as the PC app - its mean lost the lines' blue edge) */   /* (1.1: the lines' light and the lit overlay added as light, not as
 		                                         screen values - the trail looks the same at any room light: gamma 2) */
 		r = sqrtf (r * r + m[3] * m[3]); g = sqrtf (g * g + m[4] * m[4]); b = sqrtf (b * b + m[5] * m[5]);
 	}

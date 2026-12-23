@@ -1370,6 +1370,8 @@ int main (int argc, char **argv)
 		const char *fc = getenv ("VT_FLASH_CLEAN"), *fi = getenv ("VT_FLASH_IMG");   /* (online: the host's flash on both sides (fi) or as it came -
 		                                                  each player's own differed; none written) */
 		if (fc && fc[0] && fc[0] != '0') vt_flash_file = NULL;
+		{ extern unsigned vt_cart_crc; unsigned c = ~0u; for (size_t k = 0; k < vt_cart_len; k++) { c ^= cart[k]; for (int b = 0; b < 8; b++) c = c & 1 ? (c >> 1) ^ 0xEDB88320u : c >> 1; } vt_cart_crc = ~c; }
+		if (vt_flash_file) { extern void vt_flash_id (const char *, int); vt_flash_id (sav, 0); }
 		FILE *fs = fi && fi[0] ? fopen (fi, "rb") : vt_flash_file ? fopen (sav, "rb") : NULL;
 		if (fs) { unsigned char *tmp = malloc (524288); size_t m = tmp ? fread (tmp, 1, 524288, fs) : 0; fclose (fs);   /* (on the heap: not in a save) */
 		          if (m == vt_cart_len) memcpy (cart, tmp, m);

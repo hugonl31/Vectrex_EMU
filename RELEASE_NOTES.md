@@ -3,6 +3,25 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.7
+
+Windows, Mac and Linux:
+
+* **A full command line**, for launchers (LaunchBox, Playnite, EmulationStation, Steam), arcade cabinets and scripts.
+  `Vectrex_EMU "roms/Berzerk.bin" --kiosk` starts the game in full screen, switched on, with nothing asked; Esc closes it.
+* Options for the overlay (on, off or your own picture), full screen, the monitor, the window's size, a turned screen,
+  quality, volume, the intro and what is in port 2. They hold for that run only: your own settings stay as they are.
+* `--settings arcade.ini`: a settings file of your own - lines like an INI, or JSON; `--save-settings` keeps a profile.
+* A game can be a path, a zip, or just its name from the roms folder. `--help` shows everything; the README has a
+  section with examples.
+* Closed by a launcher or the system, the program ends properly on Mac and Linux too: settings and saves are written.
+* Flash cartridges (Vectorblade, Telengard...): a new build of a game under the same file name runs here too. Before,
+  the old build's save brought the old program back; it is now kept beside it as .old.
+
+The iPhone / iPad app (with its next App Store version):
+
+* Controllers without sticks that iOS does not list as a full gamepad are read too.
+
 ## v2.0.6
 
 The iPhone/iPad and Android apps, Get games & extras > Add files:

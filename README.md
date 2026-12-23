@@ -50,7 +50,7 @@ it also finds RetroArch's folders (`ROMs/vectrex`, `BIOS/vectrex_emu`). Updates 
   authentic, and [the test cartridges](#11-the-test-cartridges)
 * [Using it](#using-it) - first start, keys, controls, Config, quality, the screen, overlays, the games list, speech,
   3D Imager and light pen, cartridge hardware, UVMC2, PiTrex, online play, VecLink, recording, head tracking,
-  Mac and Linux
+  the command line and launchers, Mac and Linux
 * [The RetroArch core](#the-retroarch-core)
 * [Building from source](#building-from-source) - [Technical details](docs/TECHNICAL.md) -
   [Release notes](RELEASE_NOTES.md) - [Credits and license](#credits-and-license)
@@ -244,6 +244,8 @@ recording and measurement, and every call on how it should look, sound and feel.
 ### Also
 
 * **One-click updates** that keep your games, saves and settings.
+* **A full [command line](#command-line-and-launchers)** for LaunchBox, EmulationStation, arcade cabinets and scripts: `--kiosk`,
+  overlay, your own settings file for a run, games from a zip.
 * A built-in **Help** that explains every option and the Vectrex itself.
 * **Help > Debug report**: one report with a number to pass on; a small window tells you why a PC runs slow.
 * **Fast forward** (hold Space), pause, Always on top, rotation in 90 degree steps, **Authentic size** - as big as a
@@ -1116,6 +1118,49 @@ replaced. Not from a folder it can't write to (Program Files): then the message 
 log, the settings - no ROMs, no files, no online key or player name): **Send** gives you a number like `R-7KQ4MZ` to pass
 on, **Save as file** puts it in Downloads. An email address is optional. **Help > Copy system info** is for a GitHub
 issue.
+
+### Command line and launchers
+
+For LaunchBox, Playnite, EmulationStation, Steam, arcade cabinets and scripts - the same on Windows, Mac and Linux:
+
+```
+Vectrex_EMU.exe "roms\Berzerk.bin" --kiosk                    full screen, switched on, Esc closes, nothing asked
+Vectrex_EMU.exe "D:\Games\Spike.zip" --kiosk --no-overlay     a zip works too; without the overlay
+Vectrex_EMU.exe berzerk --fullscreen --power on              a name from the roms folder is enough
+Vectrex_EMU.exe --settings arcade.ini "roms\Scramble.bin"     your own settings file for this run
+```
+
+On Linux: `./Vectrex_EMU "roms/Berzerk.bin" --kiosk`; on a Mac:
+`Vectrex_EMU.app/Contents/MacOS/Vectrex_EMU "roms/Berzerk.bin" --kiosk`.
+
+**What the options change holds for that run only**; your own settings stay as they are.
+
+| Option | What it does |
+|---|---|
+| `--kiosk` | everything a launcher or a cabinet needs: `--fullscreen --power on --exit-on-esc --no-dialogs --no-deck`, the picture as tall as the screen |
+| `--fullscreen` (`-f`), `--window` (`-w`), `--monitor N`, `--geometry 1280x960+100+50`, `--rotate 90`, `--on-top` | the window, and which monitor (`--list-monitors`) |
+| `--power on` / `off` | the Vectrex starts switched off, as a real one (its volume knob switches it on): `on` starts the game at once |
+| `--overlay on` / `off` / a file, `--no-overlay` | the game's overlay, none, or your own picture (.png, .art) |
+| `--quality ultra` ... `basic`, `--volume 80`, `--mute`, `--skip-intro` | picture, sound, straight into the game |
+| `--port2 joystick` / `lightpen` / `imager` / `vecvoice` / `vecvox` | what is plugged into port 2 |
+| `--exit-on-esc`, `--exit-after 60`, `--no-dialogs`, `--no-deck` | leaving, and what stays away |
+| `--settings FILE` | a settings file over yours: lines like an INI, or JSON (a copy of `system/settings.json`) |
+| `--set name=value` | one setting (`--list-settings` shows all names and values) |
+| `--save-settings` | keeps them: with `--settings cabinet.json` in that file, as it is when you close - a profile of its own; else in your settings |
+| `--help`, `--version`, `--list-settings`, `--list-monitors` | shown in the terminal |
+
+A settings file only needs what should differ:
+
+```
+; arcade.ini
+volume = 0.8
+art_on = off
+smooth_motion = on
+```
+
+* **LaunchBox**: add `Vectrex_EMU.exe` as an emulator with the default command line `--kiosk`. **EmulationStation**: `Vectrex_EMU %ROM% --kiosk`.
+* **Exit codes** for scripts: 0 fine, 2 the command line is not right (a wrong option, a game not found), 3 the program is not complete.
+  With `--no-dialogs` the reason goes to the terminal only.
 
 ### Mac and Linux
 

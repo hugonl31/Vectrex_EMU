@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""Vectrex_EMU - a Vectrex emulator that looks and sounds like a real Vectrex.
 
-    Vectrex_EMU.exe [ROM]          (or: pythonw src\frontend\vectrex_emu.py [ROM])
+    Vectrex_EMU.exe [ROM] [options]     (or: pythonw src\frontend\vectrex_emu.py ...; --help: cmdline.py)
 
 Without a ROM the Vectrex starts the cartridge used last (or, without one, its built-in game Mine Storm).
 
@@ -158,9 +158,17 @@ def _move_old_settings():
                 pass
             return
 _move_old_settings()
+# the command line (cmdline.py): read here, before the settings are - what it changes goes into a copy of them for this run
+SETTINGS_EPOCH = 2                                      # (see _settings_epoch)
+ARGS = None
+if __name__ == '__main__':
+    import cmdline
+    try: _ver = open(next(p for p in (os.path.join(d, 'VERSION') for d in (RES, ROOT)) if os.path.isfile(p))).read().strip()
+    except (OSError, StopIteration): _ver = ''
+    ARGS = cmdline.start(SETTINGS_F, ROOT, SETTINGS_DIR, _ver, epoch=SETTINGS_EPOCH)
+    SETTINGS_F = ARGS.settings_f
 # 2026-11-22, the beam on the phosphor: the picture's and the unit's settings back to their defaults once, as a clean install (the
 # owner) - the sound, the controls, the games' overlays and everything about the PC stay
-SETTINGS_EPOCH = 2
 SOUND_KEYS = ('buzz_on', 'buzz_vol', 'speaker_on', 'volume', 'voice_vol', 'voice_full', 'jack_mode', 'jack_vol', 'motor_on', 'motor_vol')
 def _settings_epoch():
     try:
@@ -1101,6 +1109,11 @@ class CrtSound:
         self.mix_overlay(out)
         return array('h', [max(-32768, min(32767, int(v))) for v in out]).tobytes()
 
+class Mute:
+    """--mute: the sound card with silence (its queue is the clock, so it runs as ever)"""
+    def __init__(self, a): self.a = a
+    def __getattr__(self, k): return getattr(self.a, k)
+    def play(self, data): self.a.play(bytes(len(data)) if data else data)
 class Audio:
     def __init__(self):
         self.w = ctypes.windll.winmm
@@ -2710,7 +2723,7 @@ class App:
         self.run_ahead = bool(c0.get('run_ahead', False))       # Display > Run-ahead: one game frame less input lag (live.c)
         self.p2_auto = bool(c0.get('p2_auto', True))            # port 2: the accessory a game needs, plugged in for it (port2_auto)
         self.inp = Input(ctl)
-        self.audio = recorder.AudioTap(Audio() if IS_WIN else osdep.Audio(RATE))   # (Record: the sound taken here too)
+        self.audio = recorder.AudioTap(Mute(Audio() if IS_WIN else osdep.Audio(RATE)) if getattr(args, 'mute', False) else Audio() if IS_WIN else osdep.Audio(RATE))   # (Record: the sound taken here too)
         self.rec_opts = {k: c0.get(k, v) for k, v in recorder.DEFAULTS.items()}   # (Record: the folder, quality, sizes)
         self.rec = None; self.snap_job = None
         self.speech = c0.get('speech', 'vecvoice' if c0.get('vecvoice') else 'off')   # (port 2: a speech accessory)
@@ -2858,6 +2871,10 @@ class App:
         self.screen = tk.Frame(self.root, bg='black', width=self.W0, height=self.H0w, highlightthickness=0)
         self.screen.pack(fill='both', expand=True)
         self.root.update_idletasks()
+        if getattr(args, 'place', None):                        # (--monitor: in its middle - full screen goes where the window is)
+            mx, my, mw, mh = args.place; m = re.match(r'(\d+)x(\d+)$', args.geometry or '')
+            w, h = (int(m[1]), int(m[2])) if m else (min(self.W0, mw - 20), min(self.H0w, mh - 90))
+            if not (args.geometry and not m): geo = '%dx%d+%d+%d' % (w, h, mx + (mw - w) // 2, my + max(30, (mh - h) // 2))
         self.root.geometry(geo or '%dx%d+%d+10' % (self.W0, self.H0w,
                                                  (self.root.winfo_screenwidth() - self.W0) // 2))
         self.zoom = 1.0; self.full = False
@@ -2907,6 +2924,10 @@ class App:
         except Exception:           # noqa
             pass
         old_gap(saved)
+        if self.ren and getattr(args, 'quality', None):         # (--quality: the profile over the defaults, as its menu does -
+            saved = {k: v for k, v in saved.items() if k in self.sound_keys}   #  then what else the command line asks for)
+            saved.update(self.profile_values(args.quality)); saved.update(getattr(args, 'over_display', {}))
+            self.quality_base = args.quality
         for k in self.look_keys:
             if k in saved:
                 setattr(self.ren, k, type(self.look_default[k])(saved[k]))
@@ -3115,20 +3136,25 @@ class App:
             self.root.after(1500, lambda: (self.online_window(), print('test: online window open: %s' % bool(getattr(self, 'net_win', None)), flush=True)))
         self.win_q = []                                         # (from the window procedure: dropped files, the close button)
         self.root.after(400, self.win_hooks)
-        self.root.after(3000, self.update_start)                # (a new version on GitHub: asked once, a moment after start)
+        self.quiet = bool(getattr(args, 'no_dialogs', False))   # (--no-dialogs: nothing asked or told at the start)
+        self.slow_skip = self.slow_skip or self.quiet
+        self.signals()
+        if getattr(args, 'exit_after', None):
+            self.root.after(int(args.exit_after * 1000), self.quit)
+        if not self.quiet: self.root.after(3000, self.update_start)   # (a new version on GitHub: asked once, a moment after start)
         if IS_MAC:
             try: self.root.createcommand('::tk::mac::OpenDocument', lambda *fs: self.win_q.append(('drop', list(fs))))
             except tk.TclError: pass
         if args.fullscreen:                                     # (a restart from full screen stays there)
             self.root.after(100, self.toggle_full)
         self.root.after(150, self.focus)
-        self.root.after(2500, self.check_um2_data)
-        if getattr(self, 'gl_error', None):
+        if not self.quiet: self.root.after(2500, self.check_um2_data)
+        if getattr(self, 'gl_error', None) and not self.quiet:
             self.root.after(1200, self.gl_notice)
         if not c1_setup_done(self.settings_f) and IS_PI and self.ren:   # (the first start on a Raspberry Pi: Low - at
             self.root.after(200, lambda: self.set_profile('low'))       #  Ultra its V3D draws ~300 ms a picture and its
                                                                          #  driver crashes now and then, 2026-10-28)
-        if not c1_setup_done(self.settings_f) and not args.demo:   # (the first start: the setup, once)
+        if not c1_setup_done(self.settings_f) and not args.demo and not self.quiet:   # (the first start: the setup, once)
             if IN_GAMESCOPE:                                    # (Steam Deck Game Mode: its window would stay
                 self.setup_done = True                          #  hidden - the defaults; View > Setup later)
                 self.root.after(900, self.save_settings)
@@ -3208,11 +3234,24 @@ class App:
         the game)"""
         if self.browser:
             self.close_browser()
+        elif getattr(self.args, 'exit_on_esc', False):          # (--exit-on-esc: back to the launcher)
+            self.root.after(10, self.quit)
         elif self.full:
             self.toggle_full()
         elif self.run.power:
             self.toggle_pause()
         return 'break'
+    def signals(self):
+        """told to end by the system or a launcher (SIGTERM, Ctrl+C in the terminal): as closing the window - the saves written"""
+        import signal
+        def end(*a): self.sig = True
+        for n in ('SIGTERM', 'SIGINT', 'SIGHUP'):
+            try: signal.signal(getattr(signal, n), end)
+            except (AttributeError, ValueError, OSError): pass
+        def look():
+            if getattr(self, 'sig', False): return self.quit()
+            self.root.after(200, look)
+        look()
     def toggle_osd_meters(self):
         """Config > Display: the CPU and GPU meters in the on-screen display"""
         self.osd_meters = not getattr(self, 'osd_meters', True)
@@ -3766,6 +3805,8 @@ class App:
             return
         key = self.rom_name
         pick = self.art_for.get(key)
+        if getattr(self.args, 'overlay_file', None) and key == getattr(self, 'rom_first', key):   # (--overlay FILE: the game it was started with)
+            self.rom_first = key; pick = self.args.overlay_file
         path = None
         if pick == 'none':
             path = None
@@ -6070,6 +6111,7 @@ class App:
             except OSError: pass
         cmd = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, os.path.abspath(__file__)]
         cmd += ([self.args.rom] if self.args.rom else []) + ['--veclink', path + ',B', '--veclink-partner', str(os.getpid())]
+        if self.settings_f != getattr(self.args, 'settings_own', self.settings_f): cmd += ['--session', self.settings_f]
         try:
             os.makedirs(CACHE_DIR, exist_ok=True)
             self.vl_proc = subprocess.Popen(cmd, cwd=ROOT)
@@ -6444,7 +6486,7 @@ class App:
                             ' (%d%%)' % (100 * d // tot) if tot else '', rate / 1e6))
                     updater.download(url[0], url[1], z, prog, 'Vectrex_EMU ' + mine)
                     say('Unpacking...')
-                    cmd, script = updater.prepare(z, ROOT, self.settings_f, os.getpid(), new, exe_path=os.path.abspath(sys.executable))
+                    cmd, script = updater.prepare(z, ROOT, getattr(self.args, 'settings_own', None) or self.settings_f, os.getpid(), new, exe_path=os.path.abspath(sys.executable))
                 except Exception as e:   # noqa
                     busy['on'] = False
                     for x in (script, folder):
@@ -7681,6 +7723,8 @@ class App:
         if self.full:
             return
         self.measure_fit()
+        if getattr(self.args, 'geometry', None):                 # (--geometry: the size asked for, not the picture's own shape)
+            return
         if not geo and not self.args.height_mm:
             self.set_zoom(self.args.scale)
         else:
@@ -8707,6 +8751,11 @@ class App:
             return
         deck.dialog('warning', 'Vectrex_EMU', 'The cartridge (' + name + ') stopped:' + chr(10) + chr(10) + msg, parent=self.root)
     def rom_error(self, msg):
+        if getattr(self, 'quiet', False):                       # (--no-dialogs: for the one who started it)
+            import cmdline
+            cmdline.say('Vectrex_EMU: this cartridge cannot be loaded. ' + msg, err=True)
+            if msg == getattr(self, 'v4e_err', None): self.exit_code = 2; self.quit()
+            return
         from tkinter import messagebox
         deck.dialog('error', 'Vectrex_EMU', 'This cartridge cannot be loaded.\n\n' + msg, parent=self.root)
     def open_rom(self, e=None):
@@ -10631,28 +10680,7 @@ _events()
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('rom', nargs='?', default=None, help='cartridge ROM (none: Mine Storm, the built-in game)')
-    ap.add_argument('--height-mm', type=float, default=0,
-                    help='picture height in mm on your monitor (e.g. 190 = the real Vectrex picture); '
-                         'default: as tall as the screen, then the size you last used')
-    ap.add_argument('--scale', type=float, default=1.0, help='start size relative to that')
-    ap.add_argument('--tk', action='store_true', help='plain Tk canvas (no anti-aliasing)')
-    ap.add_argument('--fullscreen', action='store_true', help='start in full screen (F11)')
-    ap.add_argument('--ideal', action='store_true',
-                    help='a perfectly trimmed Vectrex (default: the drift of a real one)')
-    ap.add_argument('--demo', type=float, default=0, help='test: scripted input, quit after N seconds')
-    ap.add_argument('--net-host', nargs='?', type=int, const=7744, default=None, metavar='PORT',
-                    help='online play (a prototype): host this game for a second player (UDP port, default 7744)')
-    ap.add_argument('--net-join', default=None, metavar='ADDRESS[:PORT]|CODE',
-                    help='online play (a prototype): join a game hosted at this address, or with the host\'s five-letter code, as player 2')
-    ap.add_argument('--veclink', default=None, metavar='FILE,SIDE', help=argparse.SUPPRESS)        # (VecLink: Vectrex B,
-    ap.add_argument('--veclink-partner', type=int, default=0, help=argparse.SUPPRESS)            #  started by Vectrex A)
-    ap.add_argument('--net-veclink', action='store_true',
-                    help='online play: host a VecLink game (two consoles joined by the VecLink cable, a screen each)')
-    ap.add_argument('--net-online', action='store_true',
-                    help='online play (a prototype): host this game through the meeting point - you get a code for player 2')
-    args = ap.parse_args()
+    args = ARGS                                                # (cmdline.py; --help shows the options)
     if args.veclink and ',' in args.veclink:                   # (Vectrex B of a VecLink pair: its side of the cable)
         Core.veclink = tuple(args.veclink.rsplit(',', 1))
     vecrender.set_dpi_aware()
@@ -10675,13 +10703,20 @@ def main():
                     msg += ('\n\nmacOS runs this downloaded app from a hidden copy, which can not see that folder. '
                             'In Finder, drag Vectrex_EMU.app out of its folder and back in, then start it again '
                             '(macOS then runs it where it is).')
-            messagebox.showerror('Vectrex_EMU', msg); return
-        App(args).root.mainloop()
+            if args.no_dialogs:
+                import cmdline
+                cmdline.say('Vectrex_EMU: ' + msg, err=True)
+            else: messagebox.showerror('Vectrex_EMU', msg)
+            return 3
+        app = App(args); app.root.mainloop()
+        return getattr(app, 'exit_code', 0)
     finally:
+        import cmdline
+        cmdline.finish(args)                                    # (this run's own settings: gone, or kept where asked)
         try:
             ctypes.windll.winmm.timeEndPeriod(1)
         except Exception:   # noqa
             pass
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

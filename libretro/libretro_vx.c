@@ -1439,10 +1439,9 @@ static void save_path (const char *rom, const char *ext, char *out, size_t n)
  * ROM folder's; this one, when there, is the newer. Written a second after the game last wrote (live.c flash_save) */
 /* (the save is the whole chip, the program too: <save>.id holds the CRC of the cartridge it was made with - another build of
  *  the game under the same file name starts with its own flash, the old save kept as .old; it ran the old program) */
-static uint32_t crc32_up (uint32_t c, const unsigned char *p, size_t n);
 static void flash_save_of (const char *fs, size_t len)
 {
-	char id[1920], old[1920]; unsigned was = 0; const unsigned now = crc32_up (0, cart, len); int known = 0;
+	char id[1920], old[1920]; unsigned was = 0; extern unsigned vt_cart_crc; const unsigned now = vt_cart_crc; int known = 0; (void) len;   /* (the file's own: a save beside the ROM may be in the chip already) */
 	snprintf (id, sizeof id, "%s.id", fs); snprintf (old, sizeof old, "%s.old", fs);
 	FILE *f = fopen (id, "r"); if (f) { known = fscanf (f, "%8x", &was) == 1; fclose (f); }
 	if (known && was == now) return;

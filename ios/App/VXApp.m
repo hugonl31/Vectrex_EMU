@@ -457,35 +457,65 @@ static uint32_t vxa_held_mask; static double vxa_held_until;   /* (buttons held 
 static uint8_t vxa_kb[RETROK_LAST];
 static struct { int on; double x, y; } vxa_ptr;          /* (a finger on the picture: the core's pointer, -1..1) */
 static const char *const vxa_bname[16] = { "B(3)", "Y(1)", "Select", "Start", "Up", "Down", "Left", "Right", "A(4)", "X(2)", "L1", "R1", "L2", "R2", "L3", "R3" };
+/* (the controllers with something to press: iOS lists some that have nothing) */
+static NSArray<GCController *> *vxa_ctrls (void)
+{
+	NSMutableArray *a = [NSMutableArray array];
+	for (GCController *c in GCController.controllers) if (c.extendedGamepad || c.physicalInputProfile.buttons.count || c.physicalInputProfile.dpads.count) [a addObject:c];
+	return a;
+}
+/* (Tony, 2026-12-23, an 8BitDo FlipPad: listed, nothing worked - a pad without sticks need not be an "extended gamepad" for
+ *  iOS: read by its elements' names then. phys: A B X Y, L1 R1, L2 R2; a pad with names of its own: its buttons in their order) */
+static void vxa_read_plain (GCPhysicalInputProfile *q, BOOL phys[8], BOOL *sel, BOOL *sta, BOOL dir[4], float ax[4])
+{
+	NSArray *const nm = @[ GCInputButtonA, GCInputButtonB, GCInputButtonX, GCInputButtonY, GCInputLeftShoulder, GCInputRightShoulder, GCInputLeftTrigger, GCInputRightTrigger ];
+	NSDictionary<NSString *, GCControllerButtonInput *> *bs = q.buttons; int known = 0;
+	for (int i = 0; i < 8; i++) { GCControllerButtonInput *x = bs[nm[(NSUInteger) i]]; if (x) { phys[i] = x.pressed; if (i < 4) known++; } }
+	*sel = bs[GCInputButtonOptions].pressed; *sta = bs[GCInputButtonMenu].pressed;
+	if (!known) { int i = 0; for (NSString *k in [bs.allKeys sortedArrayUsingSelector:@selector (localizedStandardCompare:)]) {
+		if ([nm containsObject:k] || [k isEqualToString:GCInputButtonOptions] || [k isEqualToString:GCInputButtonMenu] || [k isEqualToString:GCInputButtonHome]) continue;
+		if (i < 4) phys[i++] = bs[k].pressed; } }
+	for (NSString *k in q.dpads) { GCControllerDirectionPad *d = q.dpads[k];
+		if ([k isEqualToString:GCInputLeftThumbstick]) { ax[0] = d.xAxis.value; ax[1] = d.yAxis.value; }
+		else if ([k isEqualToString:GCInputRightThumbstick]) { ax[2] = d.xAxis.value; ax[3] = d.yAxis.value; }
+		else { dir[0] |= d.up.pressed; dir[1] |= d.down.pressed; dir[2] |= d.left.pressed; dir[3] |= d.right.pressed; } }
+}
 static void vxa_read_pad (GCController *c, vxa_pad *p)
 {
-	GCExtendedGamepad *g = c.extendedGamepad; memset (p, 0, sizeof *p); if (!g) return;
-	float lx = g.leftThumbstick.xAxis.value, ly = g.leftThumbstick.yAxis.value;
+	GCExtendedGamepad *g = c.extendedGamepad; memset (p, 0, sizeof *p);
+	BOOL phys[8] = { 0 }, dir[4] = { 0 }, sel = NO, sta = NO; float ax[4] = { 0 };
+	if (g) {
+		phys[0] = g.buttonA.pressed; phys[1] = g.buttonB.pressed; phys[2] = g.buttonX.pressed; phys[3] = g.buttonY.pressed;
+		phys[4] = g.leftShoulder.pressed; phys[5] = g.rightShoulder.pressed; phys[6] = g.leftTrigger.pressed; phys[7] = g.rightTrigger.pressed;
+		sel = g.buttonOptions.pressed; sta = g.buttonMenu.pressed; dir[0] = g.dpad.up.pressed; dir[1] = g.dpad.down.pressed; dir[2] = g.dpad.left.pressed; dir[3] = g.dpad.right.pressed;
+		ax[0] = g.leftThumbstick.xAxis.value; ax[1] = g.leftThumbstick.yAxis.value; ax[2] = g.rightThumbstick.xAxis.value; ax[3] = g.rightThumbstick.yAxis.value; }
+	else if (c.physicalInputProfile) vxa_read_plain (c.physicalInputProfile, phys, &sel, &sta, dir, ax);
+	else return;
+	const float lx = ax[0], ly = ax[1];
 	uint32_t b = 0;
 #define VB(cond, id) if (cond) b |= 1u << (id)
 	{ /* (Vectrex buttons 1-4 - the core's RetroPad Y X B A - on the buttons the player chose; the default as the
 	   *  Vectrex controller's row on a modern pad's diamond: 1 left, 2 top, 3 bottom, 4 right) */
-	  const BOOL phys[8] = { g.buttonA.pressed, g.buttonB.pressed, g.buttonX.pressed, g.buttonY.pressed, g.leftShoulder.pressed, g.rightShoulder.pressed, g.leftTrigger.pressed, g.rightTrigger.pressed };
 	  static const int vid[4] = { RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A }, def[4] = { 2, 3, 0, 1 };
 	  for (int k = 0; k < 4; k++) { NSNumber *m = [NSUserDefaults.standardUserDefaults objectForKey:[NSString stringWithFormat:@"map.%d", k + 1]];
 		int src = m ? m.intValue : def[k]; if (src >= 0 && src < 8 && phys[src]) b |= 1u << vid[k]; } }
-	VB (g.buttonOptions.pressed, RETRO_DEVICE_ID_JOYPAD_SELECT); VB (g.buttonMenu.pressed, RETRO_DEVICE_ID_JOYPAD_START);
-	VB (g.leftShoulder.pressed, RETRO_DEVICE_ID_JOYPAD_L); VB (g.rightShoulder.pressed, RETRO_DEVICE_ID_JOYPAD_R);
-	VB (g.leftTrigger.pressed, RETRO_DEVICE_ID_JOYPAD_L2); VB (g.rightTrigger.pressed, RETRO_DEVICE_ID_JOYPAD_R2);
-	VB (g.dpad.up.pressed || ly > 0.5f, RETRO_DEVICE_ID_JOYPAD_UP); VB (g.dpad.down.pressed || ly < -0.5f, RETRO_DEVICE_ID_JOYPAD_DOWN);
-	VB (g.dpad.left.pressed || lx < -0.5f, RETRO_DEVICE_ID_JOYPAD_LEFT); VB (g.dpad.right.pressed || lx > 0.5f, RETRO_DEVICE_ID_JOYPAD_RIGHT);
+	VB (sel, RETRO_DEVICE_ID_JOYPAD_SELECT); VB (sta, RETRO_DEVICE_ID_JOYPAD_START);
+	VB (phys[4], RETRO_DEVICE_ID_JOYPAD_L); VB (phys[5], RETRO_DEVICE_ID_JOYPAD_R);
+	VB (phys[6], RETRO_DEVICE_ID_JOYPAD_L2); VB (phys[7], RETRO_DEVICE_ID_JOYPAD_R2);
+	VB (dir[0] || ly > 0.5f, RETRO_DEVICE_ID_JOYPAD_UP); VB (dir[1] || ly < -0.5f, RETRO_DEVICE_ID_JOYPAD_DOWN);
+	VB (dir[2] || lx < -0.5f, RETRO_DEVICE_ID_JOYPAD_LEFT); VB (dir[3] || lx > 0.5f, RETRO_DEVICE_ID_JOYPAD_RIGHT);
 #undef VB
 	p->btn = b; p->ax[0][0] = (int16_t) (lx * 32767); p->ax[0][1] = (int16_t) (-ly * 32767);
-	p->ax[1][0] = (int16_t) (g.rightThumbstick.xAxis.value * 32767); p->ax[1][1] = (int16_t) (-g.rightThumbstick.yAxis.value * 32767);
+	p->ax[1][0] = (int16_t) (ax[2] * 32767); p->ax[1][1] = (int16_t) (-ax[3] * 32767);
 }
 uint32_t vxa_pad_buttons (void)                   /* (the first controller's RetroPad buttons, the player's mapping - the library's) */
 {
-	NSArray<GCController *> *cs = GCController.controllers; if (!cs.count) return 0;
+	NSArray<GCController *> *cs = vxa_ctrls (); if (!cs.count) return 0;
 	vxa_pad p; vxa_read_pad (cs[0], &p); return p.btn;
 }
 static void vxa_input_poll (void)
 {
-	NSArray<GCController *> *cs = GCController.controllers; static uint32_t prev[2];
+	NSArray<GCController *> *cs = vxa_ctrls (); static uint32_t prev[2];
 	for (int port = 0; port < 2; port++) {
 		vxa_pad p; memset (&p, 0, sizeof p); if ((NSUInteger) port < cs.count) vxa_read_pad (cs[port], &p);
 		if (port == 0 && vxa_held_mask && CACurrentMediaTime () < vxa_held_until) p.btn |= vxa_held_mask;
@@ -1575,6 +1605,8 @@ static void vxa_set_opt (int i, NSString *v)
 	if (kb) kb.keyboardInput.keyChangedHandler = ^(GCKeyboardInput *i, GCControllerButtonInput *b, GCKeyCode code, BOOL down) { (void) i; (void) b; vxa_key (code, down); };
 	NSMutableString *s = [NSMutableString string];
 	for (GCController *c in GCController.controllers) [s appendFormat:@"%@ (%@); ", c.vendorName ?: @"?", c.productCategory ?: @"?"];
+	for (GCController *c in GCController.controllers) if (!c.extendedGamepad) vlog ("controller %s: not a full gamepad for iOS - its buttons: %s; its pads: %s", (c.vendorName ?: @"?").UTF8String,
+		[[c.physicalInputProfile.buttons.allKeys sortedArrayUsingSelector:@selector (compare:)] componentsJoinedByString:@", "].UTF8String ?: "none", [c.physicalInputProfile.dpads.allKeys componentsJoinedByString:@", "].UTF8String ?: "none");   /* (for a report: applog.txt) */
 	vlog ("devices%s: controllers %s keyboard %s", n ? [@" " stringByAppendingString:n.name].UTF8String : "", s.length ? s.UTF8String : "none; ", kb ? "yes" : "no");
 	[self layoutControls];
 }

@@ -760,6 +760,19 @@ TOPICS = [
          "right, so an analog stick and a d-pad play the same; others use the full range."),
 ]),
 
+('cmdline', 'Command line, launchers', [
+('p', "For LaunchBox, Playnite, EmulationStation, Steam, arcade cabinets and scripts, on Windows, Mac and Linux. What the "
+      "options change holds for that run only: your own settings stay as they are."),
+('item', 'Vectrex_EMU "roms/Berzerk.bin" --kiosk', "Full screen, switched on, nothing asked, Esc closes it: all a launcher needs. "
+         "The game: a path, a zip, or just its name from the roms folder."),
+('item', '--overlay on / off / a file, --no-overlay', "The game's overlay, none, or your own picture (.png, .art)."),
+('item', '--fullscreen, --window, --monitor 2, --geometry 1280x960, --rotate 90', "The window, and the monitor it opens on."),
+('item', '--power on, --skip-intro, --quality low, --volume 80, --mute', "Switched on at once, straight into the game, picture and sound."),
+('item', '--settings arcade.ini', "A settings file of your own over yours: lines like volume = 0.8, or JSON. With --save-settings and "
+         "a .json name it is kept, as a profile of its own."),
+('item', '--exit-on-esc, --exit-after 60, --no-dialogs', "How it ends, and nothing asked."),
+('item', '--help, --list-settings, --list-monitors', "All options, and the settings by name, shown in the terminal."),
+]),
 ('system', 'The Vectrex', [
 ('p', "The Vectrex came out in November 1982, made by General Consumer Electronics (GCE) and designed by "
       "Smith Engineering. It was the only home console with its own vector monitor: a 9-inch black-and-"

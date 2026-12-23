@@ -129,6 +129,7 @@ void vxa_prompt_say (UIViewController *p, NSString *s), vxa_prompt_close (UIView
 extern NSString *const vxa_fn_name[VXA_FN]; extern int vxa_capture;
 NSString *vxa_bind_def (int f), *vxa_bound (int f), *vxa_assign (int f, NSString *b), *vxa_key_name (NSString *b), *vxa_pressed_now (void);
 NSArray<NSString *> *vxa_ctrl_names (void);
+BOOL vxa_even (void);                                           /* (Even sound: on by default) */
 void vxa_audio_session (void);                                  /* (Even sound on / off, at once) */
 /* the right side as a stick (VXUI.m): this game's key (its file's stem), its map (up, right, down, left: 4 digits, "2431"
  * the first suggestion), the panel choosing it */

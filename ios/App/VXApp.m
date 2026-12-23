@@ -447,12 +447,13 @@ static size_t vxa_audio_batch (const int16_t *d, size_t frames)
 static void vxa_audio_sample (int16_t l, int16_t r) { int16_t d[2] = { l, r }; vxa_audio_batch (d, 1); }
 static AVAudioEngine *vxa_eng;
 static int vxa_snd_on;                                    /* (the sound wanted: the app in front) */
-/* Even sound (Settings > Audio; off by default - the owner, 2026-12-23: in a game's silences the buzz swelled on the iPhone
+/* Even sound (Settings > Audio; on by default - the owner tried it, 2026-12-24: in a game's silences the buzz swelled on the iPhone
  * and sank with the next sound; the core's own is constant): iOS's measurement mode - Apple: it "disables some dynamics
  * processing", quieter. It is there for the playback category only, which plays with the silent switch on too */
+BOOL vxa_even (void) { id v = [NSUserDefaults.standardUserDefaults objectForKey:@"app.evensound"]; return v ? [v boolValue] : YES; }
 void vxa_audio_session (void)
 {
-	AVAudioSession *s = AVAudioSession.sharedInstance; NSError *e = nil; const BOOL even = [NSUserDefaults.standardUserDefaults boolForKey:@"app.evensound"], again = vxa_eng != nil;
+	AVAudioSession *s = AVAudioSession.sharedInstance; NSError *e = nil; const BOOL even = vxa_even (), again = vxa_eng != nil;
 	if (again) [vxa_eng pause];
 	const BOOL ok = even ? [s setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMeasurement options:AVAudioSessionCategoryOptionMixWithOthers error:&e]
 		: [s setCategory:AVAudioSessionCategoryAmbient mode:AVAudioSessionModeDefault options:0 error:&e];
@@ -2101,7 +2102,7 @@ int vxa_is_held (void) { return vxa_holding; }
  * the first-start and once-only flags. vxa_app_defs: each one's default (NSNull: an older key - gone) */
 static NSArray<NSString *> *vxa_app_keys (void) { return @[ @"app.bar", @"app.topbar", @"app.deckpop", @"app.statusbar", @"app.hdr", @"app.maxbright", @"app.look", @"app.evensound",
 	@"touch.show", @"touch.size", @"touch.alpha", @"touch.dpad", @"touch.lefty", @"lib.perrow", @"lib.look" ]; }
-static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @NO, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
+static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @YES, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
 static BOOL vxa_pergame_key (NSString *k) { return [k hasPrefix:@"touch.rstick."] || [k hasPrefix:@"touch.rmap."] || [k hasPrefix:@"bind."]; }
 static int vxa_app_changed (void)                       /* (the app's own settings not at their default) */
 {

@@ -496,8 +496,8 @@ static UITableViewCell *vxs_cell (NSString *title)
 		c.accessoryView = sw; return c; }
 	{ int i = _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue; const char *onv, *offv; NSString *tt, *non, *noff;
 	  if (i == VXS_CTL || i == VXS_EVEN) {
-		UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil]; const BOOL ev = [NSUserDefaults.standardUserDefaults boolForKey:@"app.evensound"];
-		c.textLabel.text = i == VXS_CTL ? @"Buttons and controllers" : @"Even sound"; c.textLabel.textColor = i == VXS_EVEN && ev ? VX_CHG : VX_FG; c.textLabel.font = VF (15, UIFontWeightRegular);
+		UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil]; const BOOL ev = vxa_even ();
+		c.textLabel.text = i == VXS_CTL ? @"Buttons and controllers" : @"Even sound"; c.textLabel.textColor = i == VXS_EVEN && !ev ? VX_CHG : VX_FG; c.textLabel.font = VF (15, UIFontWeightRegular);
 		c.detailTextLabel.text = i == VXS_CTL ? @"What each button does, touch, keyboard" : @"Less of iOS's own volume levelling: quieter, steadier. Plays with the silent switch on too.";
 		c.detailTextLabel.textColor = VX_DIM; c.detailTextLabel.numberOfLines = 3; c.backgroundColor = VX_PANEL;
 		if (i == VXS_CTL) { c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb; return c; }

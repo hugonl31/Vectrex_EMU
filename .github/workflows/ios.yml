@@ -99,7 +99,7 @@ jobs:
           name: ios-symbols
           path: symbols
       - name: Vec EMU submitted for App Store review (released automatically once approved)
-        if: github.ref_name == 'ios-store'
+        if: github.ref_name == 'ios-store' && !contains(github.event.head_commit.message, '[testflight]')   # (a test build: to TestFlight only)
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

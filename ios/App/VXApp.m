@@ -1442,7 +1442,9 @@ static void vxa_glass (double t)
 		[en setFragmentSamplerState:(k == 1.0 ? _nearest : _linear) atIndex:0];
 		[en drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4]; [en endEncoding];
 		atomic_store (&vxa_busy[sl], 1); [cb addCompletedHandler:^(id<MTLCommandBuffer> b) { vxa_mt_add (b.GPUEndTime - b.GPUStartTime); atomic_store (&vxa_busy[sl], 0); }];
+#if !TARGET_OS_SIMULATOR   /* (the simulator has no presentedTime) */
 		[d addPresentedHandler:^(id<MTLDrawable> dr) { vxa_glass (dr.presentedTime); }];   /* (when it reached the glass: the log's 'on glass') */
+#endif
 		[cb presentDrawable:d]; [cb commit]; _presents++; vxa_presents++; }
 	CGRect pic = CGRectMake (x / sc, top / sc, w / sc, h / sc);
 	[self placeDeck:pic mode:dmode];

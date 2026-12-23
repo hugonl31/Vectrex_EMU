@@ -9,7 +9,7 @@ is the PC program's update message).
 - RESET, pause, overlay, game menu, games list, save and load on any button
 - Controls is in the game menu too
 - Even sound (Settings > Audio): steadier volume, a little quieter
-- Text in some UVMC2 games is no longer missing its corners
+- Online play: both players need version 2.0.8
 
 ## v2.0.7
 - More game controllers work, also ones without sticks

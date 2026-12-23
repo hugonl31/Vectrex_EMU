@@ -92,7 +92,7 @@ KNOWN_SUMS = {
     '8988075388910d62': '3D Narrow Escape',
     'eb76f860130f8cc8': 'Armor Attack',
     '6efd76b38d603797': 'Bedlam',
-    '6e27b509020260e3': 'Berzerk',
+    'e4badd494ed54872': 'Berzerk', '07952df0120da8f4': 'Blitz! Action Football', 'dbb0b378aacc2a18': 'Dark Tower (Proto)', 'd941cd07272ea246': 'Pole Position', '21707811e544edae': 'Star Trek - The Motion Picture', '6e27b509020260e3': 'Berzerk',
     'd4fd15ceed0d4eff': 'Blitz! Action Football',
     '67f8513958c04e93': 'Clean Sweep',
     '56a7f277bf09f944': 'Cosmic Chasm',

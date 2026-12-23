@@ -54,6 +54,7 @@ final class VX {
 	static native int ncats ();
 	static native String cat (int i, int what);            /* 0 key 1 desc 2 info */
 	static native void load (String path);
+	static native void names (String table);              /* "<a file's stem>\t<the game it is>" a line: the overlay of a file whose name does not say it */
 	static native void act (int what, double d);           /* 1 reset 2 eject 3 power 4 volume turn */
 	static native String game ();
 	static native int state (boolean save, int slot);

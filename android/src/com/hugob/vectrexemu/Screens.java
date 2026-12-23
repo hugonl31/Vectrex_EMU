@@ -334,6 +334,7 @@ final class Screens {
 	{
 		if (!m.stack.isEmpty () || !m.started) return; Main.log ("ui game menu opened");
 		String g = new File (VX.game ()).getName (); int dot = g.lastIndexOf ('.'); if (dot > 0) g = g.substring (0, dot);
+		if (!g.isEmpty ()) { String kn = Getter.ident (new File (VX.game ()))[0]; if (kn != null) g = kn; }   /* (a known game: its proper name, as in the library) */
 		final Panel p = new Panel (m, g.isEmpty () ? "Vectrex" : g, SHEET);
 		LinearLayout head = new LinearLayout (m); head.setOrientation (LinearLayout.HORIZONTAL); head.setGravity (Gravity.CENTER_VERTICAL); head.setBaselineAligned (false);
 		LinearLayout tt = new LinearLayout (m); tt.setOrientation (LinearLayout.VERTICAL);
@@ -569,7 +570,7 @@ final class Screens {
 	{
 		Panel p = new Panel (m, "What you can add"); Main.log ("get games & extras: what you can add");
 		String[][] parts = {
-			{ "Your games", "Vectrex games as .bin, .vec or .gam files, or a zip of them. Add files puts them in your games list (roms > Imported). Use your own copies." },
+			{ "Your games", "Vectrex games as .bin, .vec or .gam files, or a zip of them. Add files puts them in your games list (the roms folder). Use your own copies." },
 			{ "UVMC2 games", "Games for the Ultimate Vectrex Multicart 2: .um2 files, and UVP packages (.uvp) - a game with its music and data in one file, from the game's maker. Add files puts them with your games. A .uvp installs itself on the UVMC2's SD card when you start it." },
 			{ "The UVMC2's SD card", "Some UVMC2 games need files of their own on the cartridge's SD card: Doom needs DOOM1.WAD (the shareware Doom works) in a folder doom, Quake its pak0.pak in a folder quake, vector movies go in movies. A game that misses a file says which. Copy them with a file manager to " + new File (m.sysDir, "vectrex_emu/uvmc2") + ". Have a real UVMC2? Its card's files can go there as they are." },
 			{ "Speech", "The speech cartridges (VecVox, VecVoice) need the speech chip's ROM: al2.bin, 2 KB, from the SP0256-AL2. Add files recognises it and puts it in place. Without it those games play without their voice." },

@@ -93,7 +93,7 @@ final class Getter {
 		for (String[] a : al) KNOWN.put (a[0], a[1]);
 		setHb (Flavor.PLAY ? Arrays.asList (HB_START) : null);
 		String[] s = { "a81c9e4ca6c68e42", "3D Crazy Coaster", "e3b8594d71d33cc9", "3D Mine Storm", "8988075388910d62", "3D Narrow Escape",
-			"eb76f860130f8cc8", "Armor Attack", "6efd76b38d603797", "Bedlam", "6e27b509020260e3", "Berzerk", "d4fd15ceed0d4eff", "Blitz! Action Football",
+			"eb76f860130f8cc8", "Armor Attack", "6efd76b38d603797", "Bedlam", "e4badd494ed54872", "Berzerk", "07952df0120da8f4", "Blitz! Action Football", "dbb0b378aacc2a18", "Dark Tower (Proto)", "d941cd07272ea246", "Pole Position", "21707811e544edae", "Star Trek - The Motion Picture", "6e27b509020260e3", "Berzerk", "d4fd15ceed0d4eff", "Blitz! Action Football",
 			"67f8513958c04e93", "Clean Sweep", "56a7f277bf09f944", "Cosmic Chasm", "fbfd58464d42986d", "Dark Tower (Proto)", "bc27411caba93e4d", "Fortress of Narzod",
 			"0406c13952fb0bd6", "Heads-Up Action Soccer", "a246f1d94a5b062b", "HyperChase Auto Race", "4318d453257b3599", "Lunar Lander (Proto)",
 			"05f56e708f752ca8", "Mail Plane (Proto)", "5f756a350f7c163f", "Mine Storm", "39dbec9632885095", "Mine Storm II", "b456780dfbb2a5ec", "Mine Storm III (Proto)",
@@ -548,7 +548,7 @@ final class Getter {
 		if (data.getClipData () != null) for (int i = 0; i < data.getClipData ().getItemCount (); i++) uris.add (data.getClipData ().getItemAt (i).getUri ());
 		else if (data.getData () != null) uris.add (data.getData ());
 		m.toast ("Adding " + uris.size () + (uris.size () == 1 ? " file..." : " files..."), 2);
-		new Thread (() -> {
+		new Thread (() -> { synchronized (adding) {
 			int other = 0; final String r; File tmp = new File (m.getCacheDir (), "import.tmp");
 			synchronized (Getter.class) { owned (m); resStart (); }
 			for (Uri u : uris) {
@@ -559,71 +559,147 @@ final class Getter {
 						if (isZip (tmp) && check (2, "", tmp)) { int k = unpackPitrex (m, tmp); if (k > 0) other += k; else res[SAME].add ("the PiTrex SD card"); continue; }                 /* (a PiTrex SD card) */
 						if (tmp.length () == 2048 && fileSha256 (tmp).equals (SPEECH_SHA)) { int k = place (m, 3, "al2.bin", readFile (tmp)); if (k > 0) other += k; else res[SAME].add ("the speech ROM"); continue; }
 						if (tmp.length () > (64L << 20)) { res[NOTAGAME].add (name); continue; }
-						importGames (m, name, readFile (tmp), 0); } }
+						importGames (m, name, readFile (tmp), 0, ""); } }
 				catch (Exception e) { Main.log ("add: " + name + " - " + e); res[UNREAD].add (name); }
 				finally { tmp.delete (); } }
-			synchronized (Getter.class) { r = resText (other); } Main.log ("add: " + r.replace ("\n", ", "));
-			final Set<String> h = present (m); m.h.post (() -> { ticked (m, h); m.toast (r, Math.min (6, Math.max (3, 0.07 * r.length ()))); });
+			final List<Object[]> q; synchronized (Getter.class) { r = resText (other); q = new ArrayList<> (ask); } names (m); Main.log ("add: " + r.replace ("\n", ", ") + (q.isEmpty () ? "" : " - " + q.size () + " names taken"));
+			final Set<String> h = present (m); m.h.post (() -> { ticked (m, h); if (!r.isEmpty ()) m.toast (r, Math.min (6, Math.max (3, 0.07 * r.length ()))); if (!q.isEmpty ()) askSame (m, q); fresh (m); }); }
 		}, "add-files").start ();
 	}
 	/* (what became of the files picked, said when all are done: names - one is named in the message, more are counted - as the iOS app's) */
 	static final int ADDED = 0, REPLACED = 1, SAME = 2, NOTAGAME = 3, UNREAD = 4, UNSAVED = 5, NRES = 6;
 	@SuppressWarnings ("unchecked") static final List<String>[] res = new List[NRES]; static final Set<String> wrote = new HashSet<> ();
-	static void resStart () { for (int i = 0; i < NRES; i++) res[i] = new ArrayList<> (); wrote.clear (); }
+	static void resStart () { for (int i = 0; i < NRES; i++) res[i] = new ArrayList<> (); wrote.clear (); ask.clear (); }
 	static String resText (int other)
 	{
 		List<String> o = new ArrayList<> (); int n = res[ADDED].size ();
-		if (n > 0) o.add (n + (n == 1 ? " game" : " games") + " added");
+		if (n > 0) o.add (n == 1 ? "Added: " + res[ADDED].get (0) : n + " games added");
 		if (other > 0) o.add (other + (other == 1 ? " other file" : " other files") + " added");
-		final String[] one = { null, "Replaced", "Already in the app", "Not a Vectrex file", "Could not be read", "Could not be saved" },
-			many = { null, "replaced", "already in the app", "not Vectrex files", "could not be read", "could not be saved" };
-		for (int i = REPLACED; i < NRES; i++) { int k = res[i].size (); if (k > 0) o.add (k == 1 ? one[i] + ": " + res[i].get (0) : k + " " + many[i]); }
-		return o.isEmpty () ? "Nothing added" : String.join ("\n", o);
+		final String[] few = { null, "Replaced", "Already in the app", "Not a Vectrex game", "Could not be read", "Could not be saved" },   /* (up to three by name) */
+			many = { null, "replaced", "already in the app", "not Vectrex games", "could not be read", "could not be saved" };
+		for (int i = REPLACED; i < NRES; i++) { int k = res[i].size (); if (k > 0) o.add (k <= 3 ? few[i] + ": " + String.join (", ", res[i]) : k + " " + many[i]); }
+		return o.isEmpty () ? ask.isEmpty () ? "Nothing added" : "" : String.join ("\n", o);
 	}
 	static String leaf (String n) { return n.substring (n.lastIndexOf ('/') + 1); }
-	/* a file written into roms/Imported: the same bytes under that name - already there; other bytes - the new one replaces
-	 * the old (a new build of a game), but never a file of the same pick (a zip with two of one name: the second is numbered) */
-	static void put (Main m, String file, byte[] d)
+	static String lastAdded;                              /* (the game added last, its path: the library opens at it) */
+	static final Object adding = new Object ();           /* (one pick at a time) */
+	static final List<Object[]> ask = new ArrayList<> ();   /* (names taken by other contents, { file, bytes }: the player asked - replace or keep both) */
+	static final int ASK = 0, REPLACE = 1, KEEP = 2;
+	/* a file written into roms under its own name: the same bytes under that name - already there; other bytes - asked (how:
+	 * the answer), but a game that comes with the app always kept beside (an update of the app writes its own again). Two
+	 * files of one name in the same pick: both kept, the second with its folder's name (from) or a number */
+	static void put (Main m, String file, byte[] d, int how, String from)
 	{
-		File dir = new File (roms (m), "Imported"), out = new File (dir, file); String stem = stem (file), ext = file.substring (stem.length ());
+		File dir = roms (m), out = new File (dir, file); String stem = stem (file), ext = file.substring (stem.length ());
 		try {
-			for (int k = 2; wrote.contains (out.getPath ().toLowerCase (Locale.ROOT)) && k < 1000; k++) {
-				if (Arrays.equals (readFile (out), d)) { res[SAME].add (stem); return; }
-				stem = stem (file) + " (" + k + ")"; out = new File (dir, stem + ext); }
 			boolean was = out.exists (); byte[] old = was ? readFile (out) : null;
 			if (was && Arrays.equals (old, d)) { res[SAME].add (stem); return; }
+			boolean mine = wrote.contains (out.getPath ().toLowerCase (Locale.ROOT));
+			if (how != KEEP && ("\n" + m.prefs.getString ("base.roms", "") + "\n").toLowerCase (Locale.ROOT).contains ("\n" + file.toLowerCase (Locale.ROOT) + "\n")) how = KEEP;
+			if (was && !mine && how == ASK) { ask.add (new Object[] { file, d }); return; }
+			if (was && (mine || how == KEEP)) for (int k = from.isEmpty () ? 2 : 1; was; k++) {
+				stem = stem (file) + " (" + (k == 1 ? from : "" + k) + ")"; out = new File (dir, stem + ext); was = out.exists (); old = null;
+				if (was && Arrays.equals (readFile (out), d)) { res[SAME].add (stem); return; } }
 			dir.mkdirs (); File t = new File (dir, "import.part");   /* (whole or not at all: the old one stays when the new one cannot be written) */
 			try { try (OutputStream o = new FileOutputStream (t)) { o.write (d); } if (!t.renameTo (out)) throw new IOException ("not renamed"); } finally { t.delete (); }
-			if (old != null) { ownSums.remove (sha ("SHA-1", old, old.length)); ownSums.remove (sha ("SHA-1", old, trimmed (old))); }   /* (gone: picked again it counts as new) */
-			ownSums.put (sha ("SHA-1", d, d.length), stem); wrote.add (out.getPath ().toLowerCase (Locale.ROOT)); res[was ? REPLACED : ADDED].add (stem);
+			if (old != null) { File sv = new File (m.savesDir, out.getName () + ".sav"), id = new File (m.savesDir, out.getName () + ".sav.id");   /* (a flash save made before the core noted its build: the old one's - the core then sets it aside) */
+				if (sv.exists () && !id.exists ()) try (OutputStream o = new FileOutputStream (id)) { java.util.zip.CRC32 c = new java.util.zip.CRC32 (); c.update (old); o.write (String.format (Locale.ROOT, "%08x\n", c.getValue ()).getBytes ()); }
+				ownSums.remove (sha ("SHA-1", old, old.length)); ownSums.remove (sha ("SHA-1", old, trimmed (old))); }   /* (gone: picked again it counts as new) */
+			ownSums.put (sha ("SHA-1", d, d.length), stem); wrote.add (out.getPath ().toLowerCase (Locale.ROOT)); res[was ? REPLACED : ADDED].add (stem); lastAdded = out.getAbsolutePath ();
 		} catch (IOException e) { Main.log ("add: " + file + " - not saved: " + e); res[UNSAVED].add (stem); }
 	}
-	/* a game file (named ours when known, else as it was), or a zip of them, into roms/Imported */
-	static void importGames (Main m, String name, byte[] d, int depth) throws IOException
+	/* (a Vectrex cartridge, by its contents: "g GCE" at its start - the BIOS runs nothing without it - or at the start of a bank) */
+	static boolean isGame (byte[] d)
 	{
-		String low = name.toLowerCase (Locale.ROOT);
-		if (low.endsWith (".um2") || low.endsWith (".uvp") || low.endsWith (".v4e")) { put (m, leaf (name), d); return; }   /* (as it is: a UVMC2 game, a UVMC2
-		                                                                  game's package (a zip: not opened - the core installs it), a Vec4ever file - as the iOS app's) */
+		if (d.length > (1 << 20)) return false;
+		for (int o = 0; o + 5 <= d.length; o += 0x1000) if (d[o] == 'g' && d[o + 1] == ' ' && d[o + 2] == 'G' && d[o + 3] == 'C' && d[o + 4] == 'E') return true;
+		return false;
+	}
+	/* (the Vectrex's BIOS, 4 or 8 KB: its last two bytes, where the 6809 starts - $F000) */
+	static boolean isBios (byte[] d) { return (d.length == 4096 || d.length == 8192) && (d[d.length - 2] & 255) == 0xf0 && d[d.length - 1] == 0; }
+	static boolean special (String low) { return low.endsWith (".um2") || low.endsWith (".uvp") || low.endsWith (".v4e"); }
+	/* a game file, or a zip of them, into roms - each with the name it came with (the owner, 2026-12-23: a developer's
+	 * versions of a game side by side; the library shows a known game's proper name). from: the folder or zip it was in */
+	static void importGames (Main m, String name, byte[] d, int depth, String from) throws IOException
+	{
+		String l = leaf (name), low = l.toLowerCase (Locale.ROOT); int dot = low.lastIndexOf ('.');
+		if (d.length == 0) { res[UNREAD].add (l); return; }
+		if (low.endsWith (".txt")) { String in = low.substring (0, dot); if (special (in) || romExt (in)) { l = l.substring (0, dot); low = in; dot = low.lastIndexOf ('.'); } }   /* (game.bin.txt: sent through a chat) */
+		if (special (low)) { put (m, l, d, ASK, from); return; }   /* (as it is: a UVMC2 game, a UVMC2 game's package (a zip: not opened - the core installs it), a Vec4ever file - as the iOS app's) */
 		if (isZip (d)) { int n = 0;
 			try (ZipInputStream z = new ZipInputStream (new java.io.ByteArrayInputStream (d))) { ZipEntry e;
 				while ((e = z.getNextEntry ()) != null) if (!e.isDirectory ()) { String en = e.getName ().replace ('\\', '/'), el = en.toLowerCase (Locale.ROOT);
-					if (!((el.endsWith (".zip") && depth < 2) || romExt (en) || el.endsWith (".um2") || el.endsWith (".uvp") || el.endsWith (".v4e"))) continue;
-					n++; importGames (m, en, Pack.read (z), depth + 1); } }
-			if (n == 0) res[NOTAGAME].add (leaf (name));
+					if (leaf (en).startsWith (".") || el.startsWith ("__macosx/")) continue;   /* (a Mac's zip: its hidden halves of the files) */
+					if (!((el.endsWith (".zip") && depth < 2) || romExt (en) || special (el))) continue;
+					int sl = en.lastIndexOf ('/'); n++; importGames (m, en, Pack.read (z), depth + 1, sl > 0 ? leaf (en.substring (0, sl)) : depth > 0 ? stem (l) : ""); } }
+			catch (IOException | IllegalArgumentException e) { Main.log ("add: " + l + " - " + e); res[UNREAD].add (l); return; }   /* (damaged, or with a password) */
+			if (n == 0) res[NOTAGAME].add (l);
 			return; }
-		if (romExt (name)) importOne (m, name, d); else res[NOTAGAME].add (leaf (name));
+		if (low.matches (".*\\.(7z|rar|gz|tar|xz|bz2)")) { res[NOTAGAME].add (l + " (unpack it first)"); return; }
+		if (isBios (d)) { res[SAME].add ("the BIOS"); return; }
+		if (!isGame (d)) { res[NOTAGAME].add (l); return; }
+		String there = ownSums.get (sha ("SHA-1", d, d.length)), known = SUMS.get (fp (d)); if (there != null) { res[SAME].add (known != null ? known : there); return; }
+		String f = l.replaceAll ("[\\\\:*?\"<>|]", "_"); if (!low.endsWith (".bin") && !low.endsWith (".vec") && !low.endsWith (".gam")) f = stem (f) + ".bin";   /* (a game by its contents, whatever its ending: the library lists .bin) */
+		put (m, f, d, ASK, from);
 	}
-	static void importOne (Main m, String path, byte[] d)
+	/* the names taken: replace the old ones, or keep both - closed: nothing done with them */
+	static void askSame (Main m, List<Object[]> q)
 	{
-		String s = stem (path);
-		if (d.length == 0 || d.length > (1 << 20)) { res[NOTAGAME].add (leaf (path)); return; }
-		String known = SUMS.get (fp (d)), n = known != null ? known : gameName (s) != null && KNOWN.containsValue (gameName (s)) ? gameName (s) : hbName (s) != null ? hbName (s) : s;
-		String there = ownSums.get (sha ("SHA-1", d, d.length)); if (there != null) { res[SAME].add (there); return; }
-		/* (our name taken by another version of the game: this one keeps the name it came with) */
-		if (new File (roms (m), "Imported/" + safe (n) + ".bin").exists ()) n = s;
-		put (m, safe (n) + ".bin", d);
+		StringBuilder l = new StringBuilder (); for (Object[] f : q) l.append (l.length () > 0 ? ", " : "").append (stem ((String) f[0]));
+		final boolean one = q.size () == 1; final Object[][] c = { { "Replace", one ? "The one in the app is overwritten" : "The ones in the app are overwritten", null }, { "Keep both", one ? "The new one is added with a number after its name" : "The new ones are added with a number after their names", null } };
+		for (int i = 0; i < 2; i++) { final int how = i == 0 ? REPLACE : KEEP;
+			c[i][2] = (Runnable) () -> new Thread (() -> { final String r;
+				synchronized (adding) { synchronized (Getter.class) { owned (m); resStart (); for (Object[] f : q) put (m, (String) f[0], (byte[]) f[1], how, ""); r = resText (0); } }
+				names (m); Main.log ("add: " + r.replace ("\n", ", ")); final Set<String> h = present (m); m.h.post (() -> { ticked (m, h); m.toast (r, 3); fresh (m); }); }, "add-same").start (); }
+		Screens.prompt (m, "Same file name", null, one ? l + " is already in the app, with different contents." : q.size () + " files have the name of a game already in the app, with different contents: " + l + ".", c, null);
 	}
-	static String safe (String n) { return n.replaceAll ("[\\\\/:*?\"<>|]", "_"); }
+	/* (the library open when games came: looked through again) */
+	static void fresh (Main m) { for (android.view.View v : m.stack) if (v instanceof Library) ((Library) v).again (); }
+	/* ------------------------------------------------------------ what game a file is */
+	/* { its name when its contents are a known game's (else null), the game for its artwork (known by its contents, else by its
+	 * title; else null), its sum } - read once, again when it changes */
+	static final Map<String, Object[]> idents = new HashMap<> ();
+	/* (a title without what a developer puts after it: v1.2, _1.3b, beta 2, build 12, a date) */
+	static String title (String s)
+	{
+		String t = s.replaceAll ("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]", ""); for (int i = 0; i < 3; i++) t = t.replaceAll ("(?i)[\\s_\\-.]+(?:(?:v|ver|version|rev|build|beta|alpha|rc|r|b)[\\s_.\\-]*\\d+(?:[._]\\d+)*[a-z]?|\\d+(?:[._]\\d+)+[a-z]?|\\d{8}|\\d{6}|(?:beta|alpha|wip|old|final|fixed|fix)\\d*)$", "");
+		return t.replace ('_', ' ').trim ();
+	}
+	static String[] ident (File f)
+	{
+		final String p = f.getAbsolutePath (); final long len = f.length (), t = f.lastModified ();
+		synchronized (idents) { Object[] c = idents.get (p); if (c != null && (Long) c[0] == len && (Long) c[1] == t) return (String[]) c[2]; }
+		String s = stem (f.getName ()), known = null, sum = "" + len;
+		if (romExt (f.getName ()) && len > 0 && len <= (1 << 20)) try { byte[] d = readFile (f); known = SUMS.get (fp (d)); sum = sha ("SHA-1", d, d.length); } catch (IOException e) { }
+		String g = gameName (s), art = known != null ? known : g != null && KNOWN.containsValue (g) ? g : hbName (s);
+		if (art == null) { String tt = title (s), k = KNOWN.get (key (tt)); if (k == null) k = hbName (tt); if (k == null && !tt.isEmpty () && !tt.equals (s)) k = tt; art = k; }   /* ("Thrust v1.3": Thrust's box and overlay) */
+		String[] r = { known, art, sum }; synchronized (idents) { idents.put (p, new Object[] { len, t, r }); } return r;
+	}
+	static void names (Main m) { names (romFiles (m)); }
+	static void names (List<File> l)
+	{
+		StringBuilder o = new StringBuilder ();
+		for (File f : l) { String s = stem (f.getName ()), a = ident (f)[1]; if (a != null && !a.equals (s)) o.append (s).append ('\t').append (a).append ('\n'); }
+		try { VX.names (o.toString ()); } catch (Throwable t) { Main.log ("names: " + t); }
+	}
+	/* (up to 2.0.5 the player's own games went into roms/Imported: out of it, once - the owner, 2026-12-23: nobody found them
+	 *  there. The same file in both: one kept; another one of that name: numbered. The last game and the recent ones follow) */
+	static synchronized void unImport (Main m)
+	{
+		File dir = new File (roms (m), "Imported"); File[] fs = dir.listFiles (); if (fs == null) return; int n = 0;
+		String last = m.prefs.getString ("lastGame", ""), rec = "\n" + m.prefs.getString ("recent", "") + "\n";
+		for (File f : fs) { File to = new File (roms (m), f.getName ());
+			if (f.isFile () && f.getName ().equals ("import.part")) { f.delete (); continue; }
+			try {
+				if (f.isDirectory ()) { if (!to.exists ()) f.renameTo (to); continue; }
+				String s = stem (f.getName ()), x = f.getName ().substring (s.length ()); boolean same = false;
+				for (int k = 2; to.exists () && !(same = to.length () == f.length () && Arrays.equals (readFile (to), readFile (f))); k++) to = new File (roms (m), s + " (" + k + ")" + x);
+				if (same ? !f.delete () : !f.renameTo (to)) { Main.log ("imported: " + f.getName () + " not moved"); continue; }
+				n++; if (last.equals (f.getAbsolutePath ())) last = to.getAbsolutePath (); rec = rec.replace ("\n" + f.getAbsolutePath () + "\n", "\n" + to.getAbsolutePath () + "\n");
+			} catch (IOException e) { Main.log ("imported: " + f.getName () + " - " + e); } }
+		if (n > 0) m.prefs.edit ().putString ("lastGame", last).putString ("recent", rec.trim ()).apply ();
+		Main.log ("imported: " + n + " games moved into roms" + (dir.delete () ? "" : " (the folder is not empty)"));
+	}
 }
 
 /* the files that come with the app (the public build): the Vectrex's BIOS, the overlays, the UVMC2's folder and the
@@ -639,12 +715,12 @@ final class Base {
 	static String ver (Main m) { try { android.content.pm.PackageInfo pi = m.getPackageManager ().getPackageInfo (m.getPackageName (), 0); return pi.versionName + "/" + pi.lastUpdateTime; } catch (Exception e) { return "?"; } }
 	static void install (Main m)
 	{
-		int n = 0, bad = 0;
+		int n = 0, bad = 0; StringBuilder rl = new StringBuilder ();
 		try (ZipInputStream z = new ZipInputStream (new java.io.BufferedInputStream (m.getAssets ().open ("base.zip")))) { ZipEntry e; byte[] b = new byte[1 << 16];
-			while ((e = z.getNextEntry ()) != null) { if (e.isDirectory () || e.getName ().contains ("..")) continue; File out = new File (m.ext (), e.getName ()); out.getParentFile ().mkdirs ();
+			while ((e = z.getNextEntry ()) != null) { if (e.isDirectory () || e.getName ().contains ("..")) continue; if (e.getName ().startsWith ("roms/")) rl.append (e.getName ().substring (5)).append ('\n'); File out = new File (m.ext (), e.getName ()); out.getParentFile ().mkdirs ();
 				try (OutputStream o = new FileOutputStream (out)) { int r; while ((r = z.read (b)) > 0) o.write (b, 0, r); n++; }
 				catch (Exception x) { bad++; if (bad <= 3) Main.log ("base: " + e.getName () + " - " + x); } } }   /* (one that cannot be written - left; the rest goes on) */
 		catch (Exception e) { Main.log ("base: " + e); }
-		m.prefs.edit ().putString ("base.ver", ver (m)).apply (); Main.log ("base: " + n + " files unpacked" + (bad > 0 ? ", " + bad + " could not be written" : ""));
+		m.prefs.edit ().putString ("base.ver", ver (m)).putString ("base.roms", rl.toString ()).apply ();   /* (base.roms: the games that come with the app - Getter.put) */ Main.log ("base: " + n + " files unpacked" + (bad > 0 ? ", " + bad + " could not be written" : ""));
 	}
 }

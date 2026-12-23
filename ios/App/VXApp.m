@@ -1118,6 +1118,7 @@ static void vxa_base_install (void)
 {
 	static int starting; if (_link || starting) return;   /* (running already: a download from Settings while playing; or tuning) */
 	starting = 1;
+	vxg_unimport ();                                /* (roms/Imported into roms, once) */
 	vxa_retire ();                                  /* (before the last game is looked for: it may be one of them) */
 	if (!vxa_nogame_asked && !vxa_start_game ()) {   /* (the last game gone, no Mine Storm: the download page first, once - then
 		                                              *  whatever came, or the Vectrex's built-in Mine Storm - the owner, 2026-12-21) */
@@ -1138,6 +1139,8 @@ static void vxa_base_install (void)
 	 * startCore's top) or a game that will not start - the Vectrex without a cartridge, its built-in Mine Storm: never stuck
 	 * on the start screen (the owner, 2026-12-21) */
 	NSString *path = vxa_start_game (), *game = path.lastPathComponent;
+	if (path) vxg_names (path);                     /* (what game each file is, for its overlay: this one first, the start does not wait for all) */
+	dispatch_async (dispatch_get_global_queue (QOS_CLASS_UTILITY, 0), ^{ vxg_names (nil); });
 	BOOL ok = NO;
 	for (int k = 0; k < 3 && !ok; k++) {
 		if (k == 1) { NSString *ms = vxa_mine_storm (); if (!ms || [ms isEqualToString:path]) continue; path = ms; }

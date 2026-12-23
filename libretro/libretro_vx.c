@@ -1437,11 +1437,23 @@ static void save_path (const char *rom, const char *ext, char *out, size_t n)
 }
 /* (1.1) a flash cartridge (Vectorblade, the 512K cartridge): its saves in RetroArch's saves folder - vtest loaded the
  * ROM folder's; this one, when there, is the newer. Written a second after the game last wrote (live.c flash_save) */
+/* (the save is the whole chip, the program too: <save>.id holds the CRC of the cartridge it was made with - another build of
+ *  the game under the same file name starts with its own flash, the old save kept as .old; it ran the old program) */
+static uint32_t crc32_up (uint32_t c, const unsigned char *p, size_t n);
+static void flash_save_of (const char *fs, size_t len)
+{
+	char id[1920], old[1920]; unsigned was = 0; const unsigned now = crc32_up (0, cart, len); int known = 0;
+	snprintf (id, sizeof id, "%s.id", fs); snprintf (old, sizeof old, "%s.old", fs);
+	FILE *f = fopen (id, "r"); if (f) { known = fscanf (f, "%8x", &was) == 1; fclose (f); }
+	if (known && was == now) return;
+	if (known) { remove (old); if (!rename (fs, old)) fprintf (stderr, "[vectrex_emu] flash saves: of another build of the game, kept as %s\n", old); }
+	if ((f = fopen (id, "w"))) { fprintf (f, "%08x\n", now); fclose (f); }
+}
 static void flash_to_saves (const char *rom)
 {
 	extern const char *vt_flash_file; extern size_t vt_cart_len; static char fs[1900];
 	if (!vt_flash_file) return;
-	save_path (rom, ".sav", fs, sizeof fs);
+	save_path (rom, ".sav", fs, sizeof fs); flash_save_of (fs, vt_cart_len);
 	FILE *f = fopen (fs, "rb");
 	if (f) { unsigned char *tmp = malloc (vt_cart_len); size_t m = tmp ? fread (tmp, 1, vt_cart_len, f) : 0; fclose (f);
 	         if (m == vt_cart_len) memcpy (cart, tmp, m);
@@ -4192,6 +4204,35 @@ static bool vx_load_from (const void *d, size_t sz)   /* (retro_unserialize's wo
 #undef GET
 /* ---- a game starts */
 static int try_overlay_dir (const char *dir, const char *rom);
+#ifndef VX_EMUVR
+/* (the phone apps keep a game's file name as the player gave it: what the game is - known by its contents or its title -
+ *  told here for the files whose name does not say it: "<the file's stem>\t<the game>" a line. The last two tables kept: the
+ *  app sets them from its own thread) */
+static char *volatile ov_names; static char *ov_names_old;
+void vx_app_names (const char *t)
+{
+	const size_t n = t ? strlen (t) : 0; char *c = malloc (n + 1), *was = ov_names; if (!c) return;
+	if (n) memcpy (c, t, n); c[n] = 0; ov_names = c; free (ov_names_old); ov_names_old = was;
+}
+static int ov_known (const char *rom, char *out, size_t n)   /* (rom's game as "<the game>.bin"; 0: not in the table) */
+{
+	const char *b = rom, *e, *t = ov_names; if (!t || !rom) return 0;
+	for (const char *q = rom; *q; q++) if (*q == '/' || *q == '\\') b = q + 1;
+	e = strrchr (b, '.'); if (!e) e = b + strlen (b); const size_t L = (size_t) (e - b);
+	while (L && *t) { const char *nl = strchr (t, '\n'); const size_t w = nl ? (size_t) (nl - t) : strlen (t);
+		if (w > L + 1 && !strncmp (t, b, L) && t[L] == '\t') { snprintf (out, n, "%.*s.bin", (int) (w - L - 1), t + L + 1); return 1; }
+		t += w; if (*t) t++; }
+	return 0;
+}
+static void find_overlay (const char *sys, const char *dir, const char *rom)
+{
+	char od[1600], kn[600];
+	for (int k = 0; k < 2 && !ov; k++) {                 /* (the file's own name first, then the game it is) */
+		if (k) { if (!ov_known (rom, kn, sizeof kn)) break; rom = kn; }
+		if (sys && sys[0]) { snprintf (od, sizeof od, "%s" SEP "vectrex_emu" SEP "overlays", sys); try_overlay_dir (od, rom); }
+		if (!ov) { snprintf (od, sizeof od, "%s" SEP "Overlays", dir); try_overlay_dir (od, rom); } }
+}
+#endif
 static void frame_pop (void);
 static void cart_swap (const char *path)
 {
@@ -4210,8 +4251,7 @@ static void cart_swap (const char *path)
 	while (nh) frame_pop (); aq_r = aq_w = 0;
 	if (ov) stbi_image_free (ov); ov = NULL; ov_path[0] = 0;
 #ifndef VX_EMUVR
-	{ char od[1600]; if (g_sys[0]) { snprintf (od, sizeof od, "%s" SEP "vectrex_emu" SEP "overlays", g_sys); try_overlay_dir (od, ovname); }
-	  if (!ov) { snprintf (od, sizeof od, "%s" SEP "Overlays", g_dir); try_overlay_dir (od, ovname); } }
+	find_overlay (g_sys, g_dir, ovname);
 #else
 	(void) ovname;                              /* (EmuVR: no automatic overlay - none looked up) */
 #endif
@@ -4291,12 +4331,10 @@ static bool game_open (const char *gpath, const char *sys, int first)
 	  pw_on = 0; pw_switch (1, off_for); pw_poll (); pw_poll_n = 0; }
 	if (ls_cfg_on ? ls_intro_skip : opt_is ("vectrex_emu_skip_intro", "on")) skip_boot ();   /* (1.1: as the desktop's Skip the intro - the BIOS run unseen) */
 	auto_load ();
-	char od[1600];
 #ifndef VX_EMUVR
-	if (sys) { snprintf (od, sizeof od, "%s" SEP "vectrex_emu" SEP "overlays", sys); try_overlay_dir (od, gpath); }
-	if (!ov) { snprintf (od, sizeof od, "%s" SEP "Overlays", dir); try_overlay_dir (od, gpath); }
+	find_overlay (sys, dir, gpath);
 #else
-	(void) od;                                  /* (EmuVR: no automatic overlay - none looked up) */
+	(void) gpath;                               /* (EmuVR: no automatic overlay - none looked up) */
 #endif
 	{
 	if (first) { const char *rv = optv ("vectrex_emu_renderer"); opt_renderer = !strcmp (rv, "CPU only") ? 2 : !strcmp (rv, "GPU") ? 1 : 0;

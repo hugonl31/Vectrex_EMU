@@ -5,11 +5,25 @@ build workflow replaces that release (title = the version, marked Latest) with t
 
 ## v2.0.6
 
-* The iPhone/iPad and Android apps, Get games & extras > Add files: the message says what became of each file. A game
-  you already have is named ("Already in the app: ..."), and a file that is not a game, or could not be read or saved,
-  says so. Before, all of these showed the same "0 games added".
-* Add files: a new build of a game you added before, under the same file name, replaces the old one. Before, the app
-  kept the old one. Two different versions the app would give the same name are both kept.
+The iPhone/iPad and Android apps, Get games & extras > Add files:
+
+* Your games go straight into the roms folder, with the file name you gave them. The Imported folder is gone: what is
+  in it moves to roms at the first start, save states and all.
+* Versions of a game stay side by side ("Thrust v1.2", "Thrust v1.3"), each with the game's box and overlay. The list
+  shows the proper name of a game it knows by its contents, whatever its file is called.
+* The same file name with other contents: the app asks - replace the old one, or keep both.
+* The message says what became of each file: added, replaced, already in the app, not a Vectrex game, could not be
+  read. Before, all of these were "0 games added". The game list opens at the game you added.
+* A game is recognised by its contents: one sent to you as .txt works too. Left out: BIOS files, other files, the hidden
+  files in a zip made on a Mac. In a zip with folders for versions, each version is added with its folder's name.
+* Letters big or small, two files of one name, damaged zips, games that come with the app: nothing is overwritten
+  unasked.
+
+All systems:
+
+* Flash cartridges (Vectorblade, Telengard...; the apps and RetroArch): a new build of a game under the same file name
+  runs. Before, the save of the old build brought the old program back; that save is now kept beside it as .old.
+* Get games & extras knows more versions of Berzerk, Blitz!, Dark Tower, Pole Position and Star Trek.
 
 ## v2.0.5
 

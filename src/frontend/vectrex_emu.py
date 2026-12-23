@@ -161,12 +161,15 @@ _move_old_settings()
 # the command line (cmdline.py): read here, before the settings are - what it changes goes into a copy of them for this run
 SETTINGS_EPOCH = 2                                      # (see _settings_epoch)
 ARGS = None
-if __name__ == '__main__':
+def read_args():
+    global ARGS, SETTINGS_F
     import cmdline
     try: _ver = open(next(p for p in (os.path.join(d, 'VERSION') for d in (RES, ROOT)) if os.path.isfile(p))).read().strip()
     except (OSError, StopIteration): _ver = ''
     ARGS = cmdline.start(SETTINGS_F, ROOT, SETTINGS_DIR, _ver, epoch=SETTINGS_EPOCH)
     SETTINGS_F = ARGS.settings_f
+if __name__ == '__main__':
+    read_args()
 # 2026-11-22, the beam on the phosphor: the picture's and the unit's settings back to their defaults once, as a clean install (the
 # owner) - the sound, the controls, the games' overlays and everything about the PC stay
 SOUND_KEYS = ('buzz_on', 'buzz_vol', 'speaker_on', 'volume', 'voice_vol', 'voice_full', 'jack_mode', 'jack_vol', 'motor_on', 'motor_vol')
@@ -10680,6 +10683,7 @@ _events()
 
 
 def main():
+    if ARGS is None: read_args()                               # (imported by a test: tools/snapshot_test.py)
     args = ARGS                                                # (cmdline.py; --help shows the options)
     if args.veclink and ',' in args.veclink:                   # (Vectrex B of a VecLink pair: its side of the cable)
         Core.veclink = tuple(args.veclink.rsplit(',', 1))

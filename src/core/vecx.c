@@ -977,8 +977,11 @@ void write8 (unsigned address, unsigned char data)
 					if (g == 17) { via_sr = data; break; }                                  /* (lost: nothing leaves, CB2 as it was) */
 					sr_pend = 1; sr_pend_data = (unsigned char) data;
 					/* (SR Test: the dash grows evenly with the gap 18 .. 60 - a write goes out sr_d0 cycles later; while the bits
-					   still leave, on their 2-cycle clock. VT_SRW=n: 2 cycles more up to n cycles after the bits - the first reading) */
-					sr_pend_at = sr_now + sr_d0 + (g <= 16 ? (g & 1) : 0) + (g <= 16 + sr_w ? 2 : 0);
+					   still leave, on their 2-cycle clock. VT_SRW=n: 2 cycles more up to n cycles after the bits - the first reading.
+					   An odd gap goes out a cycle EARLIER, with the even one below it: the tube's dashes for gaps 10 / 11, 12 / 13,
+					   14 / 15 are the same (Photo Test page 5). Until 2026-12-23 it went a cycle later (11 / 12 ...): in Last Human's
+					   UVMC2 cinematics (gaps 15, then 18) the next byte then fell on the 17 and was lost - whole on the owner's Vectrex) */
+					sr_pend_at = sr_now + sr_d0 - (g <= 16 ? (g & 1) : 0) + (g <= 16 + sr_w ? 2 : 0);
 					break;
 				}
 				via_sr = data;

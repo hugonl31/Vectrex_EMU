@@ -10,7 +10,13 @@ All systems:
 * **Last Human (UVMC2)**: GAME OVER and the other texts of its animations are whole. The emulator lost the top left of
   the letters; a photo of a real Vectrex showed it draws them complete. The emulator now sends a byte that is written
   shortly after the last one as the real shift register does.
+* **Last Human v1.5.2**, both editions: the level label is clear of the time bar on a real Vectrex, the score and the
+  lives are in the middle of the overlay's boxes.
 * **Online play: both players need 2.0.8.** The timing above is part of the game, so an older version cannot connect.
+* Buzz volume: 1x is the default again (0.75x since 2.0.4). A volume you chose yourself stays. RetroArch keeps the
+  0.75x it has saved: Core options > Audio > Buzz volume.
+* The apps and RetroArch: overlays let the light's own colour through, as the PC program does. White lines keep their
+  blue edge; before, they looked grey through the clear parts.
 
 The iPhone/iPad and Android apps:
 
@@ -22,8 +28,9 @@ The iPhone/iPad and Android apps:
 * Buttons you had chosen before are kept.
 * Android: a controller that drops out and comes back is the same player again. Before, it came back as player 2.
 * iPhone and iPad: 2.0.7 did not start on iOS 27; this version does. Games and saves are kept.
-* iPhone and iPad: Even sound (Settings > Audio, off by default) asks iOS for less of its own volume levelling. A
-  little quieter, and it also plays with the silent switch on.
+* iPhone and iPad: Even sound (Settings > Audio, on by default) asks iOS for less of its own volume levelling, which
+  raised the buzz in quiet moments. A little quieter, and the sound also plays with the silent switch on; switch Even
+  sound off for the sound as before.
 
 ## v2.0.7
 

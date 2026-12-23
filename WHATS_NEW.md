@@ -7,8 +7,8 @@ its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 ## v2.0.8
 - Last Human (UVMC2): GAME OVER and the other texts are whole
 - Apps: choose any controller button by pressing it (Controls)
-- Apps: RESET, pause, menu, save, load... on any button
-- Android: a controller that reconnects stays the same player
+- Apps: overlays show the lines' own colour, as on the PC
+- Buzz volume: 1x is the default again
 - iPhone, iPad: starts on iOS 27 again
 - Online play: both players need this version
 

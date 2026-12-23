@@ -517,7 +517,7 @@ static struct retro_variable vars[] = {   /* (2026-11-25, D1: the overlay's and 
 	{ "vectrex_emu_wobble", "Mains hum wobble; 50 Hz|60 Hz|off" },
 	{ "vectrex_emu_buzz", "Vectrex buzz; on|off" },
 	{ "vectrex_emu_speaker", "Vectrex speaker sound; on|off" },
-	{ "vectrex_emu_buzz_vol", "Buzz volume; 0.75x|0x|0.25x|0.5x|1x|1.25x|1.5x|1.75x|2x" },   /* (EmuVR: all the sound - the owner, 2026-11-25; values as the desktop table's; 0.75x the default - the owner, 2026-12-21) */
+	{ "vectrex_emu_buzz_vol", "Buzz volume; 1x|0x|0.25x|0.5x|0.75x|1.25x|1.5x|1.75x|2x" },   /* (EmuVR: all the sound - the owner, 2026-11-25; values as the desktop table's; 1x the default again - the owner, 2026-12-24: 0.75x (2026-12-21) was for iOS raising the buzz in quiet passages, Even sound now) */
 	{ "vectrex_emu_voice_vol", "Speech module volume (VecVoice, VecVox); 100%|0%|25%|50%|75%|125%|150%|175%|200%" },
 	{ "vectrex_emu_motor_vol", "3D Imager disc motor sound; 50%|0%|10%|20%|30%|40%|60%|70%|80%|90%|100%" },
 	{ "vectrex_emu_jack", "UVMC2 headphone jack (clean: line out); clean|through the speaker|off" },
@@ -635,7 +635,7 @@ static const struct vx_opt OPTS[] = {
 	{ "vectrex_emu_threaded", "system", "Threaded emulation (UVMC2, PiTrex)", "Emulates while drawing: full speed on handhelds, one frame more input delay.", "on|off" },
 	{ "vectrex_emu_threaded_vx", "system", "Threaded emulation (Vectrex games)", "Emulates while drawing: steadier on a busy game at 120 Hz, one refresh more input delay. Not during online play.", "off|on" },
 	{ "vectrex_emu_buzz", "audio", "Vectrex buzz", "The famous Vectrex buzz from the speaker.", "on|off" },
-	{ "vectrex_emu_buzz_vol", "audio", "Buzz volume", NULL, "0.75x|0x|0.25x|0.5x|1x|1.25x|1.5x|1.75x|2x" },   /* (0.75x the default: the owner, 2026-12-21) */
+	{ "vectrex_emu_buzz_vol", "audio", "Buzz volume", NULL, "1x|0x|0.25x|0.5x|0.75x|1.25x|1.5x|1.75x|2x" },   /* (1x the default: the owner, 2026-12-24) */
 	{ "vectrex_emu_speaker", "audio", "Vectrex speaker", "All sound through the small built-in speaker: no deep bass, a little harsh.", "on|off" },
 	{ "vectrex_emu_voice_vol", "audio", "Speech module volume", "VecVoice and VecVox: 100 % is the MiSTer core's Normal level.", "100%|0%|25%|50%|75%|125%|150%|175%|200%" },
 	{ "vectrex_emu_motor_vol", "audio", "Disc motor sound", "The 3D Imager's disc motor while the goggles spin. 0 %: off.", "50%|0%|10%|20%|30%|40%|60%|70%|80%|90%|100%" },
@@ -869,7 +869,7 @@ static void read_options (void)
 	opt_buzz = !opt_is ("vectrex_emu_buzz", "off"); opt_spk = !opt_is ("vectrex_emu_speaker", "off");
 	/* (2026-11-23, the desktop's sliders: the wobble's and the bending's strength, the sound's volumes - 1x / 100 % / 50 % the default) */
 	{ double k = optx ("vectrex_emu_wobble_k", 1.0); opt_wob_k = k >= 0 && k <= 2 ? k : 1.0; k = optx ("vectrex_emu_bending_k", 1.0); opt_bend_k = k >= 0 && k <= 2 ? k : 1.0;
-	  k = optx ("vectrex_emu_buzz_vol", 0.75); opt_buzz_k = k >= 0 && k <= 2 ? k : 0.75;
+	  k = optx ("vectrex_emu_buzz_vol", 1.0); opt_buzz_k = k >= 0 && k <= 2 ? k : 1.0;
 	  k = optn ("vectrex_emu_voice_vol", 100) / 100.0; opt_voice_k = k >= 0 && k <= 2 ? k : 1.0;
 	  k = optn ("vectrex_emu_motor_vol", 50) / 50.0; opt_motor_k = k >= 0 && k <= 2 ? k : 1.0;
 	  k = optn ("vectrex_emu_jack_vol", 100) / 100.0; opt_jack_k = k >= 0 && k <= 2 ? k : 1.0;
@@ -2365,8 +2365,7 @@ VX_INLINE uint32_t pixel_out (float r, float g, float b, int x, int y)
 	                                         lit by the room (the print x its brightness) - per overlay pixel in ov_lm / ov_la */
 		if (!ov_made) ov_make ();
 		const float *m = ov_lm + ((size_t) ov_ty[y] + ov_tx[x]) * 6;   /* (the overlay's pixel: tables - no divisions per pixel) */
-		float lum = (r + g + b) * (1.0f / 3.0f);
-		r = lum * m[0]; g = lum * m[1]; b = lum * m[2];   /* (1.1: the lines' light and the lit overlay added as light, not as
+		r *= m[0]; g *= m[1]; b *= m[2];   /* (2026-12-24: the light's own colour through the filter, as the PC app - its mean lost the lines' blue edge) */   /* (1.1: the lines' light and the lit overlay added as light, not as
 		                                         screen values - the trail looks the same at any room light: gamma 2) */
 		r = sqrtf (r * r + m[3] * m[3]); g = sqrtf (g * g + m[4] * m[4]); b = sqrtf (b * b + m[5] * m[5]);
 	}

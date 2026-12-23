@@ -223,7 +223,7 @@ static const char *OX_FS_SHEET =                /* (the sheet: the core's filter
 	"void main() { ivec2 ip = ivec2(gl_FragCoord.xy); vec2 size = vec2(textureSize(pS, 0)), uv = gl_FragCoord.xy / size;\n"
 	"  vec4 s4 = texelFetch(pS, ip, 0), k3 = texelFetch(K3, ip, 0), k0 = texelFetch(K0, ip, 0); vec3 o = light(s4.rgb, gl_FragCoord.xy, k3.w); float hx = s4.a;\n"
 	"  vec3 ag = br * (s4.rgb - texture(pF, uv).rgb), o0 = max(o - ag, 0.0);\n"   /* (the afterglow here, read once: the picture's and the scatter's) */
-	"  vec3 m = texture(ovm, uv).rgb, la = texture(ova, uv).rgb, l = dot(o, vec3(1.0 / 3.0)) * m, l0 = dot(o0, vec3(1.0 / 3.0)) * m;\n"
+	"  vec3 m = texture(ovm, uv).rgb, la = texture(ova, uv).rgb, l = o * m, l0 = o0 * m;\n"   /* (2026-12-24: the light's own colour through the filter - PH_FS_OUT) */
 	"  if (hl > 1.5) { l = vxl(l); l0 = vxl(l0); }\n"   /* (the Vectrex look: the tube's light only - the room's on the sheet as it is) */
 	"  float tm = abs(k0.w); vec3 c = sqrt(l0 * l0 + la * la) * tm + k0.rgb;\n"   /* (the picture from the light without the afterglow; tm: what
 	                                              the sheet does to the light passing it, the afterglow's too; k0.rgb: the sheet's own light) */

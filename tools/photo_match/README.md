@@ -307,6 +307,10 @@ Four DNGs (1/50 s, f/1.48, ISO 64, focus on the left). All 15 rows a page by a p
   their 2-cycle clock (an odd gap one cycle more); 17 cycles after the last write it is lost.** The Photo Test's
   page 5 fits the same (even G <= 16 on one line with G >= 18). VT_SRMODEL=1 now does that (VT_SRD0, 3: the write's
   delay; VT_SRW=16 brings the first reading back).
+  **2026-12-23: an odd gap goes one cycle LESS, not more** - out with the even gap below it, as page 5's pairs 10 / 11,
+  12 / 13, 14 / 15 say. The core had 11 / 12, 13 / 14, 15 / 16 as pairs; it showed in Last Human's UVMC2 cinematics (gaps 15,
+  then 18): the 15 out a cycle late made the next one a 17, lost - the owner's photo of his Vectrex has those letters whole.
+  `pt5c.py` now 10.4 10.4 12.4 12.4 14.4 14.4 16.4 (lost) 18.4 19.4 .. 24.3, the tube's steps, 1.3 cycles shorter throughout.
 - A photo's absolute lengths are good to ~1.5 cycles only: the scale runs 6.6 px a cycle at the left to 7.1 further
   right (from rows a wait-loop pass apart: 7 cycles more). Differences and levels are what to read.
 - **Pages 3-4, the BIOS's Draw_VLp, one vector at scale N = 6 .. 35**: the lit length steps where the core's does

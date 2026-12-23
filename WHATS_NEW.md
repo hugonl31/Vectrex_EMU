@@ -6,6 +6,7 @@ its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
 ## v2.0.8
 - Last Human (UVMC2): GAME OVER and the other texts are whole
+- Last Human v1.5.2: the level label is clear of the time bar
 - Apps: choose any controller button by pressing it (Controls)
 - Apps: overlays show the lines' own colour, as on the PC
 - Buzz volume: 1x is the default again

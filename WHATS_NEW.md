@@ -4,6 +4,14 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.0.8
+- Last Human (UVMC2): GAME OVER and the other texts are whole
+- Apps: choose any controller button by pressing it (Controls)
+- Apps: RESET, pause, menu, save, load... on any button
+- Android: a controller that reconnects stays the same player
+- iPhone, iPad: starts on iOS 27 again
+- Online play: both players need this version
+
 ## v2.0.7
 - Command line for launchers, cabinets: --kiosk, --overlay, --settings
 - Options hold for that run only; --help shows them all

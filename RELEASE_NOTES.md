@@ -3,6 +3,28 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.8
+
+All systems:
+
+* **Last Human (UVMC2)**: GAME OVER and the other texts of its animations are whole. The emulator lost the top left of
+  the letters; a photo of a real Vectrex showed it draws them complete. The emulator now sends a byte that is written
+  shortly after the last one as the real shift register does.
+* **Online play: both players need 2.0.8.** The timing above is part of the game, so an older version cannot connect.
+
+The iPhone/iPad and Android apps:
+
+* **Controls in one place**: tap a function, then press the button for it on your controller - any button of any
+  controller. A button that already does something else changes places with it.
+* More than buttons 1-4: RESET, pause, overlay, game menu, games list, eject, save and load.
+* Controls is in the game menu too. The first time a controller connects, one small line shows its buttons for a few
+  seconds; the game goes on.
+* Buttons you had chosen before are kept.
+* Android: a controller that drops out and comes back is the same player again. Before, it came back as player 2.
+* iPhone and iPad: 2.0.7 did not start on iOS 27; this version does. Games and saves are kept.
+* iPhone and iPad: Even sound (Settings > Audio, off by default) asks iOS for less of its own volume levelling. A
+  little quieter, and it also plays with the silent switch on.
+
 ## v2.0.7
 
 Windows, Mac and Linux:

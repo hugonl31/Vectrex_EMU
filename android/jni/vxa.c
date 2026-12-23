@@ -973,6 +973,8 @@ JNIEXPORT jint JNICALL JF(ncats) (JNIEnv *e, jclass c) { (void) e; (void) c; ret
 JNIEXPORT jstring JNICALL JF(cat) (JNIEnv *e, jclass c, jint i, jint what) { (void) c; if (i < 0 || i >= vxa_ncat) return js (e, ""); return js (e, what == 0 ? vxa_cat[i].key : what == 1 ? vxa_cat[i].desc : vxa_cat[i].info); }
 /* (actions) */
 JNIEXPORT void JNICALL JF(load) (JNIEnv *e, jclass c, jstring p) { (void) c; JSTR (s, p); vxa_cmd_put (C_LOAD, 0, 0, 0, s); JREL (s, p); }
+extern void vx_app_names (const char *t);
+JNIEXPORT void JNICALL JF(names) (JNIEnv *e, jclass c, jstring p) { (void) c; JSTR (s, p); vx_app_names (s); JREL (s, p); }   /* (what game each file is, where its name does not say it: its overlay) */
 JNIEXPORT void JNICALL JF(act) (JNIEnv *e, jclass c, jint what, jdouble d) { (void) e; (void) c; vxa_cmd_put (what == 1 ? C_RESET : what == 2 ? C_EJECT : what == 3 ? C_POWER : C_TURN, 0, 0, d, NULL); }
 JNIEXPORT jstring JNICALL JF(game) (JNIEnv *e, jclass c) { (void) c; return js (e, vx_app_game ()); }
 JNIEXPORT jint JNICALL JF(state) (JNIEnv *e, jclass c, jboolean save, jint slot)

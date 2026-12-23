@@ -43,7 +43,7 @@ UIViewController *vxa_addhelp_vc (void)
 {
 	VXAbout *a = [VXAbout new]; a.pageTitle = @"What you can add";
 	a.pageParts = @[
-		@[ @"Your games", @"Vectrex games as .bin, .vec or .gam files, or a zip of them. Add files puts them in your games list (roms > Imported). Use your own copies." ],
+		@[ @"Your games", @"Vectrex games as .bin, .vec or .gam files, or a zip of them. Add files puts them in your games list (the roms folder). Use your own copies." ],
 		@[ @"UVMC2 games", @"Games for the Ultimate Vectrex Multicart 2: .um2 files, and UVP packages (.uvp) - a game with its music and data in one file, from the game's maker. Add files puts them with your games. A .uvp installs itself on the UVMC2's SD card when you start it." ],
 		@[ @"The UVMC2's SD card", @"Some UVMC2 games need files of their own on the cartridge's SD card: Doom needs DOOM1.WAD (the shareware Doom works) in a folder doom, Quake its pak0.pak in a folder quake, vector movies go in movies. A game that misses a file says which. Copy them with the Files app to: On My iPhone > " VX_APP_NAME @" > system > vectrex_emu > uvmc2. Have a real UVMC2? Its card's files can go there as they are." ],
 		@[ @"Speech", @"The speech cartridges (VecVox, VecVoice) need the speech chip's ROM: al2.bin, 2 KB, from the SP0256-AL2. Add files recognises it and puts it in place. Without it those games play without their voice." ],

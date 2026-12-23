@@ -32,17 +32,21 @@ import java.util.List;
 import java.util.Locale;
 
 final class Library extends LinearLayout implements Screens.Closing {
-	static final class Game { String name, path, kind; }
+	static final class Game { String name, path, kind, file, art, sum; }   /* (its name in the list: a known game's proper one, else its file's; file: the file's stem; art: the game for its artwork) */
 	static List<Game> scan (Main m)
 	{
 		List<Game> a = new ArrayList<> ();
 		for (File r : m.romRoots) walk (r, r, a, 0);
-		File px = new File (m.sysDir, "vectrex_emu/pitrex/pitrex.img"); if (px.exists ()) { Game g = new Game (); g.name = "PiTrex"; g.path = px.getAbsolutePath (); g.kind = "PiTrex"; a.add (g);
+		File px = new File (m.sysDir, "vectrex_emu/pitrex/pitrex.img"); if (px.exists ()) { Game g = new Game (); g.name = g.file = g.art = "PiTrex"; g.sum = ""; g.path = px.getAbsolutePath (); g.kind = "PiTrex"; a.add (g);
 			try { File th = new File (m.sysDir, "vectrex_emu/thumbs"); new File (th, "carts").mkdirs (); new File (th, "boxes").mkdirs (); VX.pitrexTiles (th.getAbsolutePath ()); } catch (Throwable t) { } }   /* (its cartridge and box) */
+		ArrayList<Game> u = new ArrayList<> (); java.util.Set<String> seen = new java.util.HashSet<> ();   /* (the same game in two folders: once - other contents under one name: both) */
+		java.util.Map<String, Integer> cnt = new java.util.HashMap<> ();
+		for (Game g : a) if (seen.add (g.file.toLowerCase (Locale.ROOT) + "|" + g.kind + "|" + g.sum)) { u.add (g); cnt.merge (g.name + "|" + g.kind, 1, Integer::sum); }
+		for (Game g : u) if (cnt.get (g.name + "|" + g.kind) > 1) g.name = g.file;   /* (two versions of a known game: each by its file's name) */
+		cnt.clear (); for (Game g : u) cnt.merge ((g.name + "|" + g.kind).toLowerCase (Locale.ROOT), 1, Integer::sum);
+		for (Game g : u) if (cnt.get ((g.name + "|" + g.kind).toLowerCase (Locale.ROOT)) > 1) { File d = new File (g.path).getParentFile (); if (d != null && !d.equals (Getter.roms (m))) g.name += " (" + d.getName () + ")"; }   /* (one file name in two folders: with its folder) */
 		/* (the PiTrex itself first, as in the PC's list - the owner, 2026-11-22; then by name) */
-		Collections.sort (a, (x, y) -> { boolean px_ = x.kind.equals ("PiTrex"), py_ = y.kind.equals ("PiTrex"); return px_ != py_ ? (px_ ? -1 : 1) : x.name.compareToIgnoreCase (y.name); });
-		ArrayList<Game> u = new ArrayList<> (); ArrayList<String> seen = new ArrayList<> ();   /* (the same game in two folders: once) */
-		for (Game g : a) { String k = g.name.toLowerCase (Locale.ROOT) + "|" + g.kind; if (!seen.contains (k)) { seen.add (k); u.add (g); } }
+		Collections.sort (u, (x, y) -> { boolean px_ = x.kind.equals ("PiTrex"), py_ = y.kind.equals ("PiTrex"); return px_ != py_ ? (px_ ? -1 : 1) : x.name.compareToIgnoreCase (y.name); });
 		return u;
 	}
 	static void walk (File root, File d, List<Game> a, int depth)
@@ -51,9 +55,10 @@ final class Library extends LinearLayout implements Screens.Closing {
 		for (File f : fs) { if (f.isDirectory ()) { walk (root, f, a, depth + 1); continue; }
 			String n = f.getName (), lo = n.toLowerCase (Locale.ROOT); int dot = lo.lastIndexOf ('.'); if (dot < 0) continue; String ext = lo.substring (dot + 1);
 			if (!ext.equals ("bin") && !ext.equals ("vec") && !ext.equals ("gam") && !ext.equals ("um2") && !ext.equals ("uvp") && !ext.equals ("v4e")) continue;
-			Game g = new Game (); g.name = n.substring (0, dot); g.path = f.getAbsolutePath ();
+			Game g = new Game (); g.file = n.substring (0, dot); g.path = f.getAbsolutePath ();
 			String rel = f.getAbsolutePath ().substring (root.getAbsolutePath ().length () + 1);
-			g.kind = ext.equals ("um2") || ext.equals ("uvp") ? "UVMC2" : rel.startsWith ("Tests/") ? "Tests" : "Games"; a.add (g); }
+			g.kind = ext.equals ("um2") || ext.equals ("uvp") ? "UVMC2" : rel.startsWith ("Tests/") ? "Tests" : "Games";
+			String[] id = Getter.ident (f); g.name = id[0] != null && g.kind.equals ("Games") ? id[0] : g.file; g.art = id[1] != null ? id[1] : g.file; g.sum = id[2]; a.add (g); }
 	}
 	static void show (Main m) { if (!m.stack.isEmpty () || !m.started) return; Main.log ("ui library opened"); m.push (new Library (m)); }
 
@@ -71,7 +76,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 		head.setPadding ((int) m.dp (16) + m.insL, (int) m.dp (8) + m.insTop, (int) m.dp (16) + m.insR, (int) m.dp (10));
 		LinearLayout row = new LinearLayout (m); row.setGravity (Gravity.CENTER_VERTICAL);
 		row.addView (m.text ("Games", 24, Main.HI, true), new LayoutParams (0, -2, 1));
-		{ TextView get = Screens.button (m, "GET GAMES", false); get.setTextSize (13); get.setContentDescription ("Get games & extras"); get.setOnClickListener (v -> { Screens.Panel g = Getter.show (m); g.onClose = () -> { all = scan (m); Main.log ("library: " + all.size () + " games (again)"); Library.this.search.setHint ("Search " + all.size () + " games"); cache.evictAll (); apply (); }; });   /* (the download page over the library, the games looked for again when it closes; top right, as the iOS app's - the owner, 2026-11-26) */
+		{ TextView get = Screens.button (m, "GET GAMES", false); get.setTextSize (13); get.setContentDescription ("Get games & extras"); get.setOnClickListener (v -> { Screens.Panel g = Getter.show (m); g.onClose = () -> { again (); Main.log ("library: " + all.size () + " games (again)"); }; });   /* (the download page over the library, the games looked for again when it closes; top right, as the iOS app's - the owner, 2026-11-26) */
 			LayoutParams gp = new LayoutParams (-2, (int) m.dp (44)); gp.rightMargin = (int) m.dp (8); row.addView (get, gp); }
 		TextView close = Screens.button (m, "✕", false); close.setContentDescription ("Close"); close.setOnClickListener (v -> m.pop ());
 		row.addView (close, new LayoutParams ((int) m.dp (48), (int) m.dp (44))); head.addView (row);
@@ -112,7 +117,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 		/* (the library itself holds the focus, not the search field - opened by touch the field took it, and a controller's
 		 *  keys went into it; the field takes keys once it is tapped) */
 		setFocusable (true); setFocusableInTouchMode (true); setDescendantFocusability (FOCUS_BEFORE_DESCENDANTS); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled (false);
-		post (() -> { requestFocus (); int cur = current (); if (cur >= 0) { sel = cur; adapter.notifyDataSetChanged (); grid.setSelection (Math.max (0, cur - Math.max (1, perRow ()))); } });   /* (opened at the game playing, selected) */
+		post (() -> { requestFocus (); if (Getter.lastAdded != null) { added (); return; } int cur = current (); if (cur >= 0) { sel = cur; adapter.notifyDataSetChanged (); grid.setSelection (Math.max (0, cur - Math.max (1, perRow ()))); } });   /* (opened at the game playing, selected) */
 	}
 	@Override public void closed () { cache.evictAll (); }
 	/* the keys and the pad (Input.java hands a controller's here as the arrows, Page Up / Down, Enter): the highlight -
@@ -169,6 +174,14 @@ final class Library extends LinearLayout implements Screens.Closing {
 		if (sel < first || sel > last || (last - first + 1 > 0 && (sel - first) / cols () >= Math.max (1, (last - first + 1) / cols ()) - 0)) grid.smoothScrollToPositionFromTop (sel, grid.getHeight () / 3, 120);
 		performHapticFeedback (android.view.HapticFeedbackConstants.CLOCK_TICK);
 	}
+	void again () { all = scan (m); search.setHint ("Search " + all.size () + " games"); cache.evictAll (); apply (); added (); }
+	/* (a game just added: the list at it, highlighted - in All when the filter or the search hides it) */
+	void added ()
+	{
+		String p = Getter.lastAdded; Getter.lastAdded = null; if (p == null) return;
+		for (int t = 0; t < 2; t++) { for (int i = 0; i < shown.size (); i++) if (shown.get (i).path.equals (p)) { sel = i; adapter.notifyDataSetChanged (); final int s0 = i; grid.post (() -> grid.setSelection (Math.max (0, s0 - cols ()))); return; }
+			filter = "All"; search.setText (""); apply (); }
+	}
 	int current () { String g = VX.game (); for (int i = 0; i < shown.size (); i++) if (shown.get (i).path.equals (g)) return i; return -1; }
 	void paintLooks () { String[] lv = { "carts", "boxes", "overlays" }; for (int i = 0; i < 3; i++) { boolean on = lv[i].equals (look ()); looks[i].setTextColor (on ? Main.HI2 : Main.FG2); looks[i].setBackground (on ? Main.round (Main.SEL, 0, m.dp (8)) : null); } }
 	void sizeLabel () { int k = perRow (); size.setText (k > 0 ? k + " PER ROW ▾" : "TITLES ONLY ▾"); }
@@ -187,7 +200,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 		String q = search.getText ().toString ().toLowerCase (Locale.ROOT); List<Game> r = new ArrayList<> ();
 		if (filter.equals ("Recent")) { for (String p : m.prefs.getString ("recent", "").split ("\n")) for (Game g : all) if (g.path.equals (p)) r.add (g); }
 		else for (Game g : all) if ((filter.equals ("All") && !g.kind.equals ("Tests")) || g.kind.equals (filter)) r.add (g);
-		if (!q.isEmpty ()) { List<Game> f = new ArrayList<> (); for (Game g : r) if (g.name.toLowerCase (Locale.ROOT).contains (q)) f.add (g); r = f; }
+		if (!q.isEmpty ()) { List<Game> f = new ArrayList<> (); for (Game g : r) if (g.name.toLowerCase (Locale.ROOT).contains (q) || g.file.toLowerCase (Locale.ROOT).contains (q)) f.add (g); r = f; }
 		/* (the highlight in the new list: the same game while it is in it, else the first - past the list's end button 4 and
 		 *  the stick did nothing) */
 		int ns = -1; if (keep != null) for (int i = 0; i < r.size (); i++) if (r.get (i).path.equals (keep)) { ns = i; break; }
@@ -210,14 +223,14 @@ final class Library extends LinearLayout implements Screens.Closing {
 	}
 	/* (n's picture in the look chosen, made at about px pixels wide - the tile's width on the screen, in a few steps, so
 	 *  another number a row or a turn of the screen finds most made already; never kept at its full size) */
-	Bitmap tile (String n, int px)
+	Bitmap tile (String file, String n, int px)   /* (file: the player's own pictures by the file's name first; n: the game) */
 	{
 		final int tw = VX.gensize (px);
-		String key = look () + "/" + tw + "/" + n; Bitmap b = cache.get (key); if (b != null) return b;
+		String key = look () + "/" + tw + "/" + file + "/" + n; Bitmap b = cache.get (key); if (b != null) return b;
 		File th = new File (m.sysDir, "vectrex_emu/thumbs"); String base = n.split (" \\(")[0];
 		String[] dirs = look ().equals ("boxes") ? new String[] { "boxes" } : look ().equals ("overlays") ? new String[] { "overlays", "" } : new String[] { "carts" };
 		final String art = look ().equals ("overlays") ? null : shipped (n);   /* (the box art's name for it: the full artwork set's pictures) */
-		final String[] names = art != null ? new String[] { n, base, art } : new String[] { n, base };
+		final String[] names = art != null ? new String[] { file, file.split (" \\(")[0], n, base, art } : new String[] { file, file.split (" \\(")[0], n, base };
 		for (String d : dirs) for (String nm : names) for (String x : EXT) { File f = new File (new File (th, d), nm + x);
 			if (f.exists ()) { try { b = bitmapOf (VX.genfit (f.getAbsolutePath (), tw), tw); } catch (Throwable t) { Main.log ("library: genfit " + t); }
 				if (b == null) { BitmapFactory.Options o = new BitmapFactory.Options (); o.inSampleSize = tw <= 420 ? 2 : 1; b = BitmapFactory.decodeFile (f.getAbsolutePath (), o); }
@@ -300,7 +313,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 			box = c.findViewWithTag ("b"); img = c.findViewWithTag ("i"); ph = c.findViewWithTag ("p");
 			int cols = Math.max (1, perRow ()); int w = (par.getWidth () - par.getPaddingLeft () - par.getPaddingRight () - (int) m.dp (12) * (cols - 1)) / cols;
 			LayoutParams bl = (LayoutParams) box.getLayoutParams (); int hh = (int) (Math.max (w, 50) * aspect ()); if (bl.height != hh) { bl.height = hh; box.setLayoutParams (bl); }
-			Bitmap b = tile (g.name, Math.max (w, 50)); img.setImageBitmap (b); ph.setText (b == null ? g.name.toUpperCase (Locale.ROOT) : "");
+			Bitmap b = tile (g.file, g.art, Math.max (w, 50)); img.setImageBitmap (b); ph.setText (b == null ? g.name.toUpperCase (Locale.ROOT) : "");
 			img.setScaleType (look ().equals ("overlays") ? ImageView.ScaleType.FIT_XY : ImageView.ScaleType.FIT_CENTER);
 			box.setBackground (b == null ? Main.round (Main.PANEL, on ? Main.HI2 : now ? Main.HI : Main.EDGE, m.dp (8)) : on || now ? Main.round (0, on ? Main.HI2 : Main.HI, m.dp (8)) : null);
 			box.setForeground (on ? Screens.ring (m, m.dp (8)) : null);

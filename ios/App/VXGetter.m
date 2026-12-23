@@ -61,7 +61,7 @@ static NSString *const VXG_HB[] = { @"Moon Lander", @"Nebula Commander", @"Thrus
 #define VXG_NGCE ((int) (sizeof VXG_GCE / sizeof VXG_GCE[0]))
 #define VXG_NHB ((int) (sizeof VXG_HB / sizeof VXG_HB[0]))
 static NSString *const VXG_SUMLIST[] = { @"a81c9e4ca6c68e42", @"3D Crazy Coaster", @"e3b8594d71d33cc9", @"3D Mine Storm", @"8988075388910d62", @"3D Narrow Escape",
-	@"eb76f860130f8cc8", @"Armor Attack", @"6efd76b38d603797", @"Bedlam", @"6e27b509020260e3", @"Berzerk", @"d4fd15ceed0d4eff", @"Blitz! Action Football",
+	@"eb76f860130f8cc8", @"Armor Attack", @"6efd76b38d603797", @"Bedlam", @"e4badd494ed54872", @"Berzerk", @"07952df0120da8f4", @"Blitz! Action Football", @"dbb0b378aacc2a18", @"Dark Tower (Proto)", @"d941cd07272ea246", @"Pole Position", @"21707811e544edae", @"Star Trek - The Motion Picture", @"6e27b509020260e3", @"Berzerk", @"d4fd15ceed0d4eff", @"Blitz! Action Football",
 	@"67f8513958c04e93", @"Clean Sweep", @"56a7f277bf09f944", @"Cosmic Chasm", @"fbfd58464d42986d", @"Dark Tower (Proto)", @"bc27411caba93e4d", @"Fortress of Narzod",
 	@"0406c13952fb0bd6", @"Heads-Up Action Soccer", @"a246f1d94a5b062b", @"HyperChase Auto Race", @"4318d453257b3599", @"Lunar Lander (Proto)",
 	@"05f56e708f752ca8", @"Mail Plane (Proto)", @"5f756a350f7c163f", @"Mine Storm", @"39dbec9632885095", @"Mine Storm II", @"b456780dfbb2a5ec", @"Mine Storm III (Proto)",
@@ -195,7 +195,7 @@ static BOOL vxz_each (NSData *z, vxz_cb cb)
 			if (lo + 30 > n || vxz32 (p + lo) != 0x04034b50) return nil;
 			const size_t ds = lo + 30 + vxz16 (p + lo + 26) + vxz16 (p + lo + 28); if (ds + csz > n) return nil;
 			if (meth == 0) return [NSData dataWithBytes:p + ds length:csz];
-			if (meth != 8) return nil;
+			if (meth != 8 || usz > (256u << 20)) return nil;
 			NSMutableData *o = [NSMutableData dataWithLength:usz ? usz : 1]; z_stream s; memset (&s, 0, sizeof s);
 			if (inflateInit2 (&s, -MAX_WBITS) != Z_OK) return nil;
 			s.next_in = (Bytef *) (p + ds); s.avail_in = (uInt) csz; s.next_out = o.mutableBytes; s.avail_out = (uInt) (usz ? usz : 1);
@@ -532,59 +532,135 @@ static int vxg_getitem (int k, void (^prog) (long long, long long), void (^say) 
 /* (what became of the files picked, said when all are done: names - one is named in the message, more are counted) */
 typedef enum { VXG_ADDED, VXG_REPLACED, VXG_SAME, VXG_NOTAGAME, VXG_UNREAD, VXG_UNSAVED, VXG_NRES } vxg_result;
 static NSMutableArray<NSString *> *vxg_res[VXG_NRES]; static NSMutableSet<NSString *> *vxg_wrote;
-static void vxg_res_start (void) { for (int i = 0; i < VXG_NRES; i++) vxg_res[i] = [NSMutableArray array]; vxg_wrote = [NSMutableSet set]; }
+static NSMutableArray<NSArray *> *vxg_ask;
+static void vxg_res_start (void) { for (int i = 0; i < VXG_NRES; i++) vxg_res[i] = [NSMutableArray array]; vxg_wrote = [NSMutableSet set]; vxg_ask = [NSMutableArray array]; }
 static NSString *vxg_res_text (int other)
 {
 	NSMutableArray *o = [NSMutableArray array]; const unsigned long n = vxg_res[VXG_ADDED].count;
-	if (n) [o addObject:[NSString stringWithFormat:@"%lu %@ added", n, n == 1 ? @"game" : @"games"]];
+	if (n) [o addObject:n == 1 ? [@"Added: " stringByAppendingString:vxg_res[VXG_ADDED][0]] : [NSString stringWithFormat:@"%lu games added", n]];
 	if (other > 0) [o addObject:[NSString stringWithFormat:@"%d other %@ added", other, other == 1 ? @"file" : @"files"]];
-	NSString *const one[] = { nil, @"Replaced", @"Already in the app", @"Not a Vectrex file", @"Could not be read", @"Could not be saved" };
-	NSString *const many[] = { nil, @"replaced", @"already in the app", @"not Vectrex files", @"could not be read", @"could not be saved" };
+	NSString *const few[] = { nil, @"Replaced", @"Already in the app", @"Not a Vectrex game", @"Could not be read", @"Could not be saved" };   /* (up to three by name) */
+	NSString *const many[] = { nil, @"replaced", @"already in the app", @"not Vectrex games", @"could not be read", @"could not be saved" };
 	for (int i = VXG_REPLACED; i < VXG_NRES; i++) { const unsigned long k = vxg_res[i].count;
-		if (k) [o addObject:k == 1 ? [NSString stringWithFormat:@"%@: %@", one[i], vxg_res[i][0]] : [NSString stringWithFormat:@"%lu %@", k, many[i]]]; }
-	return o.count ? [o componentsJoinedByString:@"\n"] : @"Nothing added";
+		if (k) [o addObject:k <= 3 ? [NSString stringWithFormat:@"%@: %@", few[i], [vxg_res[i] componentsJoinedByString:@", "]] : [NSString stringWithFormat:@"%lu %@", k, many[i]]]; }
+	return o.count ? [o componentsJoinedByString:@"\n"] : vxg_ask.count ? @"" : @"Nothing added";
 }
-/* a file written into roms/Imported: the same bytes under that name - already there; other bytes - the new one replaces
- * the old (a new build of a game), but never a file of the same pick (a zip with two of one name: the second is numbered) */
-static void vxg_put (NSString *file, NSData *d)
+NSString *vxg_lastadded;                             /* (the game added last, its path: the library opens at it) */
+/* (vxg_ask, above: names taken by other contents, @[ file, bytes ] - the player asked: replace or keep both) */
+enum { VXG_ASK, VXG_REPLACE, VXG_KEEP };
+/* (a file's name in a folder as it is there, big or small letters alike - the phone tells them apart, people do not; else as given) */
+static NSString *vxg_there (NSString *dir, NSString *file)
 {
-	NSString *dir = [vxg_roms () stringByAppendingPathComponent:@"Imported"], *out = [dir stringByAppendingPathComponent:file], *stem = vxg_stem (file);
-	for (int k = 2; [vxg_wrote containsObject:out.lowercaseString] && k < 1000; k++) {
-		if ([vxg_map (out) isEqualToData:d]) { [vxg_res[VXG_SAME] addObject:stem]; return; }
-		stem = [NSString stringWithFormat:@"%@ (%d)", vxg_stem (file), k]; out = [dir stringByAppendingPathComponent:[stem stringByAppendingPathExtension:file.pathExtension]]; }
-	const BOOL was = [NSFileManager.defaultManager fileExistsAtPath:out]; NSData *old = was ? [NSData dataWithContentsOfFile:out] : nil;
+	NSString *p = [dir stringByAppendingPathComponent:file]; if ([NSFileManager.defaultManager fileExistsAtPath:p]) return p;
+	for (NSString *n in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) if ([n caseInsensitiveCompare:file] == NSOrderedSame) return [dir stringByAppendingPathComponent:n];
+	return p;
+}
+/* a file written into roms under its own name: the same bytes under that name - already there; other bytes - asked (how:
+ * the answer), but a game that comes with the app always kept beside (an update of the app writes its own again). Two
+ * files of one name in the same pick: both kept, the second with its folder's name (from) or a number */
+static void vxg_put (NSString *file, NSData *d, int how, NSString *from)
+{
+	NSFileManager *fm = NSFileManager.defaultManager; NSString *dir = vxg_roms (), *out = vxg_there (dir, file), *stem = vxg_stem (file);
+	BOOL was = [fm fileExistsAtPath:out]; NSData *old = was ? [NSData dataWithContentsOfFile:out] : nil;
 	if (was && [old isEqualToData:d]) { [vxg_res[VXG_SAME] addObject:stem]; return; }
+	const BOOL mine = [vxg_wrote containsObject:out.lowercaseString];
+	if ([fm fileExistsAtPath:vxg_there ([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"Base/roms"], file)]) how = VXG_KEEP;
+	if (was && !mine && how == VXG_ASK) { [vxg_ask addObject:@[ file, [NSData dataWithBytes:d.bytes length:d.length] ]]; return; }
+	if (was && (mine || how == VXG_KEEP)) for (int k = from.length ? 1 : 2; was; k++) {
+		stem = [NSString stringWithFormat:@"%@ (%@)", vxg_stem (file), k == 1 ? from : [@(k) stringValue]]; out = vxg_there (dir, [stem stringByAppendingPathExtension:file.pathExtension]); was = [fm fileExistsAtPath:out]; old = nil;
+		if (was && [[NSData dataWithContentsOfFile:out] isEqualToData:d]) { [vxg_res[VXG_SAME] addObject:stem]; return; } }
 	if (!vxg_write (out, d)) { ulog ([NSString stringWithFormat:@"add: %@ - not saved", file]); [vxg_res[VXG_UNSAVED] addObject:stem]; return; }
-	if (old) { [vxg_ownsums removeObjectForKey:vxg_sha1 (old.bytes, old.length)]; [vxg_ownsums removeObjectForKey:vxg_sha1 (old.bytes, vxg_trimmed (old))]; }   /* (gone: picked again it counts as new) */
-	vxg_ownsums[vxg_sha1 (d.bytes, d.length)] = stem;
+	if (old) {                                        /* (a flash save made before the core noted its build: the old one's - the core then sets it aside) */
+		NSString *sv = [[[vxa_docs () stringByAppendingPathComponent:@"saves"] stringByAppendingPathComponent:out.lastPathComponent] stringByAppendingString:@".sav"], *sid = [sv stringByAppendingString:@".id"];
+		if ([fm fileExistsAtPath:sv] && ![fm fileExistsAtPath:sid]) [[NSString stringWithFormat:@"%08lx\n", (unsigned long) crc32 (0, old.bytes, (uInt) old.length)] writeToFile:sid atomically:YES encoding:NSASCIIStringEncoding error:nil];
+		[vxg_ownsums removeObjectForKey:vxg_sha1 (old.bytes, old.length)]; [vxg_ownsums removeObjectForKey:vxg_sha1 (old.bytes, vxg_trimmed (old))]; }   /* (gone: picked again it counts as new) */
+	vxg_ownsums[vxg_sha1 (d.bytes, d.length)] = stem; vxg_lastadded = out;
 	[vxg_wrote addObject:out.lowercaseString]; [vxg_res[was ? VXG_REPLACED : VXG_ADDED] addObject:stem];
 }
-/* a game file (named ours when known, else as it was), or a zip of them, into roms/Imported; a UVMC2 game (.um2) or a
- * Vec4ever file (.v4e) as it is */
-static void vxg_importone (NSString *path, NSData *d)
+/* (a Vectrex cartridge, by its contents: "g GCE" at its start - the BIOS runs nothing without it - or at the start of a bank) */
+static BOOL vxg_isgame (NSData *d)
 {
-	NSString *s = vxg_stem (path);
-	if (!d.length || d.length > (1 << 20)) { [vxg_res[VXG_NOTAGAME] addObject:path.lastPathComponent]; return; }
-	NSString *known = vxg_sums[vxg_fp (d)], *gn = vxg_gamename (s), *hn = vxg_hbname (s);
-	NSString *n = known ?: (gn && [vxg_known.allValues containsObject:gn] ? gn : hn ?: s);
-	NSString *there = vxg_ownsums[vxg_sha1 (d.bytes, d.length)]; if (there) { [vxg_res[VXG_SAME] addObject:there]; return; }
-	NSString *(^file) (NSString *) = ^NSString * (NSString *x) { return [vxg_rep (x, @"[\\\\/:*?\"<>|]", @"_", NO) stringByAppendingString:@".bin"]; };
-	/* (our name taken by another version of the game: this one keeps the name it came with) */
-	if ([NSFileManager.defaultManager fileExistsAtPath:[[vxg_roms () stringByAppendingPathComponent:@"Imported"] stringByAppendingPathComponent:file (n)]]) n = s;
-	vxg_put (file (n), d);
+	const char *p = d.bytes; if (d.length > (1 << 20)) return NO;
+	for (size_t o = 0; o + 5 <= d.length; o += 0x1000) if (!memcmp (p + o, "g GCE", 5)) return YES;
+	return NO;
 }
-static void vxg_importgames (NSString *name, NSData *d, int depth)
+/* (the Vectrex's BIOS, 4 or 8 KB: its last two bytes, where the 6809 starts - $F000) */
+static BOOL vxg_isbios (NSData *d) { const unsigned char *p = d.bytes; const size_t n = d.length; return (n == 4096 || n == 8192) && p[n - 2] == 0xf0 && p[n - 1] == 0; }
+static BOOL vxg_special (NSString *n) { return [@[ @"um2", @"uvp", @"v4e" ] containsObject:n.pathExtension.lowercaseString]; }
+/* a game file, or a zip of them, into roms - each with the name it came with (the owner, 2026-12-23: a developer's
+ * versions of a game side by side; the library shows a known game's proper name). from: the folder or zip it was in */
+static void vxg_importgames (NSString *name, NSData *d, int depth, NSString *from)
 {
-	NSString *e = name.pathExtension.lowercaseString;
-	if ([e isEqualToString:@"um2"] || [e isEqualToString:@"uvp"] || [e isEqualToString:@"v4e"]) { vxg_put (name.lastPathComponent, d); return; }   /* (as it is: a UVMC2 game, a
-	                                                                                             UVMC2 game's package (a zip: not opened - the core installs it), a Vec4ever file) */
+	NSString *l = name.lastPathComponent;
+	if (!d.length) { [vxg_res[VXG_UNREAD] addObject:l]; return; }
+	if ([l.pathExtension.lowercaseString isEqualToString:@"txt"]) { NSString *in = l.stringByDeletingPathExtension; if (vxg_special (in) || vxg_romext (in)) l = in; }   /* (game.bin.txt: sent through a chat) */
+	NSString *e = l.pathExtension.lowercaseString;
+	if (vxg_special (l)) { vxg_put (l, d, VXG_ASK, from); return; }   /* (as it is: a UVMC2 game, a UVMC2 game's package (a zip: not opened - the core installs it), a Vec4ever file) */
 	if (vxg_iszip (d)) { __block int n = 0;
-		vxz_each (d, ^(NSString *en, NSData *(^read) (void), BOOL *stop) { (void) stop; NSString *x = en.pathExtension.lowercaseString;
-			if (([x isEqualToString:@"zip"] && depth < 2) || vxg_romext (en) || [x isEqualToString:@"um2"] || [x isEqualToString:@"uvp"] || [x isEqualToString:@"v4e"]) {
-				n++; NSData *b = read (); if (b) vxg_importgames (en, b, depth + 1); else [vxg_res[VXG_UNREAD] addObject:en.lastPathComponent]; } });
-		if (!n) [vxg_res[VXG_NOTAGAME] addObject:name.lastPathComponent];
+		const BOOL ok = vxz_each (d, ^(NSString *en, NSData *(^read) (void), BOOL *stop) { (void) stop;
+			if ([en.lastPathComponent hasPrefix:@"."] || [en.lowercaseString hasPrefix:@"__macosx/"]) return;   /* (a Mac's zip: its hidden halves of the files) */
+			if (!([en.pathExtension.lowercaseString isEqualToString:@"zip"] && depth < 2) && !vxg_romext (en) && !vxg_special (en)) return;
+			n++; NSData *b = read (); NSString *dir = en.stringByDeletingLastPathComponent.lastPathComponent;
+			if (b) vxg_importgames (en, b, depth + 1, dir.length ? dir : depth > 0 ? vxg_stem (l) : @""); else [vxg_res[VXG_UNREAD] addObject:en.lastPathComponent]; });
+		if (!ok) [vxg_res[VXG_UNREAD] addObject:l]; else if (!n) [vxg_res[VXG_NOTAGAME] addObject:l];
 		return; }
-	if (vxg_romext (name)) vxg_importone (name, d); else [vxg_res[VXG_NOTAGAME] addObject:name.lastPathComponent];
+	if ([@[ @"7z", @"rar", @"gz", @"tar", @"xz", @"bz2" ] containsObject:e]) { [vxg_res[VXG_NOTAGAME] addObject:[l stringByAppendingString:@" (unpack it first)"]]; return; }
+	if (vxg_isbios (d)) { [vxg_res[VXG_SAME] addObject:@"the BIOS"]; return; }
+	if (!vxg_isgame (d)) { [vxg_res[VXG_NOTAGAME] addObject:l]; return; }
+	NSString *there = vxg_ownsums[vxg_sha1 (d.bytes, d.length)]; if (there) { [vxg_res[VXG_SAME] addObject:vxg_sums[vxg_fp (d)] ?: there]; return; }
+	NSString *f = vxg_rep (l, @"[\\\\:*?\"<>|]", @"_", NO); if (![@[ @"bin", @"vec", @"gam" ] containsObject:e]) f = [vxg_stem (f) stringByAppendingPathExtension:@"bin"];   /* (a game by its contents, whatever its ending: the library lists .bin) */
+	vxg_put (f, d, VXG_ASK, from);
+}
+/* ------------------------------------------------------------ what game a file is */
+/* (a title without what a developer puts after it: v1.2, _1.3b, beta 2, build 12, a date) */
+static NSString *vxg_title (NSString *s)
+{
+	NSString *t = vxg_rep (s, @"\\s*[\\(\\[][^\\)\\]]*[\\)\\]]", @"", NO); for (int i = 0; i < 3; i++) t = vxg_rep (t, @"[\\s_\\-.]+(?:(?:v|ver|version|rev|build|beta|alpha|rc|r|b)[\\s_.\\-]*\\d+(?:[._]\\d+)*[a-z]?|\\d+(?:[._]\\d+)+[a-z]?|\\d{8}|\\d{6}|(?:beta|alpha|wip|old|final|fixed|fix)\\d*)$", @"", YES);
+	return [[t stringByReplacingOccurrencesOfString:@"_" withString:@" "] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+}
+/* @[ its name when its contents are a known game's (else @""), the game for its artwork (known by its contents, else by its
+ * title; else @"") ] - read once, again when it changes */
+NSArray<NSString *> *vxg_ident (NSString *path)
+{
+	vxg_init (); static NSMutableDictionary<NSString *, NSArray *> *seen; static dispatch_once_t once; dispatch_once (&once, ^{ seen = [NSMutableDictionary dictionary]; });
+	NSDictionary *at = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil]; const unsigned long long len = at.fileSize;
+	NSString *key = [NSString stringWithFormat:@"%llu/%f", len, at.fileModificationDate.timeIntervalSince1970];
+	@synchronized (seen) { NSArray *c = seen[path]; if (c && [c[0] isEqualToString:key]) return c[1]; }
+	NSString *s = vxg_stem (path), *known = nil;
+	if (vxg_romext (path) && len > 0 && len <= (1 << 20)) { NSData *d = [NSData dataWithContentsOfFile:path]; if (d) known = vxg_sums[vxg_fp (d)]; }
+	NSString *g = vxg_gamename (s), *art = known ?: (g && [vxg_known.allValues containsObject:g] ? g : vxg_hbname (s));
+	if (!art) { NSString *t = vxg_title (s); art = vxg_known[vxg_key (t)] ?: vxg_hbname (t); if (!art && t.length && ![t isEqualToString:s]) art = t; }   /* ("Thrust v1.3": Thrust's box and overlay) */
+	NSArray *r = @[ known ?: @"", art ?: @"" ]; @synchronized (seen) { seen[path] = @[ key, r ]; } return r;
+}
+/* (what game each file is, for the core: the overlay of a file whose name does not say it - one: only that file, at the start) */
+void vxg_names (NSString *one)
+{
+	extern void vx_app_names (const char *t); NSMutableString *o = [NSMutableString string];
+	for (NSString *f in one ? @[ one ] : vxg_romfiles ()) { NSString *s = vxg_stem (f), *a = vxg_ident (f)[1]; if (a.length && ![a isEqualToString:s]) [o appendFormat:@"%@\t%@\n", s, a]; }
+	vx_app_names (o.UTF8String);
+}
+/* (up to 2.0.5 the player's own games went into roms/Imported: out of it, once - the owner, 2026-12-23: nobody found them
+ *  there. The same file in both: one kept; another one of that name: numbered. The last game and the recent ones follow) */
+void vxg_unimport (void)
+{
+	NSFileManager *fm = NSFileManager.defaultManager; NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
+	NSString *roms = vxg_roms (), *dir = [roms stringByAppendingPathComponent:@"Imported"]; BOOL isdir = NO;
+	if (![fm fileExistsAtPath:dir isDirectory:&isdir] || !isdir) return;
+	NSString *last = [u stringForKey:@"lastGame"]; NSMutableArray *rec = [([u arrayForKey:@"recent"] ?: @[]) mutableCopy]; int n = 0;
+	for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+		NSString *from = [dir stringByAppendingPathComponent:name], *to = [roms stringByAppendingPathComponent:name]; BOOL sub = NO, same = NO;
+		if ([name isEqualToString:@".DS_Store"]) { [fm removeItemAtPath:from error:nil]; continue; }
+		if (![fm fileExistsAtPath:from isDirectory:&sub]) continue;
+		if (sub) { if (![fm fileExistsAtPath:to]) [fm moveItemAtPath:from toPath:to error:nil]; continue; }
+		for (int k = 2; [fm fileExistsAtPath:to] && !(same = [fm contentsEqualAtPath:from andPath:to]); k++) {
+			NSString *s = [NSString stringWithFormat:@"%@ (%d)", vxg_stem (name), k]; to = [roms stringByAppendingPathComponent:name.pathExtension.length ? [s stringByAppendingPathExtension:name.pathExtension] : s]; }
+		if (same ? ![fm removeItemAtPath:from error:nil] : ![fm moveItemAtPath:from toPath:to error:nil]) { ulog ([NSString stringWithFormat:@"imported: %@ not moved", name]); continue; }
+		n++; NSString *tail = [@"roms/Imported/" stringByAppendingString:name];
+		if ([last isEqualToString:tail]) last = [@"roms/" stringByAppendingString:to.lastPathComponent];
+		for (NSUInteger i = 0; i < rec.count; i++) if ([rec[i] hasSuffix:[@"/" stringByAppendingString:tail]]) rec[i] = to; }
+	if (n) { if (last) [u setObject:last forKey:@"lastGame"]; [u setObject:rec forKey:@"recent"]; }
+	const BOOL empty = ![fm contentsOfDirectoryAtPath:dir error:nil].count; if (empty) [fm removeItemAtPath:dir error:nil];
+	ulog ([NSString stringWithFormat:@"imported: %d games moved into roms%@", n, empty ? @"" : @" (the folder is not empty)"]);
 }
 
 /* ------------------------------------------------------------ the screen */
@@ -629,7 +705,34 @@ static void vxg_catalog_refresh (void (^done) (void))
 @interface VXGetterVC : UITableViewController <UIDocumentPickerDelegate>
 @property (nonatomic, copy) void (^onClose) (void);
 @end
+@interface VXGetterVC (Says)
+- (void) toast:(NSString *)s;
+- (void) again;
+@end
+static VXGetterVC *vxg_open (VXGetterVC *g) { return g.navigationController.presentingViewController ? g : nil; }   /* (the page, while it is on the screen) */
+static void vxg_say (VXGetterVC *g, NSString *s) { if (g) [g toast:s]; else vxa_toast_ext ([s stringByReplacingOccurrencesOfString:@"\n" withString:@", "]); }
+/* the names taken: replace the old ones, or keep both - closed: nothing done with them */
+static void vxg_asksame (VXGetterVC *page, NSArray<NSArray *> *q, int tries)
+{
+	UIViewController *vc = page; if (!vc) for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) if ([sc isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *) sc).windows) if (w.isKeyWindow) vc = w.rootViewController;
+	if (!vc) return;
+	/* (Files still closing: iOS drops a screen put up meanwhile - once it has gone) */
+	UIViewController *top = vc; while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
+	if ((top.presentedViewController || top.navigationController.presentedViewController || [top isKindOfClass:UIDocumentPickerViewController.class]) && tries < 40) {
+		__weak VXGetterVC *wp = page; dispatch_after (dispatch_time (DISPATCH_TIME_NOW, (int64_t) (0.15 * NSEC_PER_SEC)), dispatch_get_main_queue (), ^{ vxg_asksame (vxg_open (wp), q, tries + 1); }); return; }
+	NSMutableArray *l = [NSMutableArray array]; for (NSArray *f in q) [l addObject:vxg_stem (f[0])];
+	NSString *names = [l componentsJoinedByString:@", "]; const BOOL one = q.count == 1; __weak VXGetterVC *ws = page;
+	void (^go) (int) = ^(int how) { dispatch_async (dispatch_get_global_queue (QOS_CLASS_USER_INITIATED, 0), ^{ NSString *r = nil;
+		@synchronized (vxg_lock) { vxg_owned (); vxg_res_start (); for (NSArray *f in q) vxg_put (f[0], f[1], how, @""); r = vxg_res_text (0); }
+		vxg_names (nil); ulog ([NSString stringWithFormat:@"add: %@", [r stringByReplacingOccurrencesOfString:@"\n" withString:@", "]]);
+		dispatch_async (dispatch_get_main_queue (), ^{ VXGetterVC *g = vxg_open (ws); [g again]; vxg_say (g, r); if (!g) [NSNotificationCenter.defaultCenter postNotificationName:@"vxg.added" object:nil]; }); }); };
+	vxa_prompt (vc, @"Same file name", nil, one ? [NSString stringWithFormat:@"%@ is already in the app, with different contents.", names]
+			: [NSString stringWithFormat:@"%lu files have the name of a game already in the app, with different contents: %@.", (unsigned long) q.count, names], nil, nil, NO, @[
+			@[ @"Replace", one ? @"The one in the app is overwritten" : @"The ones in the app are overwritten", VXGO (^(NSString *x) { (void) x; go (VXG_REPLACE); }) ],
+			@[ @"Keep both", one ? @"The new one is added with a number after its name" : @"The new ones are added with a number after their names", VXGO (^(NSString *x) { (void) x; go (VXG_KEEP); }) ] ], nil, nil);
+}
 @implementation VXGetterVC { NSSet *_have; BOOL _closed; }
+- (void) again { _have = vxg_present (); [self.tableView reloadData]; }
 - (void) viewDidLoad
 {
 	[super viewDidLoad]; self.title = @"Get games & extras"; self.tableView.backgroundColor = VX_BG; self.tableView.separatorColor = VX_EDGE;
@@ -742,17 +845,19 @@ static UIView *vxg_tick (void)
 	[self toast:[NSString stringWithFormat:@"Adding %lu %@", (unsigned long) urls.count, urls.count == 1 ? @"file..." : @"files..."]];
 	__weak VXGetterVC *ws = self;
 	dispatch_async (dispatch_get_global_queue (QOS_CLASS_USER_INITIATED, 0), ^{
-		vxg_init (); int other = 0; NSString *r = nil;
+		vxg_init (); int other = 0; NSString *r = nil; NSArray *q = nil;
 		@synchronized (vxg_lock) { vxg_owned (); vxg_res_start ();
 			for (NSURL *u in urls) { @autoreleasepool {
 				NSString *name = u.lastPathComponent; NSData *d = vxg_map (u.path); if (!d) { ulog ([NSString stringWithFormat:@"add: %@ - not read", name]); [vxg_res[VXG_UNREAD] addObject:name]; continue; }
 				if (vxg_iszip (d) && vxg_is_pitrex (d)) { const int k = vxg_unpackpitrex (u.path); if (k) other += k; else [vxg_res[VXG_SAME] addObject:@"the PiTrex SD card"]; continue; }   /* (a PiTrex SD card) */
 				if (d.length == 2048 && [vxg_file_sha256 (u.path) isEqualToString:VXG_SPEECH_SHA]) { const int k = vxg_place (3, @"al2.bin", d); if (k) other += k; else [vxg_res[VXG_SAME] addObject:@"the speech ROM"]; continue; }
 				if (d.length > (64u << 20)) { [vxg_res[VXG_NOTAGAME] addObject:name]; continue; }
-				vxg_importgames (name, d, 0); } }
-			r = vxg_res_text (other); }
+				vxg_importgames (name, d, 0, @""); } }
+			r = vxg_res_text (other); q = [vxg_ask copy]; }
+		vxg_names (nil);
 		ulog ([NSString stringWithFormat:@"add: %@", [r stringByReplacingOccurrencesOfString:@"\n" withString:@", "]]);
-		dispatch_async (dispatch_get_main_queue (), ^{ VXGetterVC *g = ws; if (!g) return; g->_have = vxg_present (); [g.tableView reloadData]; [g toast:r]; }); });
+		dispatch_async (dispatch_get_main_queue (), ^{ VXGetterVC *g = vxg_open (ws); [g again];
+			if (r.length) vxg_say (g, r); if (q.count) vxg_asksame (g, q, 0); if (!g) [NSNotificationCenter.defaultCenter postNotificationName:@"vxg.added" object:nil]; }); });
 }
 @end
 

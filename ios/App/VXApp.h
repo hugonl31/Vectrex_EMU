@@ -111,6 +111,9 @@ UIColor *vx_rgba (double r, double g, double b, double a);
 + (void) showGetterFrom:(UIViewController *)vc then:(void (^) (void))then;   /* (then: once it is closed) */
 + (int) getterGames;                                            /* (the original games here) */
 @end
+extern NSString *vxg_lastadded;                                /* (the game added last by Add files, its path: the library opens at it) */
+NSArray<NSString *> *vxg_ident (NSString *path);              /* (a game file: its proper name when its contents are known, the game for its artwork; @"": none) */
+void vxg_names (NSString *one), vxg_unimport (void);
 int vxg_any_busy (void);                                        /* (a download of it still running) */
 /* the app's own prompt (VXUI.m, as the Android app's panels - no iOS alerts): a title, a header, the text, a field to type
  * in (its placeholder; nil: none), the choices - each @[ title, note, VXGO (^(NSString *typed) { ... }) ] (NSNull: a line

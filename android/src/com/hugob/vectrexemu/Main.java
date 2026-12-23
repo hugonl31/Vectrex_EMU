@@ -361,10 +361,11 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	}
 	void startCore ()
 	{
-		if (started) return; started = true; findContent (); Pack.retire (this); showBar ();   /* (the bar hiding itself: shown a while at the start) */
+		if (started) return; started = true; findContent (); Getter.unImport (this); Pack.retire (this); showBar ();   /* (the bar hiding itself: shown a while at the start) */
 		String g = prefs.getString ("lastGame", "");
 		if (g.isEmpty () || !new File (g).isFile ()) { if (!g.isEmpty ()) log ("the last game is gone: " + g); g = firstGame (); }
 		log ("starting with " + g);
+		Getter.names (java.util.Collections.singletonList (new File (g))); new Thread (() -> Getter.names (this), "names").start ();   /* (what game each file is: this one first, the start does not wait for all) */
 		h.postDelayed (this::noGameGetter, 2500);
 		VX.start (sysDir.getAbsolutePath (), savesDir.getAbsolutePath (), g, defaults ());
 		tuneWait (System.currentTimeMillis ());           /* (the start screen stays while the first start tunes this device) */
@@ -807,7 +808,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	void toast (String s, double secs)
 	{
 		log ("toast: " + s);
-		TextView t = text ("  " + s.replace ("\n", "  \n  ") + "  ", 14, HI, true); t.setGravity (Gravity.CENTER); t.setMaxLines (6); t.setPadding ((int) dp (12), (int) dp (7), (int) dp (12), (int) dp (7));
+		TextView t = text ("  " + s.replace ("\n", "  \n  ") + "  ", 14, HI, true); t.setGravity (Gravity.CENTER); t.setMaxLines (10); t.setPadding ((int) dp (12), (int) dp (7), (int) dp (12), (int) dp (7));
 		t.setBackground (round (0xf20b1511, EDGE2, dp (10)));
 		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams (-2, -2); lp.bottomMargin = (int) dp (6); lp.leftMargin = lp.rightMargin = (int) dp (20);
 		toasts.bringToFront ();   /* (over any open screen: a chat line came while a menu was open, under it) */

@@ -579,7 +579,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 @end
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-@interface VXLibrary : UIViewController <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UITextFieldDelegate, UIDocumentPickerDelegate>
+@interface VXLibrary : UIViewController <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UITextFieldDelegate>
 @end
 @implementation VXLibrary { UICollectionView *_cv; UITextField *_search; UIStackView *_chips; NSArray<NSDictionary *> *_all, *_shown; NSString *_filter; UISegmentedControl *_look;
 	UIButton *_size; NSInteger _sel; BOOL _atCur, _ready; CADisplayLink *_pad; uint32_t _padPrev; double _padNext; }
@@ -591,14 +591,15 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 + (NSString *) look { return [NSUserDefaults.standardUserDefaults stringForKey:@"lib.look"] ?: @"boxes"; }   /* (the default: the boxes - the owner, 2026-11-19) */
 + (CGFloat) aspect { NSString *l = [self look]; return [l isEqualToString:@"carts"] ? 0.96 : [l isEqualToString:@"boxes"] ? 1.39 : 207.0 / 162; }
 /* (n's picture in the look chosen, made at about px pixels wide - the tile's width on the screen, a few steps) */
-+ (UIImage *) tileFor:(NSString *)n px:(int)px
++ (UIImage *) tileFor:(NSString *)n file:(NSString *)file px:(int)px   /* (n: the game; file: the player's own pictures by the file's name first) */
 {
 	const int tw = vx_genart_size (px);
 	NSString *th = [vxa_docs () stringByAppendingPathComponent:@"system/vectrex_emu/thumbs"], *base = [n componentsSeparatedByString:@" ("].firstObject;
 	/* (each look its own pictures only - no mixing (the owner: carts, boxes and overlays mixed); none: the name's tile) */
 	NSArray *dirs = [[self look] isEqualToString:@"boxes"] ? @[ @"boxes" ] : [[self look] isEqualToString:@"overlays"] ? @[ @"overlays", @"" ] : @[ @"carts" ];
 	NSString *sh = [[self look] isEqualToString:@"overlays"] ? nil : [self shippedFor:n];   /* (the box art's name for it: the full artwork set's pictures) */
-	NSArray *names = sh ? @[ n, base, sh ] : @[ n, base ];
+	NSString *fb = [file componentsSeparatedByString:@" ("].firstObject;
+	NSArray *names = sh ? @[ file, fb, n, base, sh ] : @[ file, fb, n, base ];
 	for (NSString *d in dirs) for (NSString *nm in names) for (NSString *x in @[ @"png", @"jpg" ]) {
 		NSString *p = [[th stringByAppendingPathComponent:d] stringByAppendingPathComponent:[nm stringByAppendingPathExtension:x]];
 		if ([NSFileManager.defaultManager fileExistsAtPath:p]) { UIImage *im = [self fileTileFor:p w:tw]; if (im) return im; } }
@@ -678,34 +679,35 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	for (NSString *rel in [NSFileManager.defaultManager enumeratorAtPath:roms]) {
 		if (![ext containsObject:rel.pathExtension.lowercaseString]) continue;
 		NSString *kind = [@[ @"um2", @"uvp" ] containsObject:rel.pathExtension.lowercaseString] ? @"UVMC2" : [rel hasPrefix:@"Tests/"] ? @"Tests" : @"Games";
-		[a addObject:@{ @"name": rel.lastPathComponent.stringByDeletingPathExtension, @"path": [roms stringByAppendingPathComponent:rel], @"kind": kind }]; }
+		NSString *path = [roms stringByAppendingPathComponent:rel], *file = rel.lastPathComponent.stringByDeletingPathExtension; NSArray<NSString *> *id2 = vxg_ident (path);
+		/* (name: a known game's proper one, else its file's; file: the file's; art: the game for its artwork) */
+		[a addObject:@{ @"name": id2[0].length && [kind isEqualToString:@"Games"] ? id2[0] : file, @"file": file, @"art": id2[1].length ? id2[1] : file, @"path": path, @"kind": kind }]; }
+	NSCountedSet *cnt = [NSCountedSet set]; for (NSDictionary *g in a) [cnt addObject:[g[@"name"] stringByAppendingString:g[@"kind"]]];
+	for (NSUInteger i = 0; i < a.count; i++) if ([cnt countForObject:[a[i][@"name"] stringByAppendingString:a[i][@"kind"]]] > 1) {   /* (two versions of a known game: each by its file's name) */
+		NSMutableDictionary *g = [a[i] mutableCopy]; g[@"name"] = g[@"file"]; a[i] = g; }
+	cnt = [NSCountedSet set]; for (NSDictionary *g in a) [cnt addObject:[g[@"name"] stringByAppendingString:g[@"kind"]].lowercaseString];
+	for (NSUInteger i = 0; i < a.count; i++) { NSString *dir = [a[i][@"path"] stringByDeletingLastPathComponent];   /* (one file name in two folders: with its folder) */
+		if ([cnt countForObject:[a[i][@"name"] stringByAppendingString:a[i][@"kind"]].lowercaseString] > 1 && ![dir isEqualToString:roms]) {
+			NSMutableDictionary *g = [a[i] mutableCopy]; g[@"name"] = [NSString stringWithFormat:@"%@ (%@)", g[@"name"], dir.lastPathComponent]; a[i] = g; } }
 	NSString *px = [vxa_docs () stringByAppendingPathComponent:@"system/vectrex_emu/pitrex/pitrex.img"];
-	if ([NSFileManager.defaultManager fileExistsAtPath:px]) [a addObject:@{ @"name": @"PiTrex", @"path": px, @"kind": @"PiTrex" }];
+	if ([NSFileManager.defaultManager fileExistsAtPath:px]) [a addObject:@{ @"name": @"PiTrex", @"file": @"PiTrex", @"art": @"PiTrex", @"path": px, @"kind": @"PiTrex" }];
 	/* (the PiTrex itself first, as in the PC's list - the owner, 2026-11-22; then by name) */
 	[a sortUsingComparator:^NSComparisonResult (NSDictionary *x, NSDictionary *y) { const BOOL px = [x[@"kind"] isEqualToString:@"PiTrex"], py = [y[@"kind"] isEqualToString:@"PiTrex"];
 		if (px != py) return px ? NSOrderedAscending : NSOrderedDescending; return [x[@"name"] localizedCaseInsensitiveCompare:y[@"name"]]; }];
 	if ([NSFileManager.defaultManager fileExistsAtPath:px]) { extern void vxa_pitrex_tiles (void); vxa_pitrex_tiles (); }   /* (its cartridge and box: in the thumbs folder) */
 	_all = a; ulog ([NSString stringWithFormat:@"library: %lu games", (unsigned long) a.count]);
 }
-/* (your own games: picked in Files - from iCloud, the phone, a USB stick - and copied into roms/Imported) */
-- (void) importGames
+/* (a game just added: the list at it, highlighted - in All when the filter or the search hides it) */
+- (void) again { [self scan]; [self applyFilter]; [self showAdded]; }   /* (games added while it was open) */
+- (BOOL) showAdded
 {
-	UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeData ] asCopy:YES];
-	p.allowsMultipleSelection = YES; p.delegate = self; [self presentViewController:p animated:YES completion:nil];
-}
-- (void) documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
-{
-	NSSet *ext = [NSSet setWithArray:@[ @"bin", @"vec", @"gam", @"um2", @"uvp", @"v4e", @"rom" ]];
-	NSString *dir = [[vxa_docs () stringByAppendingPathComponent:@"roms"] stringByAppendingPathComponent:@"Imported"];
-	[NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-	int added = 0, skipped = 0;
-	for (NSURL *u in urls) { NSString *e = u.pathExtension.lowercaseString;
-		if (![ext containsObject:e]) { skipped++; continue; }
-		NSString *to = [dir stringByAppendingPathComponent:u.lastPathComponent]; [NSFileManager.defaultManager removeItemAtPath:to error:nil];
-		if ([NSFileManager.defaultManager copyItemAtPath:u.path toPath:to error:nil]) added++; else skipped++; }
-	ulog ([NSString stringWithFormat:@"library: %d games imported, %d skipped", added, skipped]);
-	[self scan]; [self applyFilter];
-	VToast (self, skipped ? [NSString stringWithFormat:@"Added %d - %d not a Vectrex game (.bin .vec .gam .um2 .uvp)", added, skipped] : [NSString stringWithFormat:@"Added %d game%@", added, added == 1 ? @"" : @"s"]);
+	NSString *p = vxg_lastadded; vxg_lastadded = nil; if (!p) return NO;
+	for (int t = 0; t < 2; t++) {
+		for (NSUInteger i = 0; i < _shown.count; i++) if ([_shown[i][@"path"] isEqualToString:p]) { _sel = (NSInteger) i; [_cv reloadData];
+			if (_cv.window) { [_cv layoutIfNeeded]; [_cv scrollToItemAtIndexPath:[NSIndexPath indexPathForItem:_sel inSection:0] atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO]; }
+			return YES; }
+		_filter = @"All"; _search.text = @""; [self applyFilter]; }
+	return NO;
 }
 - (void) applyFilter
 {
@@ -714,7 +716,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	NSMutableArray *r = [NSMutableArray array];
 	if ([_filter isEqualToString:@"Recent"]) { for (NSString *p in rec) for (NSDictionary *g in _all) if ([g[@"path"] isEqualToString:p]) [r addObject:g]; }
 	else for (NSDictionary *g in _all) if (([_filter isEqualToString:@"All"] && ![g[@"kind"] isEqualToString:@"Tests"]) || [g[@"kind"] isEqualToString:_filter]) [r addObject:g];
-	if (q.length) [r filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL (NSDictionary *g, NSDictionary *b) { (void) b; return [[g[@"name"] lowercaseString] containsString:q]; }]];
+	if (q.length) [r filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL (NSDictionary *g, NSDictionary *b) { (void) b; return [[g[@"name"] lowercaseString] containsString:q] || [[g[@"file"] lowercaseString] containsString:q]; }]];
 	/* (the highlight in the new list: the same game while it is in it, else the first) */
 	NSInteger ns = -1; if (keep) for (NSUInteger i = 0; i < r.count; i++) if ([r[i][@"path"] isEqualToString:keep]) { ns = (NSInteger) i; break; }
 	if (ns < 0 && _ready && r.count) ns = 0;
@@ -726,7 +728,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 }
 - (void) viewDidLoad
 {
-	[super viewDidLoad]; self.view.backgroundColor = VX_BG; _filter = @"All"; [self scan];
+	[super viewDidLoad]; self.view.backgroundColor = VX_BG; _filter = @"All"; [self scan]; [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(again) name:@"vxg.added" object:nil];
 	UIView *head = [UIView new]; head.backgroundColor = VX_BAR; head.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:head];
 	UILabel *title = VL (@"Games", VT (26), VX_HI);
 	__weak VXLibrary *ws = self;
@@ -755,7 +757,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	[_look addAction:[UIAction actionWithHandler:^(UIAction *a) { NSInteger k = ((UISegmentedControl *) a.sender).selectedSegmentIndex;
 		[NSUserDefaults.standardUserDefaults setObject:k == 1 ? @"boxes" : k == 2 ? @"overlays" : @"carts" forKey:@"lib.look"];
 		ulog ([NSString stringWithFormat:@"library look %ld", (long) k]); [ws reload]; }] forControlEvents:UIControlEventValueChanged];
-	UIButton *add = VB (@"GET GAMES", nil, NO, ^{ [VXUI showGetterFrom:ws then:^{ [ws scan]; [ws applyFilter]; }]; }); add.accessibilityLabel = @"Get games & extras";   /* (the download page - Add files in it: as the Android app's) */
+	UIButton *add = VB (@"GET GAMES", nil, NO, ^{ [VXUI showGetterFrom:ws then:^{ [ws again]; }]; }); add.accessibilityLabel = @"Get games & extras";   /* (the download page - Add files in it: as the Android app's) */
 	[add.heightAnchor constraintEqualToConstant:44].active = YES;
 	UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ title, [UIView new], add, close ]]; row.alignment = UIStackViewAlignmentCenter; row.spacing = 8;
 	UIStackView *hs = [[UIStackView alloc] initWithArrangedSubviews:@[ row, _look, srow, cs ]]; hs.axis = UILayoutConstraintAxisVertical; hs.spacing = 10; hs.translatesAutoresizingMaskIntoConstraints = NO;
@@ -772,7 +774,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 		[_cv.topAnchor constraintEqualToAnchor:head.bottomAnchor], [_cv.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [_cv.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
 		[_cv.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor] ]];
 	_sel = -1; [self applyFilter];
-	{ NSString *cur = vxa_game (); for (NSUInteger i = 0; i < _shown.count; i++) if ([_shown[i][@"path"] isEqualToString:cur]) { _sel = (NSInteger) i; break; } }   /* (opened at the game playing) */
+	if (![self showAdded]) { NSString *cur = vxa_game (); for (NSUInteger i = 0; i < _shown.count; i++) if ([_shown[i][@"path"] isEqualToString:cur]) { _sel = (NSInteger) i; break; } }   /* (opened at the game playing) */
 	_ready = YES;
 }
 /* the size menu: 1-5 per row, titles only */
@@ -883,7 +885,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	VXGameCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"g" forIndexPath:ip]; NSDictionary *g = _shown[(NSUInteger) ip.item]; NSString *n = g[@"name"];
 	const CGSize it = [self collectionView:cv layout:cv.collectionViewLayout sizeForItemAtIndexPath:ip];   /* (the tile's width in pixels) */
 	const CGFloat sc = cv.traitCollection.displayScale > 0 ? cv.traitCollection.displayScale : UIScreen.mainScreen.scale;
-	UIImage *im = [VXLibrary tileFor:n px:(int) ceil (it.width * sc)];
+	UIImage *im = [VXLibrary tileFor:g[@"art"] file:g[@"file"] px:(int) ceil (it.width * sc)];
 	c.img.image = im; c.ph.text = im ? @"" : n.uppercaseString; c.name.text = n;
 	c.img.backgroundColor = im ? UIColor.clearColor : VX_PANEL;
 	const BOOL titles = [VXLibrary perRow] == 0; c.titles = titles; c.kind.text = [g[@"kind"] isEqualToString:@"Games"] ? @"" : [g[@"kind"] uppercaseString];
@@ -945,6 +947,7 @@ static void vxu_release (UIViewController *game)
 {
 	[super viewDidLoad]; self.view.backgroundColor = VX_BAR; __weak VXGameMenu *ws = self;
 	NSString *g = vxa_game ().lastPathComponent.stringByDeletingPathExtension;
+	if (g.length) { NSString *kn = vxg_ident (vxa_game ())[0]; if (kn.length) g = kn; }   /* (a known game: its proper name, as in the library) */
 	UILabel *t = VL (g.length ? g : @"Vectrex", VT (18), VX_HI), *sub = VL (@"Paused while this menu is open", VF (12, UIFontWeightRegular), VX_DIM);
 	UIButton *resume = VB (@"Resume", nil, YES, ^{ [ws close:nil]; });
 	UIStackView *tt = [[UIStackView alloc] initWithArrangedSubviews:@[ t, sub ]]; tt.axis = UILayoutConstraintAxisVertical; tt.spacing = 2;

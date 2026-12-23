@@ -127,6 +127,19 @@ static void put16 (unsigned char *p, unsigned v) { p[0] = v; p[1] = v >> 8; }
 
 /* the 4-bank cartridge's flash: saved to <rom>.sav a second after the game last wrote to it, and at the end */
 const char *vt_flash_file; size_t vt_cart_len;
+unsigned vt_cart_crc;                       /* (the cartridge as its file is, before the save: <save>.id - vtest.c) */
+void vt_flash_id (const char *sav, int put) /* put 0: a save of another build of the game (the same file name, another program) set
+                                             * aside as .old - the save is the whole chip, the old program would run; put 1: noted */
+{
+	char id[4200], old[4200]; unsigned was = 0; int known = 0;
+	snprintf (id, sizeof id, "%s.id", sav); snprintf (old, sizeof old, "%s.old", sav);
+	FILE *f = fopen (id, "r"); if (f) { known = fscanf (f, "%8x", &was) == 1; fclose (f); }
+	if (known && was == vt_cart_crc) return;
+	if (!put && (f = fopen (sav, "rb"))) { fclose (f);
+		if (known) { remove (old); if (!rename (sav, old)) { remove (id); fprintf (stderr, "flash: the save is of another build of the game, kept as %s\n", old); } return; }
+		put = 1; }                              /* (a save from before this was noted: this build's) */
+	if (put && (f = fopen (id, "w"))) { fprintf (f, "%08x\n", vt_cart_crc); fclose (f); }
+}
 static void flash_save (int now)
 {
 	extern int vt_flash_dirty;
@@ -134,7 +147,7 @@ static void flash_save (int now)
 	if (!vt_flash_dirty || !vt_flash_file) return;
 	if (!now && ++quiet < 50) return;
 	FILE *f = fopen (vt_flash_file, "wb");
-	if (f) { fwrite (cart, 1, vt_cart_len, f); fclose (f); }
+	if (f) { fwrite (cart, 1, vt_cart_len, f); fclose (f); vt_flash_id (vt_flash_file, 1); }
 	vt_flash_dirty = 0; quiet = 0;
 }
 

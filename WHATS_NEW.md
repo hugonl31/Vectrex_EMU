@@ -4,6 +4,12 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.0.7
+- Command line for launchers, cabinets: --kiosk, --overlay, --settings
+- Options hold for that run only; --help shows them all
+- Games from a zip, or by name, on the command line
+- Flash cartridges: a new build of a game runs, not the old one
+
 ## v2.0.6
 - Apps, Add files: games go into roms under their own file name
 - Apps: a game's versions side by side; same name - replace or keep both

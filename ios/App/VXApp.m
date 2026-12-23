@@ -183,7 +183,6 @@ int vxa_tight (void)
 	CGSize s = UIScreen.mainScreen.bounds.size; const double a = MAX (s.width, s.height), b = MIN (s.width, s.height);
 	return b > 0 && a < b * 1.278 * 0.95 + 56 + 30;
 }
-static NSArray<NSString *> *vxa_known (void);
 static void vxa_opts_defaults (void)
 {
 	for (int i = 0; i < vxa_nopt; i++) { NSString *sv = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"opt.%s", vxa_opt[i].key]];
@@ -202,17 +201,6 @@ static void vxa_opts_defaults (void)
 	{ NSUserDefaults *u = NSUserDefaults.standardUserDefaults; const int ej = vxa_opt_find ("vectrex_emu_btn_eject");   /* (once: Eject off R1 - the old default, the owner 2026-11-26) */
 	  if (![u boolForKey:@"app.eject1"] && ej >= 0) { [u setBool:YES forKey:@"app.eject1"];
 		if (!strcmp (vxa_opt[ej].val, "R")) { snprintf (vxa_opt[ej].val, sizeof vxa_opt[ej].val, "%s", "off"); [u removeObjectForKey:@"opt.vectrex_emu_btn_eject"]; vlog ("eject button: off (once - it was R1, the old default)"); } } }
-	{ /* (once, 2.0.8: every button's function in one place - Settings > Controls: buttons 1-4 (map.N) and the core's own RESET /
-	   *  pause / eject buttons carried over; the core's stay at their defaults, vxa_read_pad sends those) */
-	  NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
-	  if (![u boolForKey:@"app.bind1"]) { [u setBool:YES forKey:@"app.bind1"]; NSArray<NSString *> *kn = vxa_known ();
-		for (int v = 0; v < 4; v++) { NSString *mk = [NSString stringWithFormat:@"map.%d", v + 1]; NSNumber *m = [u objectForKey:mk];
-			if ([m isKindOfClass:NSNumber.class] && m.intValue >= 0 && m.intValue < 8) [u setObject:kn[(NSUInteger) m.intValue] forKey:[NSString stringWithFormat:@"bind.%d", v]]; [u removeObjectForKey:mk]; }
-		static const char *const ok[3] = { "vectrex_emu_btn_reset", "vectrex_emu_btn_pause", "vectrex_emu_btn_eject" }; static const int of[3] = { 4, 5, 9 };   /* (FN_RESET, FN_PAUSE, FN_EJECT) */
-		NSDictionary *nm = @{ @"L": kn[4], @"R": kn[5], @"L2": kn[6], @"R2": kn[7], @"L3": kn[11], @"R3": kn[12] };
-		for (int k = 0; k < 3; k++) { const int i = vxa_opt_find (ok[k]); if (i < 0 || !strcmp (vxa_opt[i].val, vxa_opt[i].def)) continue;
-			[u setObject:nm[@(vxa_opt[i].val)] ?: @"" forKey:[NSString stringWithFormat:@"bind.%d", of[k]]]; vlog ("controls: %s was on %s - kept", ok[k], vxa_opt[i].val);
-			snprintf (vxa_opt[i].val, sizeof vxa_opt[i].val, "%s", vxa_opt[i].def); [u removeObjectForKey:[NSString stringWithFormat:@"opt.%s", ok[k]]]; } } }
 	const char *dd = "auto";   /* (Auto: this screen's - full, slim, popping up; vxa_deck_style) */
 	{ NSUserDefaults *u = NSUserDefaults.standardUserDefaults;   /* (the top bar's setting as Auto / Shown / Auto-hide: an older one carried over) */
 	  if (![u stringForKey:@"app.bar"] && [u stringForKey:@"app.topbar"]) [u setObject:[[u stringForKey:@"app.topbar"] isEqualToString:@"auto"] ? @"hide" : @"always" forKey:@"app.bar"];
@@ -446,23 +434,10 @@ static size_t vxa_audio_batch (const int16_t *d, size_t frames)
 }
 static void vxa_audio_sample (int16_t l, int16_t r) { int16_t d[2] = { l, r }; vxa_audio_batch (d, 1); }
 static AVAudioEngine *vxa_eng;
-static int vxa_snd_on;                                    /* (the sound wanted: the app in front) */
-/* Even sound (Settings > Audio; off by default - the owner, 2026-12-23: in a game's silences the buzz swelled on the iPhone
- * and sank with the next sound; the core's own is constant): iOS's measurement mode - Apple: it "disables some dynamics
- * processing", quieter. It is there for the playback category only, which plays with the silent switch on too */
-void vxa_audio_session (void)
-{
-	AVAudioSession *s = AVAudioSession.sharedInstance; NSError *e = nil; const BOOL even = [NSUserDefaults.standardUserDefaults boolForKey:@"app.evensound"], again = vxa_eng != nil;
-	if (again) [vxa_eng pause];
-	const BOOL ok = even ? [s setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMeasurement options:AVAudioSessionCategoryOptionMixWithOthers error:&e]
-		: [s setCategory:AVAudioSessionCategoryAmbient mode:AVAudioSessionModeDefault options:0 error:&e];
-	[s setPreferredIOBufferDuration:0.005 error:nil]; [s setActive:YES error:nil];
-	if (again && vxa_snd_on) [vxa_eng startAndReturnError:nil];
-	vlog ("sound session: %s, mode %s, volume %.2f%s%s", s.category.UTF8String, s.mode.UTF8String, s.outputVolume, ok ? "" : " - FAILED: ", ok ? "" : e.localizedDescription.UTF8String);
-}
 static void vxa_audio_start (double rate)
 {
-	AVAudioSession *s = AVAudioSession.sharedInstance; NSError *e = nil; vxa_audio_session (); vxa_snd_on = 1;
+	AVAudioSession *s = AVAudioSession.sharedInstance; NSError *e = nil;
+	[s setCategory:AVAudioSessionCategoryAmbient error:&e]; [s setPreferredIOBufferDuration:0.005 error:nil]; [s setActive:YES error:nil];
 	AVAudioFormat *f = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:rate channels:2 interleaved:NO];
 	AVAudioSourceNode *src = [[AVAudioSourceNode alloc] initWithFormat:f renderBlock:^OSStatus (BOOL *silent, const AudioTimeStamp *ts, AVAudioFrameCount n, AudioBufferList *abl) {
 		(void) ts; float *L = abl->mBuffers[0].mData, *R = abl->mNumberBuffers > 1 ? abl->mBuffers[1].mData : NULL; uint32_t rd = vxa_rd, have = __atomic_load_n (&vxa_wr, __ATOMIC_ACQUIRE) - rd;
@@ -472,8 +447,6 @@ static void vxa_audio_start (double rate)
 		__atomic_store_n (&vxa_rd, rd, __ATOMIC_RELEASE); *silent = NO; return noErr; }];
 	vxa_eng = [AVAudioEngine new]; [vxa_eng attachNode:src]; [vxa_eng connect:src to:vxa_eng.mainMixerNode format:f];
 	BOOL ok = [vxa_eng startAndReturnError:&e];
-	[NSNotificationCenter.defaultCenter addObserverForName:AVAudioEngineConfigurationChangeNotification object:vxa_eng queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { (void) n;   /* (another output or mode: iOS stops the engine) */
-		if (vxa_snd_on && !vxa_eng.running) { const BOOL k = [vxa_eng startAndReturnError:nil]; vlog ("sound: the output changed - %s", k ? "running again" : "NOT running"); } }];
 	vlog ("sound: %.0f Hz -> %.0f Hz output, buffer %.1f ms: %s", rate, s.sampleRate, s.IOBufferDuration * 1000, ok ? "running" : e.localizedDescription.UTF8String);
 }
 
@@ -491,122 +464,60 @@ static NSArray<GCController *> *vxa_ctrls (void)
 	for (GCController *c in GCController.controllers) if (c.extendedGamepad || c.physicalInputProfile.buttons.count || c.physicalInputProfile.dpads.count) [a addObject:c];
 	return a;
 }
-/* what a controller's buttons can do, each on the button the player chose (Settings > Controls: pressed there on the
- * controller itself; the Android app alike, Input.java): "bind.N" the button's name as iOS has it, "" none; none kept: the
- * default. RESET, pause and the overlay reach the core as the RetroPad buttons its own settings have for them (L, L2,
- * START), the rest the app does itself */
-NSString *const vxa_fn_name[VXA_FN] = { @"Button 1", @"Button 2", @"Button 3", @"Button 4", @"RESET", @"Pause", @"Overlay on / off", @"Game menu", @"Games list", @"Eject / insert cartridge", @"Save (slot 1)", @"Load (slot 1)" };
-enum { FN_RESET = 4, FN_PAUSE, FN_OVERLAY, FN_MENU, FN_GAMES, FN_EJECT, FN_SAVE, FN_LOAD };
-static NSArray<NSString *> *vxa_known (void)
+/* (Tony, 2026-12-23, an 8BitDo FlipPad: listed, nothing worked - a pad without sticks need not be an "extended gamepad" for
+ *  iOS: read by its elements' names then. phys: A B X Y, L1 R1, L2 R2; a pad with names of its own: its buttons in their order) */
+static void vxa_read_plain (GCPhysicalInputProfile *q, BOOL phys[8], BOOL *sel, BOOL *sta, BOOL dir[4], float ax[4])
 {
-	static NSArray *k; static dispatch_once_t o; dispatch_once (&o, ^{ k = @[ GCInputButtonA, GCInputButtonB, GCInputButtonX, GCInputButtonY, GCInputLeftShoulder, GCInputRightShoulder, GCInputLeftTrigger, GCInputRightTrigger,
-		GCInputButtonOptions, GCInputButtonMenu, GCInputButtonHome, GCInputLeftThumbstickButton, GCInputRightThumbstickButton ]; });
-	return k;
-}
-NSString *vxa_bind_def (int f)
-{
-	switch (f) { case 0: return GCInputButtonX; case 1: return GCInputButtonY; case 2: return GCInputButtonA; case 3: return GCInputButtonB;   /* (the Vectrex controller's row on a modern pad's diamond) */
-		case FN_RESET: return GCInputLeftShoulder; case FN_PAUSE: return GCInputLeftTrigger; case FN_OVERLAY: return GCInputButtonMenu; case FN_GAMES: return GCInputLeftThumbstickButton; }
-	return @"";
-}
-NSString *vxa_bound (int f) { return [NSUserDefaults.standardUserDefaults stringForKey:[NSString stringWithFormat:@"bind.%d", f]] ?: vxa_bind_def (f); }
-static int vxa_fn_on (NSString *b)                        /* (the function on a button, -1 none: the player's own first) */
-{
-	if (!b.length) return -1;
-	for (int own = 1; own >= 0; own--) for (int f = 0; f < VXA_FN; f++)
-		if ((!own || [NSUserDefaults.standardUserDefaults stringForKey:[NSString stringWithFormat:@"bind.%d", f]]) && [vxa_bound (f) isEqualToString:b]) return f;
-	return -1;
-}
-/* a function put on a button: one that had it takes this one's old button in exchange (nil: done; else why not) */
-NSString *vxa_assign (int f, NSString *b)
-{
-	NSString *old = vxa_bound (f); const int g = vxa_fn_on (b); if ([old isEqualToString:b]) return nil;
-	if (g >= 0 && g < 4 && g != f && !old.length) return [NSString stringWithFormat:@"That is %@: give %@ another button first", vxa_fn_name[g], vxa_fn_name[g]];
-	NSUserDefaults *u = NSUserDefaults.standardUserDefaults; [u setObject:b forKey:[NSString stringWithFormat:@"bind.%d", f]];
-	if (g >= 0 && g != f) [u setObject:old forKey:[NSString stringWithFormat:@"bind.%d", g]];
-	vlog ("controls: %s on %s%s", vxa_fn_name[f].UTF8String, b.length ? b.UTF8String : "no button", g >= 0 && g != f ? [NSString stringWithFormat:@", %@ on %@", vxa_fn_name[g], old].UTF8String : ""); return nil;
-}
-/* a controller's buttons by name. (Tony, 2026-12-23, an 8BitDo FlipPad: listed, nothing worked - a pad without sticks need
- * not be an "extended gamepad" for iOS: read by its elements' names then. own: one with no A B X Y - its first four
- * buttons in their order stand for them.) The D-pad's own four directions are no buttons here */
-static NSDictionary<NSString *, GCControllerButtonInput *> *vxa_elems (GCController *c, BOOL *own)
-{
-	GCPhysicalInputProfile *q = c.physicalInputProfile; NSDictionary<NSString *, GCControllerButtonInput *> *bs = q.buttons; NSArray<NSString *> *kn = vxa_known (); if (own) *own = NO;
-	for (NSUInteger i = 0; i < 4; i++) if (bs[kn[i]]) return bs;
-	if (own) *own = YES;
-	NSMutableArray *dirs = [NSMutableArray array]; for (NSString *k in q.dpads) { GCControllerDirectionPad *d = q.dpads[k]; for (id x in @[ d.up, d.down, d.left, d.right ]) [dirs addObject:x]; }
-	NSMutableDictionary *r = [NSMutableDictionary dictionary]; NSUInteger i = 0;
-	for (NSString *k in [bs.allKeys sortedArrayUsingSelector:@selector (localizedStandardCompare:)]) {
-		if ([dirs indexOfObjectIdenticalTo:bs[k]] != NSNotFound) continue;
-		if (![kn containsObject:k] && i < 4) r[kn[i++]] = bs[k]; else r[k] = bs[k]; }
-	return r;
-}
-NSString *vxa_pressed_now (void)                         /* (Controls waiting for a button: the one pressed on any controller) */
-{
-	for (GCController *c in vxa_ctrls ()) {
-		NSDictionary<NSString *, GCControllerButtonInput *> *bs = vxa_elems (c, NULL); NSDictionary *dp = c.physicalInputProfile.dpads;
-		for (NSString *k in vxa_known ()) if (bs[k].pressed) return k;
-		for (NSString *k in bs) { if (!bs[k].pressed) continue; BOOL dir = NO;
-			for (NSString *n in dp) { GCControllerDirectionPad *d = dp[n]; const id x = bs[k]; if (x == d.up || x == d.down || x == d.left || x == d.right) dir = YES; }
-			if (!dir) return k; } }
-	return nil;
-}
-NSString *vxa_key_name (NSString *b)                     /* (a button as the player knows it) */
-{
-	if (!b.length) return @"-";
-	NSArray<GCController *> *cs = vxa_ctrls (); if (cs.count) { BOOL own; NSDictionary<NSString *, GCControllerButtonInput *> *bs = vxa_elems (cs[0], &own);
-		if (own && bs[b]) return bs[b].localizedName ?: b; }
-	static NSString *const nm[13] = { @"A (bottom)", @"B (right)", @"X (left)", @"Y (top)", @"L1", @"R1", @"L2", @"R2", @"Select", @"Start", @"Home", @"L3 (left stick pressed)", @"R3 (right stick pressed)" };
-	const NSUInteger i = [vxa_known () indexOfObject:b]; return i < 13 ? nm[i] : b;
-}
-NSArray<NSString *> *vxa_ctrl_names (void) { NSMutableArray *a = [NSMutableArray array]; for (GCController *c in vxa_ctrls ()) [a addObject:c.vendorName ?: @"Controller"]; return a; }   /* (players 1, 2, ... as the game has them) */
-int vxa_capture;                                         /* (1: Controls waits for a button; 2: that button still held - nothing until it is let go) */
-/* nav: for the app's own screens - buttons 1-4 as the player has them, L1 / R1 a page; acts: the functions pressed, a bit each */
-static void vxa_read_pad (GCController *c, vxa_pad *p, BOOL nav, uint32_t *acts)
-{
-	GCExtendedGamepad *g = c.extendedGamepad; GCPhysicalInputProfile *q = c.physicalInputProfile; memset (p, 0, sizeof *p); if (acts) *acts = 0;
-	if (!g && !q) return;
-	BOOL dir[4] = { 0 }; float ax[4] = { 0 };
-	if (g) {
-		dir[0] = g.dpad.up.pressed; dir[1] = g.dpad.down.pressed; dir[2] = g.dpad.left.pressed; dir[3] = g.dpad.right.pressed;
-		ax[0] = g.leftThumbstick.xAxis.value; ax[1] = g.leftThumbstick.yAxis.value; ax[2] = g.rightThumbstick.xAxis.value; ax[3] = g.rightThumbstick.yAxis.value; }
-	else for (NSString *k in q.dpads) { GCControllerDirectionPad *d = q.dpads[k];
+	NSArray *const nm = @[ GCInputButtonA, GCInputButtonB, GCInputButtonX, GCInputButtonY, GCInputLeftShoulder, GCInputRightShoulder, GCInputLeftTrigger, GCInputRightTrigger ];
+	NSDictionary<NSString *, GCControllerButtonInput *> *bs = q.buttons; int known = 0;
+	for (int i = 0; i < 8; i++) { GCControllerButtonInput *x = bs[nm[(NSUInteger) i]]; if (x) { phys[i] = x.pressed; if (i < 4) known++; } }
+	*sel = bs[GCInputButtonOptions].pressed; *sta = bs[GCInputButtonMenu].pressed;
+	if (!known) { int i = 0; for (NSString *k in [bs.allKeys sortedArrayUsingSelector:@selector (localizedStandardCompare:)]) {
+		if ([nm containsObject:k] || [k isEqualToString:GCInputButtonOptions] || [k isEqualToString:GCInputButtonMenu] || [k isEqualToString:GCInputButtonHome]) continue;
+		if (i < 4) phys[i++] = bs[k].pressed; } }
+	for (NSString *k in q.dpads) { GCControllerDirectionPad *d = q.dpads[k];
 		if ([k isEqualToString:GCInputLeftThumbstick]) { ax[0] = d.xAxis.value; ax[1] = d.yAxis.value; }
 		else if ([k isEqualToString:GCInputRightThumbstick]) { ax[2] = d.xAxis.value; ax[3] = d.yAxis.value; }
 		else { dir[0] |= d.up.pressed; dir[1] |= d.down.pressed; dir[2] |= d.left.pressed; dir[3] |= d.right.pressed; } }
-	const float lx = ax[0], ly = ax[1]; uint32_t b = 0; NSDictionary<NSString *, GCControllerButtonInput *> *bs = vxa_elems (c, NULL); BOOL selUsed = NO;
+}
+static void vxa_read_pad (GCController *c, vxa_pad *p)
+{
+	GCExtendedGamepad *g = c.extendedGamepad; memset (p, 0, sizeof *p);
+	BOOL phys[8] = { 0 }, dir[4] = { 0 }, sel = NO, sta = NO; float ax[4] = { 0 };
+	if (g) {
+		phys[0] = g.buttonA.pressed; phys[1] = g.buttonB.pressed; phys[2] = g.buttonX.pressed; phys[3] = g.buttonY.pressed;
+		phys[4] = g.leftShoulder.pressed; phys[5] = g.rightShoulder.pressed; phys[6] = g.leftTrigger.pressed; phys[7] = g.rightTrigger.pressed;
+		sel = g.buttonOptions.pressed; sta = g.buttonMenu.pressed; dir[0] = g.dpad.up.pressed; dir[1] = g.dpad.down.pressed; dir[2] = g.dpad.left.pressed; dir[3] = g.dpad.right.pressed;
+		ax[0] = g.leftThumbstick.xAxis.value; ax[1] = g.leftThumbstick.yAxis.value; ax[2] = g.rightThumbstick.xAxis.value; ax[3] = g.rightThumbstick.yAxis.value; }
+	else if (c.physicalInputProfile) vxa_read_plain (c.physicalInputProfile, phys, &sel, &sta, dir, ax);
+	else return;
+	const float lx = ax[0], ly = ax[1];
+	uint32_t b = 0;
 #define VB(cond, id) if (cond) b |= 1u << (id)
-	{ /* (Vectrex buttons 1-4: the core's RetroPad Y X B A) */
-	  static const int vid[7] = { RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_START };
-	  for (int f = 0; f < VXA_FN; f++) { NSString *k = vxa_bound (f); if (!k.length) continue;
-		if ([k isEqualToString:GCInputButtonOptions]) selUsed = YES;
-		if (!bs[k].pressed) continue; if (acts) *acts |= 1u << f; if (f < (nav ? 4 : 7)) b |= 1u << vid[f]; } }
-	VB (!selUsed && bs[GCInputButtonOptions].pressed, RETRO_DEVICE_ID_JOYPAD_SELECT);
-	if (nav) { VB (bs[GCInputLeftShoulder].pressed && vxa_fn_on (GCInputLeftShoulder) >= 4, RETRO_DEVICE_ID_JOYPAD_L); VB (bs[GCInputRightShoulder].pressed && !(vxa_fn_on (GCInputRightShoulder) >= 0 && vxa_fn_on (GCInputRightShoulder) < 4), RETRO_DEVICE_ID_JOYPAD_R); }
+	{ /* (Vectrex buttons 1-4 - the core's RetroPad Y X B A - on the buttons the player chose; the default as the
+	   *  Vectrex controller's row on a modern pad's diamond: 1 left, 2 top, 3 bottom, 4 right) */
+	  static const int vid[4] = { RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A }, def[4] = { 2, 3, 0, 1 };
+	  for (int k = 0; k < 4; k++) { NSNumber *m = [NSUserDefaults.standardUserDefaults objectForKey:[NSString stringWithFormat:@"map.%d", k + 1]];
+		int src = m ? m.intValue : def[k]; if (src >= 0 && src < 8 && phys[src]) b |= 1u << vid[k]; } }
+	VB (sel, RETRO_DEVICE_ID_JOYPAD_SELECT); VB (sta, RETRO_DEVICE_ID_JOYPAD_START);
+	VB (phys[4], RETRO_DEVICE_ID_JOYPAD_L); VB (phys[5], RETRO_DEVICE_ID_JOYPAD_R);
+	VB (phys[6], RETRO_DEVICE_ID_JOYPAD_L2); VB (phys[7], RETRO_DEVICE_ID_JOYPAD_R2);
 	VB (dir[0] || ly > 0.5f, RETRO_DEVICE_ID_JOYPAD_UP); VB (dir[1] || ly < -0.5f, RETRO_DEVICE_ID_JOYPAD_DOWN);
 	VB (dir[2] || lx < -0.5f, RETRO_DEVICE_ID_JOYPAD_LEFT); VB (dir[3] || lx > 0.5f, RETRO_DEVICE_ID_JOYPAD_RIGHT);
 #undef VB
 	p->btn = b; p->ax[0][0] = (int16_t) (lx * 32767); p->ax[0][1] = (int16_t) (-ly * 32767);
 	p->ax[1][0] = (int16_t) (ax[2] * 32767); p->ax[1][1] = (int16_t) (-ax[3] * 32767);
 }
-uint32_t vxa_pad_buttons (void)                   /* (the first controller's buttons for the app's own screens) */
+uint32_t vxa_pad_buttons (void)                   /* (the first controller's RetroPad buttons, the player's mapping - the library's) */
 {
 	NSArray<GCController *> *cs = vxa_ctrls (); if (!cs.count) return 0;
-	vxa_pad p; vxa_read_pad (cs[0], &p, YES, NULL); return p.btn;
-}
-static void vxa_act (int f)                       /* (what the app does itself: a button pressed in the game) */
-{
-	if (f < FN_MENU) return; vlog ("pad: %s", vxa_fn_name[f].UTF8String);
-	dispatch_async (dispatch_get_main_queue (), ^{ UIViewController *g = (UIViewController *) vxa_vc; if (!g || g.presentedViewController) return;
-		if (f == FN_MENU) [VXUI showGameMenuFrom:g]; else if (f == FN_GAMES) [VXUI showLibraryFrom:g]; else if (f == FN_EJECT) vxa_do (@"eject");
-		else [VXUI quickState:f == FN_SAVE from:g]; });
+	vxa_pad p; vxa_read_pad (cs[0], &p); return p.btn;
 }
 static void vxa_input_poll (void)
 {
 	NSArray<GCController *> *cs = vxa_ctrls (); static uint32_t prev[2];
 	for (int port = 0; port < 2; port++) {
-		vxa_pad p; memset (&p, 0, sizeof p); uint32_t acts = 0; if ((NSUInteger) port < cs.count) vxa_read_pad (cs[port], &p, NO, &acts);
-		{ static uint32_t pa[2]; const uint32_t dn = acts & ~pa[port]; pa[port] = acts; for (int f = FN_MENU; f < VXA_FN; f++) if (dn >> f & 1) vxa_act (f); }
+		vxa_pad p; memset (&p, 0, sizeof p); if ((NSUInteger) port < cs.count) vxa_read_pad (cs[port], &p);
 		if (port == 0 && vxa_held_mask && CACurrentMediaTime () < vxa_held_until) p.btn |= vxa_held_mask;
 		if (port == 0) { p.btn |= vxa_tpad.btn; if (vxa_tpad.ax[0][0] || vxa_tpad.ax[0][1]) { p.ax[0][0] = vxa_tpad.ax[0][0]; p.ax[0][1] = vxa_tpad.ax[0][1]; } }
 		uint32_t ch = p.btn ^ prev[port];
@@ -985,27 +896,6 @@ static void vxa_toast (NSString *s, double secs)
 	vxa_toast_l.frame = CGRectMake ((b.size.width - vxa_toast_l.frame.size.width - 8) / 2, sa.top + 8, vxa_toast_l.frame.size.width + 8, 30);
 	vxa_toast_l.alpha = 1; [vxa_toast_l.layer removeAllAnimations];
 	[UIView animateWithDuration:0.4 delay:(secs > 0.5 ? secs : 2) options:0 animations:^{ vxa_toast_l.alpha = 0; } completion:nil];
-}
-
-/* a controller seen for the first time: one small line over the game - its buttons 1-4, a tap opens Controls. Once for each
- * controller, gone by itself, the game goes on; never over a screen or online (the owner, 2026-12-23) */
-static void vxa_hello (UIViewController *vc)
-{
-	NSUserDefaults *u = NSUserDefaults.standardUserDefaults; NSArray *seen = [u arrayForKey:@"pads.seen"] ?: @[];
-	for (NSString *n in vxa_ctrl_names ()) { if ([seen containsObject:n]) continue;
-		[u setObject:[seen arrayByAddingObject:n] forKey:@"pads.seen"]; NSMutableString *b = [NSMutableString string];
-		for (int f = 0; f < 4; f++) [b appendFormat:@" %@", [vxa_key_name (vxa_bound (f)) componentsSeparatedByString:@" ("].firstObject];
-		NSString *s = [NSString stringWithFormat:@"%@: buttons 1-4 =%@. Tap to change", n, b]; vlog ("line: %s", s.UTF8String);
-		UIButton *t = [UIButton buttonWithType:UIButtonTypeCustom]; [t setTitle:s forState:UIControlStateNormal]; [t setTitleColor:VX_HI forState:UIControlStateNormal];
-		t.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium]; t.titleLabel.adjustsFontSizeToFitWidth = YES; t.titleLabel.minimumScaleFactor = 0.6;
-		t.backgroundColor = [VX_PANEL colorWithAlphaComponent:0.95]; t.layer.cornerRadius = 10; t.layer.borderWidth = 1; t.layer.borderColor = VX_EDGE2.CGColor;
-		const CGSize v = vc.view.bounds.size; const CGFloat w = MIN (v.width - 24, [t.titleLabel sizeThatFits:CGSizeMake (2000, 34)].width + 28);
-		t.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail; t.frame = CGRectMake ((v.width - w) / 2, vc.view.safeAreaInsets.top + 60, w, 34); t.contentEdgeInsets = UIEdgeInsetsMake (0, 12, 0, 12);
-		t.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin; __weak UIButton *wt = t; __weak UIViewController *wv = vc;
-		[t addAction:[UIAction actionWithHandler:^(UIAction *a) { (void) a; [wt removeFromSuperview]; UIViewController *g = wv; if (g && !g.presentedViewController) [VXUI showControlsFrom:g]; }] forControlEvents:UIControlEventTouchUpInside];
-		[vc.view addSubview:t];
-		dispatch_after (dispatch_time (DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue (), ^{ UIButton *x = wt; [UIView animateWithDuration:0.4 animations:^{ x.alpha = 0; } completion:^(BOOL d) { (void) d; [x removeFromSuperview]; }]; });
-		return; }
 }
 
 @implementation VXGameVC {
@@ -1493,7 +1383,6 @@ static void vxa_glass (double t)
 				vlog ("screen rate %s: %s", want, card ? "a UVMC2 / PiTrex game (the default rate)" : "a Vectrex game again"); } } } }
 	if (vxa_holding) [self padBack];               /* (a screen over the game: the Vectrex's button 1 goes back) */
 	if (vxa_holding || _welcome.superview) return; /* (a screen over the game, or a download on the start screen: it waits - no playing while downloading) */
-	{ static double ht; if (now - ht > 1) { ht = now; if (!onl && !self.presentedViewController) dispatch_async (dispatch_get_main_queue (), ^{ vxa_hello (self); }); } }
 	[EAGLContext setCurrentContext:_ctx];
 	vxa_tickno++;                                    /* (this refresh's number: its picture's, vxa_video) */
 	[self present];                                  /* (the picture finished at the last refresh - two in flight: the one before it - shown while the core draws the next) */
@@ -1659,7 +1548,6 @@ static void vxa_set_opt (int i, NSString *v)
 - (void) padBack
 {
 	static uint32_t prev; const uint32_t b = vxa_pad_buttons (), down = b & ~prev; prev = b;
-	if (vxa_capture) { if (vxa_capture == 2 && !vxa_pressed_now ()) vxa_capture = 0; return; }   /* (Controls: a button pressed to be assigned is no "back") */
 	if (!(down >> RETRO_DEVICE_ID_JOYPAD_Y & 1)) return;
 	UIViewController *top = self; while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
 	if (top == self) return;
@@ -1705,7 +1593,7 @@ static void vxa_set_opt (int i, NSString *v)
 - (void) setRunning:(int)on
 {
 	if (!_link || on == _running) return; _running = on; _link.paused = !on; _last = 0;
-	vxa_snd_on = on; if (on) [vxa_eng startAndReturnError:nil]; else [vxa_eng pause];
+	if (on) [vxa_eng startAndReturnError:nil]; else [vxa_eng pause];
 	vlog ("%s", on ? "resumed" : "paused (the app in the background)");
 	[self layoutControls];   /* (the touch controls shown again: laid out while in the background they stayed hidden until something else changed) */
 }
@@ -2097,18 +1985,19 @@ int vxa_is_held (void) { return vxa_holding; }
  * controls (each game's right-side stick and its map too), the controller's buttons, the library's view. Kept: the
  * player's name and key online, the downloads and their notice, the device test's result, save states, the recent games,
  * the first-start and once-only flags. vxa_app_defs: each one's default (NSNull: an older key - gone) */
-static NSArray<NSString *> *vxa_app_keys (void) { return @[ @"app.bar", @"app.topbar", @"app.deckpop", @"app.statusbar", @"app.hdr", @"app.maxbright", @"app.look", @"app.evensound",
+static NSArray<NSString *> *vxa_app_keys (void) { return @[ @"app.bar", @"app.topbar", @"app.deckpop", @"app.statusbar", @"app.hdr", @"app.maxbright", @"app.look",
 	@"touch.show", @"touch.size", @"touch.alpha", @"touch.dpad", @"touch.lefty", @"lib.perrow", @"lib.look" ]; }
-static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @NO, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
-static BOOL vxa_pergame_key (NSString *k) { return [k hasPrefix:@"touch.rstick."] || [k hasPrefix:@"touch.rmap."] || [k hasPrefix:@"bind."]; }
+static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
+static BOOL vxa_pergame_key (NSString *k) { return [k hasPrefix:@"touch.rstick."] || [k hasPrefix:@"touch.rmap."] || (k.length == 5 && [k hasPrefix:@"map."]); }
 static int vxa_app_changed (void)                       /* (the app's own settings not at their default) */
 {
 	NSUserDefaults *u = NSUserDefaults.standardUserDefaults; NSArray *K = vxa_app_keys (), *D = vxa_app_defs (); int n = 0;
 	for (NSUInteger i = 0; i < K.count; i++) { id v = [u objectForKey:K[i]]; if (v && ![v isEqual:D[i]]) n++; }
+	static const int mdef[4] = { 2, 3, 0, 1 };             /* (the controller's buttons: VXPhysDef) */
 	for (NSString *k in u.dictionaryRepresentation.allKeys) { if (!vxa_pergame_key (k)) continue; id v = [u objectForKey:k];
 		if ([k hasPrefix:@"touch.rstick."]) { if ([v isKindOfClass:NSNumber.class] && [v boolValue]) n++; }
 		else if ([k hasPrefix:@"touch.rmap."]) { if (![v isEqual:@"2431"]) n++; }
-		else if (![v isEqual:vxa_bind_def ([k substringFromIndex:5].intValue)]) n++; }
+		else { const int b = [k characterAtIndex:4] - '1'; if (b < 0 || b > 3 || !([v isKindOfClass:NSNumber.class] && [v intValue] == mdef[b])) n++; } }
 	return n;
 }
 int vxa_settings_changed (void)                         /* (the core's options - the screen rate only a chosen one - and the app's own) */
@@ -2126,7 +2015,7 @@ int vxa_factory_reset (void)
 	vxa_rate_slow = 0; vxa_card_was = -1; vxa_opt_dirty = 1;
 	for (NSString *k in vxa_app_keys ()) [u removeObjectForKey:k];
 	for (NSString *k in u.dictionaryRepresentation.allKeys) if ([k hasPrefix:@"opt."] || vxa_pergame_key (k)) [u removeObjectForKey:k];
-	vxa_audio_session (); vxa_hdr_update (); { const int mb = vxa_fullbright (); vxa_bright (mb == 2 || (mb == 1 && !vxa_holding)); }
+	vxa_hdr_update (); { const int mb = vxa_fullbright (); vxa_bright (mb == 2 || (mb == 1 && !vxa_holding)); }
 	VXGameVC *g = vxa_vc; if (g) { [g setNeedsStatusBarAppearanceUpdate]; [g rightReset]; [g barModeChanged]; [g controlsChanged]; }
 	const int r = vxa_opt_find ("vectrex_emu_rate"); vlog ("settings: reset all, as a new install (%d changed), the rate %s", n, r >= 0 ? vxa_opt[r].def : "?");
 	return n;

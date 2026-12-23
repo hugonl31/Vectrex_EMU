@@ -3,6 +3,10 @@
 Only what concerns the iPhone and iPad app (tools/asc_submit.py takes the section of the version submitted; WHATS_NEW.md
 is the PC program's update message).
 
+## v2.0.8
+- Fixed: version 2.0.7 did not start on iOS 27
+- Your games, saves and settings are still there
+
 ## v2.0.7
 - More game controllers work, also ones without sticks
 - Add files: games keep their own file names, in the roms folder

@@ -85,7 +85,6 @@ UIColor *vx_rgba (double r, double g, double b, double a);
 + (void) showGameMenuFrom:(UIViewController *)vc;
 + (void) showSettingsFrom:(UIViewController *)vc;
 + (void) adjustOption:(int)i over:(UIViewController *)vc;   /* the one-slider panel over the running game */
-+ (void) quickState:(BOOL)save from:(UIViewController *)vc;      /* (slot 1 saved or loaded, said in a line) */
 + (UIView *) quickBarFor:(UIViewController *)vc;              /* the row above the picture */
 + (void) styleNav:(UINavigationController *)n;
 + (void) showSettingsFrom:(UIViewController *)vc at:(int)focus;   /* (scrolled to that setting) */
@@ -123,13 +122,6 @@ int vxg_any_busy (void);                                        /* (a download o
 UIViewController *vxa_prompt (UIViewController *vc, NSString *title, NSString *head, NSString *body, NSString *field, NSString *fieldText, BOOL caps, NSArray<NSArray *> *choices, NSString *foot, void (^closed) (void));
 void vxa_prompt_say (UIViewController *p, NSString *s), vxa_prompt_close (UIViewController *p);
 #define VXGO(...) ((id) [(__VA_ARGS__) copy])   /* (variadic: a block's commas are no macro arguments) */
-/* a controller's buttons (VXApp.m; Settings > Controls): the functions, each one's button and default, a button given, its
- * name for the player, the one pressed now, the controllers in the players' order; vxa_capture: 1 a button awaited */
-#define VXA_FN 12
-extern NSString *const vxa_fn_name[VXA_FN]; extern int vxa_capture;
-NSString *vxa_bind_def (int f), *vxa_bound (int f), *vxa_assign (int f, NSString *b), *vxa_key_name (NSString *b), *vxa_pressed_now (void);
-NSArray<NSString *> *vxa_ctrl_names (void);
-void vxa_audio_session (void);                                  /* (Even sound on / off, at once) */
 /* the right side as a stick (VXUI.m): this game's key (its file's stem), its map (up, right, down, left: 4 digits, "2431"
  * the first suggestion), the panel choosing it */
 NSString *vxa_rkey (void), *vxa_rmap (void);

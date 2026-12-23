@@ -21,19 +21,20 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: xcode-27         # (GitHub's Xcode 27 image, Apple Silicon: from April 2027 App Store Connect takes only apps built
-                              #  with the iOS 27 SDK - Apple's ITMS-90725 notice on build 276, 2026-12-22; was macos-15-intel, Xcode 26)
+    runs-on: macos-15-intel   # (Xcode 26 on purpose: an app built with the iOS 27 SDK must use UIKit's scene life cycle or iOS 27
+                              #  ends it at its start - 2.0.7, built with Xcode 27, did not start, 2026-12-23. Xcode 27 again once
+                              #  the app has scenes and was started on iOS 27; App Store Connect asks for it from April 2027)
     timeout-minutes: 150   # (the build ~30 min, then App Store Connect's processing before the review submission)
     steps:
       - uses: actions/checkout@v7
         with:
           path: vx
-      - name: Xcode 27 (App Store Connect takes only apps built with the iOS 27 SDK or later from April 2027)
+      - name: Xcode 26
         run: |
-          # (the newest released Xcode 27 or later: real folders only - Xcode_27.3.app may be a link to a release candidate)
-          X=$(find /Applications -maxdepth 1 -type d -name 'Xcode_2[7-9]*.app' | grep -v -i -E 'beta|release_candidate|_rc' | sort -V | tail -1)
-          test -n "$X" || { echo "no Xcode 27 on this runner"; ls -d /Applications/Xcode*; exit 1; }
-          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version
+          X=$(find /Applications -maxdepth 1 -type d -name 'Xcode_26*.app' | grep -v -i -E 'beta|release_candidate|_rc' | sort -V | tail -1)
+          test -n "$X" || { echo "no Xcode 26 on this runner"; ls -d /Applications/Xcode*; exit 1; }
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version; SDK=$(xcrun --sdk iphoneos --show-sdk-version); echo "iOS SDK $SDK"
+          if [ "${SDK%%.*}" -ge 27 ] && ! grep -q UIApplicationSceneManifest vx/ios/App/Info.plist; then echo "iOS SDK $SDK without scenes: the app would not start on iOS 27"; exit 1; fi
       - name: the Xcode project (XcodeGen), the icon, the test build's token
         env:
           VX_LOG_TOKEN: ${{ secrets.IOS_LOG_TOKEN }}
@@ -53,7 +54,7 @@ jobs:
         run: |
           # (VXGetter.m as it is, built for this Mac with Mac Catalyst: UIKit without a phone - ios/test/addfiles_test.m)
           SDK=$(xcrun --sdk macosx --show-sdk-path); S="$SDK/System/iOSSupport"
-          xcrun clang -fobjc-arc -g -DVX_APPSTORE=1 -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -isystem "$S/usr/include" -iframework "$S/System/Library/Frameworks" \
+          xcrun clang -fobjc-arc -g -DVX_APPSTORE=1 -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" -isystem "$S/usr/include" -iframework "$S/System/Library/Frameworks" \
             -L"$S/usr/lib" -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework UniformTypeIdentifiers -lz \
             -o "$RUNNER_TEMP/addfiles_test" vx/ios/test/addfiles_test.m
           "$RUNNER_TEMP/addfiles_test"

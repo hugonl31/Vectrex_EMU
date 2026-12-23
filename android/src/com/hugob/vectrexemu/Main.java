@@ -343,6 +343,21 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		prefs.edit ().putBoolean ("app.eject1", true).apply ();
 		if (VX.val ("vectrex_emu_btn_eject").equals ("R")) { VX.oset (i, "off"); log ("eject button: off (once - it was R1, the old default)"); }
 	}
+	/* (once, 2.0.8: every button's function in one place - Settings > Controls, Input.FN: buttons 1-4 (map.N) and the core's own
+	 *  RESET / pause / eject buttons carried over; the core's stay at their defaults, Input sends those) */
+	void bindOnce ()
+	{
+		if (prefs.getBoolean ("app.bind1", false)) return;
+		final String[] ok = { "vectrex_emu_btn_reset", "vectrex_emu_btn_pause", "vectrex_emu_btn_eject" }; final int[] of = { Input.RESET, Input.PAUSE, Input.EJECT };
+		if (VX.ofind (ok[0]) < 0 || !prefs.getBoolean ("app.eject1", false)) { h.postDelayed (this::bindOnce, 1000); return; }
+		SharedPreferences.Editor e = prefs.edit ().putBoolean ("app.bind1", true);
+		for (int v = 0; v < 4; v++) { final int s = prefs.getInt ("map." + (v + 1), -1); if (s >= 0 && s < 8) e.putInt ("bind." + v, Input.PHYS_KEY[s]); e.remove ("map." + (v + 1)); }
+		for (int k = 0; k < 3; k++) { final int i = VX.ofind (ok[k]); if (i < 0 || VX.opt (i, 5).equals (VX.opt (i, 6))) continue; final String v = VX.opt (i, 5);
+			e.putInt ("bind." + of[k], v.equals ("L") ? KeyEvent.KEYCODE_BUTTON_L1 : v.equals ("R") ? KeyEvent.KEYCODE_BUTTON_R1 : v.equals ("L2") ? KeyEvent.KEYCODE_BUTTON_L2 : v.equals ("R2") ? KeyEvent.KEYCODE_BUTTON_R2
+				: v.equals ("L3") ? KeyEvent.KEYCODE_BUTTON_THUMBL : v.equals ("R3") ? KeyEvent.KEYCODE_BUTTON_THUMBR : 0);
+			VX.oset (i, VX.opt (i, 6)); log ("controls: " + Input.FN[of[k]] + " was on " + v + " - kept"); }
+		e.apply (); log ("controls: the buttons in one place (once)");
+	}
 	/* the trail for the look and the screen's brightness, every 2 s (the owner's Nova next to a real Vectrex, 2026-11-21: Vectrex on
 	 * SDR 2x, on HDR 1.25x; Bright at full brightness a bit too bright - 0.75x, easing with the slider) */
 	float trailLast = -1; final Runnable trailR = this::trailTick;
@@ -370,7 +385,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		VX.start (sysDir.getAbsolutePath (), savesDir.getAbsolutePath (), g, defaults ());
 		tuneWait (System.currentTimeMillis ());           /* (the start screen stays while the first start tunes this device) */
 		layout (); Live.start (this);
-		h.postDelayed (this::autoOnce, 2000); h.postDelayed (this::ejectOnce, 2000);
+		h.postDelayed (this::autoOnce, 2000); h.postDelayed (this::ejectOnce, 2000); h.postDelayed (this::bindOnce, 2500);
 		h.postDelayed (() -> testIntent (getIntent ()), 3000);
 		if (Pack.token (this) == null && !prefs.getBoolean ("getter.offered", false)) h.postDelayed (this::offerGetter, 2500);
 	}
@@ -556,7 +571,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	static final String[] APP_KEYS = { "app.bar", "app.topbar", "app.deckpop", "app.statusbar", "app.hdr", "app.maxbright", "app.look",
 		"touch.show", "touch.size", "touch.alpha", "touch.dpad", "touch.lefty", "lib.perrow", "lib.look" };
 	static final Object[] APP_DEF = { "auto", null, false, false, 1f, 1, 1, "auto", 1f, 1f, false, false, 3, "boxes" };
-	static boolean perGameKey (String k) { return k.startsWith ("touch.rstick.") || k.startsWith ("touch.rmap.") || k.matches ("map\\.[1-4]"); }
+	static boolean perGameKey (String k) { return k.startsWith ("touch.rstick.") || k.startsWith ("touch.rmap.") || k.startsWith ("bind."); }
 	int appChanged ()                                          /* (the app's own settings not at their default) */
 	{
 		int n = 0; final java.util.Map<String, ?> all = prefs.getAll ();
@@ -564,7 +579,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		for (java.util.Map.Entry<String, ?> e : all.entrySet ()) { final String k = e.getKey (); final Object v = e.getValue ();
 			if (k.startsWith ("touch.rstick.")) { if (Boolean.TRUE.equals (v)) n++; }
 			else if (k.startsWith ("touch.rmap.")) { if (!"2431".equals (v)) n++; }
-			else if (k.matches ("map\\.[1-4]") && !(v instanceof Integer && (Integer) v == (Input.nintendo ? Input.DEF_N : Input.DEF)[k.charAt (4) - '1'])) n++; }
+			else if (k.startsWith ("bind.") && !(v instanceof Integer && (Integer) v == Input.def (Integer.parseInt (k.substring (5))))) n++; }
 		return n;
 	}
 	int settingsChanged () { return VX.ochanged () + appChanged (); }
@@ -805,13 +820,15 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 			LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams (-2, -2); lp.bottomMargin = (int) dp (8); lp.leftMargin = lp.rightMargin = (int) dp (20); toasts.addView (ban, 0, lp); }
 		else if (!ban.getText ().toString ().equals ("  " + s + "  ")) ban.setText ("  " + s + "  ");
 	}
-	void toast (String s, double secs)
+	void toast (String s, double secs) { toast (s, secs, null); }
+	void toast (String s, double secs, Runnable tap)           /* (tap: what a tap on it does) */
 	{
 		log ("toast: " + s);
 		TextView t = text ("  " + s.replace ("\n", "  \n  ") + "  ", 14, HI, true); t.setGravity (Gravity.CENTER); t.setMaxLines (10); t.setPadding ((int) dp (12), (int) dp (7), (int) dp (12), (int) dp (7));
 		t.setBackground (round (0xf20b1511, EDGE2, dp (10)));
 		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams (-2, -2); lp.bottomMargin = (int) dp (6); lp.leftMargin = lp.rightMargin = (int) dp (20);
 		toasts.bringToFront ();   /* (over any open screen: a chat line came while a menu was open, under it) */
+		if (tap != null) t.setOnClickListener (v -> { toasts.removeView (t); tap.run (); }); t.setFocusable (false);
 		toasts.addView (t, lp); while (toasts.getChildCount () > 4) toasts.removeViewAt (ban != null && toasts.getChildAt (0) == ban ? 1 : 0);
 		t.animate ().alpha (0).setStartDelay ((long) (Math.max (secs, 2) * 1000)).setDuration (500).withEndAction (() -> toasts.removeView (t));
 	}

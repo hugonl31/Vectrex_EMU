@@ -37,7 +37,7 @@ final class Adjust {
 	}
 	static boolean slider (int i) { return nums (i, null) != null; }
 
-	static void close (Main m) { if (panel != null) { m.root.removeView (panel); panel = null; opt = -1; Main.log ("adjust closed"); } }
+	static void close (Main m) { sizeEnd (m); if (panel != null) { m.root.removeView (panel); panel = null; opt = -1; Main.log ("adjust closed"); } }
 	/* (the panel's frame: the name at the top between < >, the help line, the slider, the value and the buttons at the foot) */
 	static LinearLayout frame (Main m, String cat, String name, String help, View prev, View next)
 	{
@@ -66,10 +66,11 @@ final class Adjust {
 		LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams (-1, -2); bl.topMargin = (int) m.dp (10); p.addView (bot, bl);
 		return bot;
 	}
-	static void place (Main m, LinearLayout p)
+	static void place (Main m, LinearLayout p) { place (m, p, false); }
+	static void place (Main m, LinearLayout p, boolean top)
 	{
 		FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams (Math.min ((int) m.dp (560), m.root.getWidth () - (int) m.dp (20)), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-		fl.bottomMargin = m.insBot + (int) m.dp (8);
+		fl.bottomMargin = m.insBot + (int) m.dp (8); if (top) { fl.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; fl.topMargin = m.insTop + (int) m.dp (6); }
 		panel = p; m.root.addView (p, fl); p.setAlpha (0); p.animate ().alpha (1).setDuration (200);
 	}
 	/* (a double tap on the slider: the default - the slider moves on the taps as usual first) */
@@ -132,6 +133,47 @@ final class Adjust {
 		LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams (-1, (int) m.dp (44)); sl.topMargin = (int) m.dp (6); p.addView (sb, sl);
 		foot (m, p, val, def, () -> close (m), () -> { close (m); Screens.settings (m); });
 		place (m, p);
+	}
+	/* Screen size: the picture smaller or larger over the running game (upright), kept for the controller connected now - its foot
+	 * just above one that lies over the screen. At the top, the picture's foot in sight; the controller's left / right move it too,
+	 * its buttons 1 and 4 end it. The game goes on without the controller, and is put back to where it was (a save state of its
+	 * own, slot 99) - the owner, 2026-12-24 */
+	static boolean sizing; static String sizeGame; static SeekBar sizeBar; static Runnable sizePaint; static int sizeD;
+	static void sizeGo (Main m, int v)
+	{
+		v = Math.max (50, Math.min (100, v)); m.sizeSet (v == 100 && !Input.flip ? -1 : v); sizeBar.setProgress (v - 50); sizePaint.run ();
+	}
+	static final Runnable[] sizeRep = new Runnable[1];
+	static void sizeDir (Main m, int d)                        /* (held: 1 % at once, then ten a second) */
+	{
+		if (d == sizeD) return; sizeD = d; if (sizeRep[0] != null) m.h.removeCallbacks (sizeRep[0]); if (d == 0) return;
+		sizeGo (m, m.sizeEff + d); sizeRep[0] = new Runnable () { public void run () { if (!sizing || sizeD != d) return; sizeGo (m, m.sizeEff + d); m.h.postDelayed (this, 100); } };
+		m.h.postDelayed (sizeRep[0], 350);
+	}
+	static void sizeEnd (Main m)
+	{
+		if (!sizing) return; sizing = false; sizeD = 0; Main.log ("screen size " + m.sizeEff + " %" + (m.sizePct < 0 ? " (auto)" : "") + " for " + (Input.padName ().isEmpty () ? "no controller" : Input.padName ()));
+		if (sizeGame != null && sizeGame.equals (VX.game ()) && !Online.playing) VX.state (false, 99); sizeGame = null; m.sizeStateGone ();
+	}
+	static void showSize (Main m)
+	{
+		close (m); m.popAll (); opt = -1; if (m.landscape) { m.toast ("Turn the screen upright to set its size", 3); return; }
+		Main.log ("adjust screen size"); java.util.Arrays.fill (Input.hat, 0); for (int[] a : Input.ax) java.util.Arrays.fill (a, 0); Input.letGo ();
+		sizeGame = !Online.playing && VX.state (true, 99) != 0 ? VX.game () : null; sizing = true;
+		final String pn = Input.padName ();
+		LinearLayout p = frame (m, pn.isEmpty () ? "No controller connected" : pn, "Screen size", pn.isEmpty () ? "Move the slider. The size is kept for each controller." : "Move the slider, or press left / right on the controller. Button 1: done.", null, null);
+		final TextView val = m.text ("", 20, Main.HI, true);
+		sizePaint = () -> { val.setText ((m.sizePct < 0 && Input.flip ? "Auto " : "") + m.sizeEff + " %"); val.setTextColor (m.sizePct >= 0 ? Main.CHG : Main.HI); };
+		final SeekBar sb = sizeBar = Screens.seekBar (m); sb.setMax (50); sb.setProgress (m.sizeEff - 50); sb.setFocusable (false); sizePaint.run ();
+		sb.setOnSeekBarChangeListener (new SeekBar.OnSeekBarChangeListener () {
+			public void onProgressChanged (SeekBar s, int v, boolean user) { if (user) sizeGo (m, 50 + v); }
+			public void onStartTrackingTouch (SeekBar s) {}
+			public void onStopTrackingTouch (SeekBar s) {} });
+		final Runnable def = () -> { m.sizeSet (-1); sb.setProgress (m.sizeEff - 50); sizePaint.run (); };
+		doubleTap (m, sb, def);
+		LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams (-1, (int) m.dp (44)); sl.topMargin = (int) m.dp (6); p.addView (sb, sl);
+		foot (m, p, val, def, () -> close (m), () -> { close (m); Screens.settings (m); });
+		place (m, p, true);
 	}
 	/* (the next / previous number setting of the same group) */
 	static void step (Main m, int i, int d)

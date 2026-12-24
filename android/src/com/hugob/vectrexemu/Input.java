@@ -175,6 +175,8 @@ final class Input {
 			if (capture != null && !dpad (code)) { if (down && e.getRepeatCount () == 0) { swallow = code; Main.log ("controls: pressed " + KeyEvent.keyCodeToString (code)); capture.go (code); } return true; }
 			if (!m.stack.isEmpty ()) return screenKey (m, e, code, down);
 			if (!m.started) return false;
+			if (Adjust.sizing) { if (e.getRepeatCount () == 0) { final int b = nav (code);   /* (Screen size: left / right move it, buttons 1 and 4 end it - nothing for the game) */
+				if (b == LEFT || b == RIGHT) Adjust.sizeDir (m, down ? (b == LEFT ? -1 : 1) : 0); else if (down && (b == Y || b == A)) { swallow = code; Adjust.close (m); } } return true; }
 			int p = port (e.getDeviceId ()); if (p < 0) return true;
 			if (e.getRepeatCount () > 0) return true;
 			if (down) Main.log ("in key " + KeyEvent.keyCodeToString (code) + " (" + (d != null ? d.getName () : "?") + ")");
@@ -213,6 +215,7 @@ final class Input {
 		if (!isPad (e.getDevice ()) || (e.getSource () & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK || e.getAction () != MotionEvent.ACTION_MOVE) return false;
 		if (capture != null) { final int t = trigs (e); if (t != 0) { Main.log ("controls: pressed trigger " + t); capture.go ((t & 1) != 0 ? KeyEvent.KEYCODE_BUTTON_L2 : KeyEvent.KEYCODE_BUTTON_R2); return true; } }
 		if (!m.stack.isEmpty ()) return false;                               /* (a screen: the system turns the stick into the arrows) */
+		if (Adjust.sizing) { final float x = e.getAxisValue (MotionEvent.AXIS_X) + e.getAxisValue (MotionEvent.AXIS_HAT_X); Adjust.sizeDir (m, x < -0.5f ? -1 : x > 0.5f ? 1 : 0); return true; }
 		int p = port (e.getDeviceId ()); if (p < 0) return true;
 		ax[p][0] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_X)) * 32767); ax[p][1] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_Y)) * 32767);
 		ax[p][2] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_Z)) * 32767); ax[p][3] = (int) (dz (e.getAxisValue (MotionEvent.AXIS_RZ)) * 32767);
@@ -232,10 +235,10 @@ final class Input {
 	{
 		long now = System.currentTimeMillis (); if (now - lastCheck < 1000) return; lastCheck = now;
 		{ final boolean f = flipNow (); if (f != flip) { final boolean was = m.barAuto (); flip = f; final boolean is = m.barAuto ();
-			Main.log ("FlipPad " + (f ? "attached" : "gone") + ": the top bar " + (is ? "hides itself" : "shown")); if (is != was) { m.showBar (); m.layout (); } } }
+			Main.log ("FlipPad " + (f ? "attached" : "gone") + ": the top bar " + (is ? "hides itself" : "shown")); if (is != was) m.showBar (); if (Adjust.sizing) Adjust.close (m); m.layout (); } }
 		gone (); int n = pads (); if (n != lastPads) { lastPads = n; StringBuilder s = new StringBuilder ();
 			for (int id : InputDevice.getDeviceIds ()) { InputDevice d = InputDevice.getDevice (id); if (isPad (d)) s.append (d.getName ()).append ("; "); }
-			Main.log ("devices: controllers " + (n > 0 ? s : "none")); m.layout (); }
+			Main.log ("devices: controllers " + (n > 0 ? s : "none")); if (Adjust.sizing) Adjust.close (m); m.layout (); }
 		if (n > 0 && !flipAsk (m)) hello (m);
 	}
 	/* an 8BitDo FlipPad: plugged in below, it lies over the screen's lower part - the picture as high as it can go. Asked
@@ -248,13 +251,25 @@ final class Input {
 			if (d != null && d.getName ().toLowerCase (java.util.Locale.ROOT).replaceAll ("[^a-z0-9]", "").contains ("flippad")) return true; }
 		return false;
 	}
+	/* the controller the picture's size is kept for (Main.sizeKey): a FlipPad, else the first one; "" - none */
+	static String padName ()
+	{
+		String n = ""; for (int id : InputDevice.getDeviceIds ()) { final InputDevice d = InputDevice.getDevice (id); if (!isPad (d)) continue;
+			if (d.getName ().toLowerCase (java.util.Locale.ROOT).replaceAll ("[^a-z0-9]", "").contains ("flippad")) return d.getName (); if (n.isEmpty ()) n = d.getName (); }
+		return n;
+	}
+	static void flipSet (Main m, boolean hide, int size) { m.prefs.edit ().putBoolean ("app.flipbar", hide).apply (); m.sizeSet (size); m.showBar (); }
 	static boolean flipAsk (Main m)                            /* (true: the question is up) */
 	{
 		if (!flip || flipAsked || m.landscape || !m.started || !m.stack.isEmpty () || m.welcome.getParent () != null || Online.playing || m.prefs.contains ("app.flipbar") || m.barAuto ()) return false;
 		flipAsked = true;
-		Screens.prompt (m, "FlipPad connected", null, "Hide the top bar while the FlipPad is attached? The picture then sits higher on the screen.", new Object[][] {
-			{ "Hide it", "Tap the top of the screen to bring it back for a moment", (Runnable) () -> { m.prefs.edit ().putBoolean ("app.flipbar", true).apply (); m.showBar (); m.layout (); } },
-			{ "Keep it", "Settings > App > Top bar changes it later", (Runnable) () -> m.prefs.edit ().putBoolean ("app.flipbar", false).apply () } }, null);
+		/* (one row less where the largest picture ends above it anyway: a tall phone) */
+		final Object[] fit = { m.flipFits () ? "Auto-hide the top menu" : "Fit the game above the FlipPad", m.flipFits () ? "The whole picture stays above the FlipPad" : "The whole picture in sight, a little smaller. The top menu hides itself", (Runnable) () -> flipSet (m, true, -1) },
+			big = { "Biggest picture", "Its bottom edge goes behind the FlipPad. The top menu hides itself", (Runnable) () -> flipSet (m, true, 100) },
+			leave = { "Leave it as it is", "The top menu stays, the picture keeps its size", (Runnable) () -> flipSet (m, false, 100) };
+		Screens.prompt (m, "FlipPad connected", null, "The menu at the top can hide itself while the FlipPad is attached. That leaves more room for the game.",
+			m.flipFits () ? new Object[][] { fit, leave } : new Object[][] { fit, big, leave },
+			"Tap the top of the screen to see the hidden menu again. Change it later in Settings > App: Top bar, Screen size.");
 		return true;
 	}
 	/* a controller seen for the first time: one small line over the game - its buttons 1-4, a tap opens Controls. Once for

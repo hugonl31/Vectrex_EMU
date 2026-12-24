@@ -405,6 +405,8 @@ final class Screens {
 		{ final String[] BL = { "Auto", "Shown", "Auto-hide" };   /* (the choices inside the row, as iOS's segments) */
 		  segRow (p, "Top bar", null, BL, m.barSel (), k -> { m.prefs.edit ().putString ("app.bar", k == 1 ? "always" : k == 2 ? "hide" : "auto").apply (); if (k == 1) m.prefs.edit ().putBoolean ("app.flipbar", false).apply ();   /* (Shown: with a FlipPad too) */
 			Main.log ("top bar " + BL[k]); m.showBar (); m.bar.setAlpha (1); m.layout (); }); }
+		{ final String pn = Input.padName ();   /* (Screen size: a slider over the running game, for the controller connected now) */
+		  p.row ("Screen size", (m.landscape ? "Upright only" : m.sizeEff + " %" + (m.sizePct < 0 && Input.flip ? ", above the FlipPad" : "")) + (pn.isEmpty () ? "" : " - with " + pn), () -> Adjust.showSize (m)); }
 		{ final int sel = m.deckSel (); final boolean pop = m.deckPop ();
 		  segRow (p, "Control deck", null, new String[] { "Auto", "Off", "Full", "Slim" }, sel, k -> { m.deckSet (k, m.deckPop ()); m.layout (); reopenSettings (m); });
 		  LinearLayout dp = p.toggle ("Deck pop-up", null, pop, () -> { m.deckSet (m.deckSel (), !m.deckPop ()); m.layout (); reopenSettings (m); });
@@ -437,7 +439,7 @@ final class Screens {
 					if (sb) m.root.postDelayed (() -> { if (m.top () instanceof Panel && ((Panel) m.top ()).settings) reopenSettings (m); }, 350); } },   /* (the status bar gone: built again once its room is known) */
 				{ "Cancel", "", (Runnable) () -> { } } }, null); });
 		  ((TextView) r.findViewWithTag ("t")).setTextColor (n > 0 ? Main.CHG : Main.DIM); }
-		p.foot ("Auto: what fits this screen with the picture at its full width. Top bar auto-hide: tap the top of the screen to bring it back. Deck pop-up: hidden until you tap the picture's bottom. Skip intro: games start straight away.");
+		p.foot ("Auto: what fits this screen with the picture at its full width. Top bar auto-hide: tap the top of the screen to bring it back. Screen size: smaller, for a controller that lies over the screen. Deck pop-up: hidden until you tap the picture's bottom. Skip intro: games start straight away.");
 		/* the core's settings by its groups, in the iOS app's order (VXSettings): the most used first, in each group the
 		 * rows in the core's order - the desktop's Config tab's (2026-11-23); settings that mean nothing here left out */
 		final int n = VX.nopts (), nc = VX.ncats ();

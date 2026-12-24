@@ -447,10 +447,10 @@ static size_t vxa_audio_batch (const int16_t *d, size_t frames)
 static void vxa_audio_sample (int16_t l, int16_t r) { int16_t d[2] = { l, r }; vxa_audio_batch (d, 1); }
 static AVAudioEngine *vxa_eng;
 static int vxa_snd_on;                                    /* (the sound wanted: the app in front) */
-/* Even sound (Settings > Audio; on by default - the owner tried it, 2026-12-24: in a game's silences the buzz swelled on the iPhone
+/* Even sound (Settings > Audio; off by default again - the owner, 2026-12-24: too quiet; it is for: in a game's silences the buzz swelled on the iPhone
  * and sank with the next sound; the core's own is constant): iOS's measurement mode - Apple: it "disables some dynamics
  * processing", quieter. It is there for the playback category only, which plays with the silent switch on too */
-BOOL vxa_even (void) { id v = [NSUserDefaults.standardUserDefaults objectForKey:@"app.evensound"]; return v ? [v boolValue] : YES; }
+BOOL vxa_even (void) { id v = [NSUserDefaults.standardUserDefaults objectForKey:@"app.evensound"]; return v ? [v boolValue] : NO; }
 void vxa_audio_session (void)
 {
 	AVAudioSession *s = AVAudioSession.sharedInstance; NSError *e = nil; const BOOL even = vxa_even (), again = vxa_eng != nil;
@@ -486,6 +486,13 @@ static uint8_t vxa_kb[RETROK_LAST];
 static struct { int on; double x, y; } vxa_ptr;          /* (a finger on the picture: the core's pointer, -1..1) */
 static const char *const vxa_bname[16] = { "B(3)", "Y(1)", "Select", "Start", "Up", "Down", "Left", "Right", "A(4)", "X(2)", "L1", "R1", "L2", "R2", "L3", "R3" };
 /* (the controllers with something to press: iOS lists some that have nothing) */
+/* the simulator only (.github/workflows/ios.yml, its start test): VX_SIM in the environment - a FlipPad "attached", and what to show
+ * for a picture of it: "ask" (the question), "fit", "slide" (Screen size, moved), "settings". Nothing of it in the app for a device */
+#if TARGET_OS_SIMULATOR
+static const char *vxa_sim (void) { return getenv ("VX_SIM"); }
+#else
+#define vxa_sim() ((const char *) NULL)
+#endif
 static NSArray<GCController *> *vxa_ctrls (void)
 {
 	NSMutableArray *a = [NSMutableArray array];
@@ -560,7 +567,7 @@ NSString *vxa_key_name (NSString *b)                     /* (a button as the pla
 	static NSString *const nm[13] = { @"A (bottom)", @"B (right)", @"X (left)", @"Y (top)", @"L1", @"R1", @"L2", @"R2", @"Select", @"Start", @"Home", @"L3 (left stick pressed)", @"R3 (right stick pressed)" };
 	const NSUInteger i = [vxa_known () indexOfObject:b]; return i < 13 ? nm[i] : b;
 }
-NSArray<NSString *> *vxa_ctrl_names (void) { NSMutableArray *a = [NSMutableArray array]; for (GCController *c in vxa_ctrls ()) [a addObject:c.vendorName ?: @"Controller"]; return a; }   /* (players 1, 2, ... as the game has them) */
+NSArray<NSString *> *vxa_ctrl_names (void) { if (vxa_sim ()) return @[ @"8BitDo FlipPad" ]; NSMutableArray *a = [NSMutableArray array]; for (GCController *c in vxa_ctrls ()) [a addObject:c.vendorName ?: @"Controller"]; return a; }   /* (players 1, 2, ... as the game has them) */
 int vxa_capture;                                         /* (1: Controls waits for a button; 2: that button still held - nothing until it is let go) */
 /* nav: for the app's own screens - buttons 1-4 as the player has them, L1 / R1 a page; acts: the functions pressed, a bit each */
 static void vxa_read_pad (GCController *c, vxa_pad *p, BOOL nav, uint32_t *acts)
@@ -602,11 +609,28 @@ static void vxa_act (int f)                       /* (what the app does itself: 
 		if (f == FN_MENU) [VXUI showGameMenuFrom:g]; else if (f == FN_GAMES) [VXUI showLibraryFrom:g]; else if (f == FN_EJECT) vxa_do (@"eject");
 		else [VXUI quickState:f == FN_SAVE from:g]; });
 }
+/* Screen size over the running game: a controller's left / right move it - 1 % at once, held ten a second -, buttons 1 and 4 end
+ * it; YES while the game gets nothing of the controllers (after the end until every button is let go) */
+int vxa_size_pct (void), vxa_size_now (void);
+static BOOL vxa_size_input (NSArray<GCController *> *cs)
+{
+	extern int vxa_size_open (void); static BOOL held; static int dir; static uint32_t was; static double next; const int on = vxa_size_open ();
+	if (!on && !held) return NO;
+	uint32_t b = 0; for (GCController *c in cs) { vxa_pad p; vxa_read_pad (c, &p, NO, NULL); b |= p.btn; }
+	if (!on) { dir = 0; was = 0; held = b != 0; return held; }
+	if (!held) { held = YES; was = b; }                  /* (just opened: a button still down does not end it) */
+	const uint32_t dn = b & ~was; was = b; const double now = CACurrentMediaTime ();
+	const int d = b >> RETRO_DEVICE_ID_JOYPAD_LEFT & 1 ? -1 : b >> RETRO_DEVICE_ID_JOYPAD_RIGHT & 1 ? 1 : 0; int go = 0;
+	if (d != dir) { dir = d; go = d; next = now + 0.35; } else if (d && now >= next) { go = d; next = now + 0.1; }
+	if (go) dispatch_async (dispatch_get_main_queue (), ^{ if (vxa_vc) [VXUI adjustStep:go over:(UIViewController *) vxa_vc]; });
+	if (dn & (1u << RETRO_DEVICE_ID_JOYPAD_Y | 1u << RETRO_DEVICE_ID_JOYPAD_A)) dispatch_async (dispatch_get_main_queue (), ^{ if (vxa_vc) [VXUI adjustDone:(UIViewController *) vxa_vc]; });
+	return YES;
+}
 static void vxa_input_poll (void)
 {
-	NSArray<GCController *> *cs = vxa_ctrls (); static uint32_t prev[2];
+	NSArray<GCController *> *cs = vxa_ctrls (); static uint32_t prev[2]; const BOOL mine = vxa_size_input (cs);   /* (Screen size: nothing of the controllers for the game) */
 	for (int port = 0; port < 2; port++) {
-		vxa_pad p; memset (&p, 0, sizeof p); uint32_t acts = 0; if ((NSUInteger) port < cs.count) vxa_read_pad (cs[port], &p, NO, &acts);
+		vxa_pad p; memset (&p, 0, sizeof p); uint32_t acts = 0; if (!mine && (NSUInteger) port < cs.count) vxa_read_pad (cs[port], &p, NO, &acts);
 		{ static uint32_t pa[2]; const uint32_t dn = acts & ~pa[port]; pa[port] = acts; for (int f = FN_MENU; f < VXA_FN; f++) if (dn >> f & 1) vxa_act (f); }
 		if (port == 0 && vxa_held_mask && CACurrentMediaTime () < vxa_held_until) p.btn |= vxa_held_mask;
 		if (port == 0) { p.btn |= vxa_tpad.btn; if (vxa_tpad.ax[0][0] || vxa_tpad.ax[0][1]) { p.ax[0][0] = vxa_tpad.ax[0][0]; p.ax[0][1] = vxa_tpad.ax[0][1]; } }
@@ -994,9 +1018,62 @@ static void vxa_toast (NSString *s, double secs)
 static BOOL vxa_flip;                                    /* (one is plugged in: devicesChanged) */
 static BOOL vxa_flip_now (void)
 {
+	if (vxa_sim ()) return YES;
 	for (GCController *c in GCController.controllers) for (NSString *n in @[ c.vendorName ?: @"", c.productCategory ?: @"" ])
 		if ([[[n.lowercaseString componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@""] containsString:@"flippad"]) return YES;
 	return NO;
+}
+/* how much of the screen's foot it lies over, upright, in points: 52.4 mm (the owner's iPhone 18 Pro Max, 2026-12-24: the overlay's
+ * foot, 54.9 mm above the screen's, is 2.5 mm above the pad), and 0.5 mm of air. The pad is the same size on every phone: the
+ * picture ends above it (smaller where it must: about 4-6 % on an iPhone 16 or a Pro), the deck pops up. Every iPhone with USB-C has 460 ppi */
+static double vxa_flip_cover (CGSize v)
+{
+	if (!vxa_flip || v.width > v.height || UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) return 0;
+	const double px = UIScreen.mainScreen.nativeBounds.size.height; return px > 0 ? fmin (52.9 / 25.4 * 460 / px, 0.45) * v.height : 0;
+}
+/* Screen size (Settings > App, the FlipPad's question; the owner, 2026-12-24; as the Android app): the picture's size upright, a
+ * share of the largest that fits, kept for each controller (app.size.<its name>; "": none connected) - set over the running game
+ * with a controller like a FlipPad in place, so that nothing of the picture is behind it. -1, not set: above a FlipPad, else the largest */
+static int vxa_size_v = -1, vxa_size_eff = 100; static BOOL vxa_sizing; static NSString *vxa_size_game;
+NSString *vxa_size_pad (void)
+{
+	NSArray<NSString *> *a = vxa_ctrl_names ();
+	for (NSString *n in a) if ([[[n.lowercaseString componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@""] containsString:@"flippad"]) return n;
+	return a.firstObject ?: @"";
+}
+static NSString *vxa_size_key (void) { return [@"app.size." stringByAppendingString:vxa_size_pad ()]; }
+static void vxa_size_load (void) { NSNumber *n = [NSUserDefaults.standardUserDefaults objectForKey:vxa_size_key ()]; vxa_size_v = [n isKindOfClass:NSNumber.class] ? MAX (50, MIN (100, n.intValue)) : -1; }
+int vxa_size_pct (void) { return vxa_size_v; }
+int vxa_size_now (void) { return vxa_size_eff; }
+int vxa_size_flip (void) { return vxa_flip; }
+int vxa_size_open (void) { return vxa_sizing; }
+void vxa_size_set (int pct)
+{
+	if (pct < 0) [NSUserDefaults.standardUserDefaults removeObjectForKey:vxa_size_key ()]; else [NSUserDefaults.standardUserDefaults setInteger:pct forKey:vxa_size_key ()];
+	vxa_size_load ();                                    /* (the next picture is laid out with it: present) */
+}
+/* (a FlipPad, or a controller the picture was made smaller for: no room below the picture - the deck pops up over its foot) */
+static BOOL vxa_pad_foot (CGSize v) { return v.width <= v.height && (vxa_flip_cover (v) > 0 || (vxa_size_v >= 0 && vxa_size_v < 100 && vxa_ctrl_names ().count)); }
+/* (the largest picture, the top bar hidden, ends above the FlipPad anyway: a tall iPhone) */
+static BOOL vxa_flip_fits (UIView *w)
+{
+	const CGSize v = w.bounds.size; const UIEdgeInsets s = w.safeAreaInsets; const double full = fmin (v.height - s.top - s.bottom, (v.width - s.left - s.right) * 1380 / 1080);
+	return v.height - s.top - fmax (s.bottom, vxa_flip_cover (v)) >= 0.99 * full;
+}
+/* the slider over the running game: the game goes on without the controller - its left / right move the slider -, and is put back
+ * to where it was at the end (a save state of its own, slot 99) */
+void vxa_size_begin (void)
+{
+	const char *g = vx_app_game (); vxa_size_game = !vxa_net_playing () && vxa_state (1, 99) ? @(g ? g : "") : nil; vxa_sizing = YES;
+}
+void vxa_size_end (void)
+{
+	if (!vxa_sizing) return; vxa_sizing = NO; const char *g = vx_app_game ();
+	vlog ("screen size %d %%%s for %s", vxa_size_eff, vxa_size_v < 0 ? " (auto)" : "", vxa_size_pad ().length ? vxa_size_pad ().UTF8String : "no controller");
+	if (vxa_size_game) { if ([vxa_size_game isEqualToString:@(g ? g : "")] && !vxa_net_playing ()) vxa_state (0, 99);
+		NSString *dir = [vxa_docs () stringByAppendingPathComponent:@"states"];
+		for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) if ([f hasSuffix:@".state99"]) [NSFileManager.defaultManager removeItemAtPath:[dir stringByAppendingPathComponent:f] error:nil]; }
+	vxa_size_game = nil;
 }
 static BOOL vxa_flip_ask (VXGameVC *vc)                  /* (YES: the question is up) */
 {
@@ -1005,9 +1082,14 @@ static BOOL vxa_flip_ask (VXGameVC *vc)                  /* (YES: the question i
 	if (vc.presentedViewController || ![u boolForKey:@"app.welcomed"]) return NO;   /* (the first start's own screens first: a prompt there kept Ready to play from showing) */
 	if (!vxa_flip || asked || [u objectForKey:@"app.flipbar"] || v.width > v.height || vxa_bar_hides ()) return NO;
 	asked = YES; vxa_hold (1);
-	vxa_prompt (vc, @"FlipPad connected", nil, @"Hide the top bar while the FlipPad is attached? The picture then sits higher on the screen.", nil, nil, NO, @[
-		@[ @"Hide it", @"Tap the top of the screen to bring it back for a moment", VXGO (^(NSString *x) { (void) x; [u setBool:YES forKey:@"app.flipbar"]; vlog ("FlipPad: the top bar hides itself"); [vc barModeChanged]; vxa_hold (0); }) ],
-		@[ @"Keep it", @"Settings > App > Top bar changes it later", VXGO (^(NSString *x) { (void) x; [u setBool:NO forKey:@"app.flipbar"]; vlog ("FlipPad: the top bar stays"); vxa_hold (0); }) ] ], nil, ^{ vxa_hold (0); });
+	void (^set) (BOOL, int) = ^(BOOL hide, int size) { [u setBool:hide forKey:@"app.flipbar"]; vxa_size_set (size); vlog ("FlipPad: the top bar %s, the picture %s", hide ? "hides itself" : "stays", size < 0 ? "above it" : "at its largest"); [vc barModeChanged]; vxa_hold (0); };
+	/* (one row less where the largest picture ends above it anyway) */
+	const BOOL fits = vxa_flip_fits (vc.view);
+	NSArray *fit = @[ fits ? @"Auto-hide the top menu" : @"Fit the game above the FlipPad", fits ? @"The whole picture stays above the FlipPad" : @"The whole picture in sight, a little smaller. The top menu hides itself", VXGO (^(NSString *x) { (void) x; set (YES, -1); }) ],
+		*big = @[ @"Biggest picture", @"Its bottom edge goes behind the FlipPad. The top menu hides itself", VXGO (^(NSString *x) { (void) x; set (YES, 100); }) ],
+		*leave = @[ @"Leave it as it is", @"The top menu stays, the picture keeps its size", VXGO (^(NSString *x) { (void) x; set (NO, 100); }) ];
+	vxa_prompt (vc, @"FlipPad connected", nil, @"The menu at the top can hide itself while the FlipPad is attached. That leaves more room for the game.", nil, nil, NO,
+		fits ? @[ fit, leave ] : @[ fit, big, leave ], @"Tap the top of the screen to see the hidden menu again. Change it later in Settings > App: Top bar, Screen size.", ^{ vxa_hold (0); });
 	return YES;
 }
 /* a controller seen for the first time: one small line over the game - its buttons 1-4, a tap opens Controls. Once for each
@@ -1326,7 +1408,7 @@ static void vxa_base_install (void)
 	  for (int i = 0; i < 2; i++) { vxa_input_poll (); retro_run (); }   /* (the first refreshes: the picture's size known) */
 	  const CGSize ns = UIScreen.mainScreen.nativeBounds.size; const int L = (int) MAX (ns.width, ns.height), S = (int) MIN (ns.width, ns.height);
 	  const int top = UIScreen.mainScreen.maximumFramesPerSecond >= 119 ? 120 : 60, nr = top > 60 ? 2 : 1; const int r0[2] = { 60, top };
-	  if (vx_app_tune (L, S, r0, nr, 1) > 0) {       /* (asked first: what it does, how long - never in a game) */
+	  if (!vxa_sim () && vx_app_tune (L, S, r0, nr, 1) > 0) {       /* (asked first: what it does, how long - never in a game) */
 		_status.text = @"A short test of this device first"; vlog ("device test: needed - asking");
 		__weak VXGameVC *ws = self;
 		void (^later) (void) = ^{ vlog ("device test: later - nothing measured meanwhile"); [ws startLink]; };
@@ -1396,6 +1478,12 @@ static void vxa_base_install (void)
  [self viewDidLayoutSubviews]; [self showBar];
 	if (_firstPack || ![NSUserDefaults.standardUserDefaults boolForKey:@"app.welcomed"]) dispatch_after (dispatch_time (DISPATCH_TIME_NOW, (int64_t) (0.8 * NSEC_PER_SEC)), dispatch_get_main_queue (), ^{ [VXUI showReadyFrom:self]; });
 	[self devicesChanged:nil]; _stat_t = CACurrentMediaTime();
+#if TARGET_OS_SIMULATOR
+	if (vxa_sim ()) { __weak VXGameVC *wg = self; const BOOL sl = !strcmp (vxa_sim (), "slide"), st = !strcmp (vxa_sim (), "settings");
+		void (^at) (double, void (^) (void)) = ^(double t, void (^f) (void)) { dispatch_after (dispatch_time (DISPATCH_TIME_NOW, (int64_t) (t * NSEC_PER_SEC)), dispatch_get_main_queue (), f); };
+		if (st) at (4, ^{ if (wg) [VXUI showSettingsFrom:wg]; });
+		if (sl) { at (4, ^{ if (wg) [VXUI showSizeOver:wg]; }); for (int i = 0; i < 8; i++) at (5 + 0.2 * i, ^{ if (wg) [VXUI adjustStep:-1 over:wg]; }); at (22, ^{ if (wg) [VXUI adjustDone:wg]; }); } }
+#endif
 	if (!_tested) [self askName];   /* (after the device test: once its result is closed - testReport) */
 }
 - (void) askName   /* (the player name: this device's, or asked for once - as the Android app's, 1.5 s after the start screen or the test's result) */
@@ -1445,10 +1533,14 @@ static void vxa_glass (double t)
 	const double row = land || [self barAuto] ? 0 : VXA_TOPROW;   /* (the quick bar's row: kept, or over the picture when it hides itself) */
 	const int dmode = [self deckMode]; const double deckh = dmode == 1 ? VXA_DECKH : dmode == 2 ? VXA_SLIMH : 0;   /* (the native deck below the picture, upright; the pop-up: over it) */
 	const double keep = (land || ipad || _ctl.hidden ? 0 : 150) + deckh;   /* (iPhone upright with the touch controls: room below for them; iPad: over the picture's foot) */
-	double aw = (v.width - s.left - s.right) * sc, ah = (v.height - s.top - s.bottom - row - keep) * sc, k = fmin (1.0, fmin (aw / _fw, ah / _fh));
+	double aw = (v.width - s.left - s.right) * sc, ah = (v.height - s.top - row - s.bottom - keep) * sc;
+	if (!land) { const double full = fmin (ah, aw * _fh / _fw);   /* (Screen size) */
+		if (vxa_size_v < 0) ah = fmin (ah, (v.height - s.top - row - vxa_flip_cover (v)) * sc); else if (vxa_size_v < 100) ah = full * vxa_size_v / 100;
+		vxa_size_eff = full > 0 ? (int) lround (100 * fmin (ah, full) / full) : 100; }
+	double k = fmin (1.0, fmin (aw / _fw, ah / _fh));
 	double w = _fw * k, h = _fh * k, x = s.left * sc + (aw - w) / 2, top = land ? s.top * sc + (ah - h) / 2 : (s.top + row) * sc;
 	{ extern int vx_app_pich; const double fit = fmin (ah, aw * _fh / _fw), r = fit / _fh;   /* (the core draws the picture at the size there is room for: 1:1) */
-	  if (fabs (r - 1) > 0.01) { int want = (int) lround ((vx_app_pich > 0 ? vx_app_pich : (int) _fh) * r);
+	  if (fabs (r - 1) > (vxa_sizing ? 0.004 : 0.01)) { int want = (int) lround ((vx_app_pich > 0 ? vx_app_pich : (int) _fh) * r);
 		if (want != vx_app_pich) { vlog ("picture: room for %.0f px high, %u now - asking the core for %d", fit, _fh, want); vx_app_pich = want; } } }
 	@autoreleasepool {
 		double td0 = CACurrentMediaTime ();
@@ -1658,7 +1750,7 @@ static void vxa_set_opt (int i, NSString *v)
 {
 	CGSize v = self.view.bounds.size; if (v.width > v.height || !_link) return 0;
 	extern int vxa_deck_style (void), vxa_deck_pop (void); const int st = vxa_deck_style ();
-	return st && vxa_deck_pop () ? 3 : st;
+	return st && (vxa_deck_pop () || vxa_pad_foot (v)) ? 3 : st;   /* (a FlipPad: no room below - popping up) */
 }
 /* the deck in its place: full / slim below the picture (only when it moves - setting it each picture laid the view out
  * again and again); pop-up: the slim deck over the picture's foot for a while after its tab or a touch on it, while paused */
@@ -1669,7 +1761,7 @@ static void vxa_set_opt (int i, NSString *v)
 	extern int vxa_deck_style (void); const int want = m == 3 ? vxa_deck_style () : m; if (dk.mode != want) dk.mode = want;
 	const double h = want == 1 ? VXA_DECKH : VXA_SLIMH;
 	/* (popping up: below the picture where there is room for it (an iPhone upright), else over the picture's foot) */
-	const BOOL below = m != 3 || v.height - s.bottom - CGRectGetMaxY (pic) >= h + 8;
+	const BOOL below = m != 3 || (!vxa_pad_foot (v) && v.height - s.bottom - CGRectGetMaxY (pic) >= h + 8);
 	CGRect df = CGRectMake (s.left, below ? CGRectGetMaxY (pic) : CGRectGetMaxY (pic) - h, v.width - s.left - s.right, h);
 	if (!CGRectEqualToRect (df, _deck.frame)) _deck.frame = df;
 	BOOL show = YES;
@@ -1708,7 +1800,7 @@ static void vxa_set_opt (int i, NSString *v)
 	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(fadeBar) object:nil]; [self performSelector:@selector(fadeBar) withObject:nil afterDelay:3];
 }
 - (void) fadeBar { if ([self barAuto]) [UIView animateWithDuration:0.5 animations:^{ self->_bar.alpha = 0; }]; }
-- (void) barModeChanged { [self viewDidLayoutSubviews]; _pic = CGRectZero; [self showBar]; }
+- (void) barModeChanged { vxa_size_load (); [self viewDidLayoutSubviews]; _pic = CGRectZero; [self showBar]; }
 /* the colour scheme changed (Settings: Green colours): the game's own views in the new one at once - the quick bar and the deck
  * made again, the touch controls, the menu button, the toast and the pop-up tab recoloured */
 - (void) paletteChanged
@@ -1745,8 +1837,9 @@ static void vxa_set_opt (int i, NSString *v)
 	for (GCController *c in GCController.controllers) if (!c.extendedGamepad) vlog ("controller %s: not a full gamepad for iOS - its buttons: %s; its pads: %s", (c.vendorName ?: @"?").UTF8String,
 		[[c.physicalInputProfile.buttons.allKeys sortedArrayUsingSelector:@selector (compare:)] componentsJoinedByString:@", "].UTF8String ?: "none", [c.physicalInputProfile.dpads.allKeys componentsJoinedByString:@", "].UTF8String ?: "none");   /* (for a report: applog.txt) */
 	vlog ("devices%s: controllers %s keyboard %s", n ? [@" " stringByAppendingString:n.name].UTF8String : "", s.length ? s.UTF8String : "none; ", kb ? "yes" : "no");
-	{ const BOOL f = vxa_flip_now (); if (f != vxa_flip) { const BOOL was = [self barAuto]; vxa_flip = f; const BOOL now = [self barAuto];
-		vlog ("FlipPad %s: the top bar %s", f ? "attached" : "gone", now ? "hides itself" : "shown"); if (now != was) [self barModeChanged]; } }
+	if (vxa_sizing) [VXUI adjustDone:self]; vxa_size_load ();   /* (another controller: its own picture size) */
+	{ const BOOL f = vxa_flip_now (); if (f != vxa_flip) { vxa_flip = f; const BOOL now = [self barAuto];
+		vlog ("FlipPad %s: the top bar %s, %.0f points of the screen covered", f ? "attached" : "gone", now ? "hides itself" : "shown", vxa_flip_cover (self.view.bounds.size)); [self barModeChanged]; } }
 	[self layoutControls];
 }
 /* a D-pad: its cross at c, the arms pressed lit (dir: up 1, down 2, left 4, right 8) - the left one's and the right side's
@@ -2126,8 +2219,8 @@ int vxa_is_held (void) { return vxa_holding; }
  * the first-start and once-only flags. vxa_app_defs: each one's default (NSNull: an older key - gone) */
 static NSArray<NSString *> *vxa_app_keys (void) { return @[ @"app.bar", @"app.topbar", @"app.deckpop", @"app.statusbar", @"app.hdr", @"app.maxbright", @"app.look", @"app.evensound", @"app.flipbar",
 	@"touch.show", @"touch.size", @"touch.alpha", @"touch.dpad", @"touch.lefty", @"lib.perrow", @"lib.look" ]; }
-static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @YES, @NO, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
-static BOOL vxa_pergame_key (NSString *k) { return [k hasPrefix:@"touch.rstick."] || [k hasPrefix:@"touch.rmap."] || [k hasPrefix:@"bind."]; }
+static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @NO, @NO, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
+static BOOL vxa_pergame_key (NSString *k) { return [k hasPrefix:@"touch.rstick."] || [k hasPrefix:@"touch.rmap."] || [k hasPrefix:@"bind."] || [k hasPrefix:@"app.size."]; }
 static int vxa_app_changed (void)                       /* (the app's own settings not at their default) */
 {
 	NSUserDefaults *u = NSUserDefaults.standardUserDefaults; NSArray *K = vxa_app_keys (), *D = vxa_app_defs (); int n = 0;
@@ -2135,6 +2228,7 @@ static int vxa_app_changed (void)                       /* (the app's own settin
 	for (NSString *k in u.dictionaryRepresentation.allKeys) { if (!vxa_pergame_key (k)) continue; id v = [u objectForKey:k];
 		if ([k hasPrefix:@"touch.rstick."]) { if ([v isKindOfClass:NSNumber.class] && [v boolValue]) n++; }
 		else if ([k hasPrefix:@"touch.rmap."]) { if (![v isEqual:@"2431"]) n++; }
+		else if ([k hasPrefix:@"app.size."]) n++;
 		else if (![v isEqual:vxa_bind_def ([k substringFromIndex:5].intValue)]) n++; }
 	return n;
 }

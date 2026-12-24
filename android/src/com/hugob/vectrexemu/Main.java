@@ -463,6 +463,29 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		if (b == null && prefs.contains ("app.topbar")) { b = prefs.getString ("app.topbar", "fixed").equals ("auto") ? "hide" : "always"; prefs.edit ().putString ("app.bar", b).remove ("app.topbar").apply (); }   /* (an older one carried over) */
 		return "always".equals (b) ? 1 : "hide".equals (b) ? 2 : 0; }
 	boolean barAuto () { final int s = barSel (); return s == 2 || (s == 0 && tight ()) || (Input.flip && prefs.getBoolean ("app.flipbar", false)); }   /* (it hides itself) */
+	/* an 8BitDo FlipPad, upright: the screen's foot it lies over, in pixels - 52.4 mm (the owner's iPhone 18 Pro Max, 2026-12-24) and 0.5 mm of air; the
+	 * pad is the same size on every phone: the picture ends above it, the deck pops up - as iOS. Phones only */
+	int flipCover (int W, int H)
+	{
+		final android.util.DisplayMetrics dm = getResources ().getDisplayMetrics (); if (!Input.flip || W > H || W / dm.density >= 600) return 0;
+		final float d = dm.ydpi > dm.densityDpi * 0.75f && dm.ydpi < dm.densityDpi * 1.33f ? dm.ydpi : dm.densityDpi;   /* (some phones give a wrong ydpi) */
+		return (int) Math.min (52.9f / 25.4f * d, 0.45f * H);
+	}
+	/* Screen size (Settings > App, the FlipPad's question; the owner, 2026-12-24): the picture's size upright, a share of the largest that
+	 * fits, kept for each controller (app.size.<its name>; "": none connected) - set over the running game with a controller like a
+	 * FlipPad in place, so that nothing of the picture is behind it. -1, not set: above a FlipPad, else the largest */
+	int sizePct = -1, sizeEff = 100;
+	String sizeKey () { return "app.size." + Input.padName (); }
+	void sizeSet (int pct) { if (pct < 0) prefs.edit ().remove (sizeKey ()).apply (); else prefs.edit ().putInt (sizeKey (), pct).apply (); layout (); }
+	/* (the largest picture's height with the top bar hidden (all) or as it is, and with a FlipPad's part of the screen left out) */
+	int sizeFull (int W, int H, int row, int keep) { return (int) Math.min (H - insTop - row - insBot - keep, (W - insL - insR) * 1380 / 1080f); }
+	void sizeStateGone ()                                      /* (Screen size's own save state, slot 99) */
+	{
+		final File[] f = new File (files, "states").listFiles ((d, n) -> n.endsWith (".state99")); if (f != null) for (File x : f) x.delete ();
+	}
+	boolean flipFits () { final int W = root.getWidth (), H = root.getHeight (); return H - insTop - Math.max (insBot, flipCover (W, H)) >= 0.99f * sizeFull (W, H, 0, 0); }
+	/* (a controller lies over the room below the picture: the deck pops up over the picture's foot) */
+	boolean padFoot () { return !landscape && (flipCover (root.getWidth (), root.getHeight ()) > 0 || (Input.pads () > 0 && sizePct >= 0 && sizePct < 100)); }
 	void layout ()
 	{
 		int W = root.getWidth (), H = root.getHeight (); if (W <= 0 || H <= 0) { root.post (this::layout); return; }
@@ -471,9 +494,13 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		  final boolean natPortrait = (r % 2 == 0) == (H > W); final int rel = (r - (natPortrait ? 1 : 0) + 4) % 4;
 		  if (rel != Input.rot) { Input.rot = rel; log ("screen turned: rotation " + r * 90 + ", the controls turned " + rel * 90); } }
 		boolean touch = started && touchShown (); boolean tablet = Math.min (W, H) / getResources ().getDisplayMetrics ().density >= 600;
+		sizePct = prefs.getInt (sizeKey (), -1);
 		final int dm = deckMode (); final int dh = dm == 1 ? (int) dp (58) : dm == 2 ? (int) dp (40) : 0;   /* (the deck below the picture: its room) */
 		int row = land || barAuto () ? 0 : (int) dp (56), keep = (land || tablet || !touch ? 0 : (int) dp (150)) + dh;
-		int x = insL, y = insTop + row, w = W - insL - insR, hh = H - insTop - insBot - row - keep;
+		int x = insL, y = insTop + row, w = W - insL - insR, hh = H - insTop - row - insBot - keep;
+		if (!land) { final int full = sizeFull (W, H, row, keep);   /* (Screen size) */
+			if (sizePct < 0) hh = Math.min (hh, H - insTop - row - flipCover (W, H)); else if (sizePct < 100) hh = Math.round (full * sizePct / 100f);
+			sizeEff = full > 0 ? Math.round (100f * Math.min (hh, full) / full) : 100; }
 		VX.setRoom (x, y, w, hh, !land);
 		FrameLayout.LayoutParams bl = (FrameLayout.LayoutParams) bar.getLayoutParams (); bl.leftMargin = insL + (int) dp (8); bl.rightMargin = insR + (int) dp (8); bl.topMargin = insTop + (int) dp (6); bar.setLayoutParams (bl);
 		bar.setVisibility (started && !land ? View.VISIBLE : View.GONE);
@@ -489,7 +516,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	int deckMode ()
 	{
 		if (!started || landscape) return 0; final int st = deckStyle ();
-		return st != 0 && deckPop () ? 3 : st;
+		return st != 0 && (deckPop () || padFoot ()) ? 3 : st;   /* (a FlipPad: no room below - popping up) */
 	}
 	/* (Settings > App: the deck's look - 0 off, 1 full, 2 slim - and whether it pops up, a setting of its own; the old "pop-up": slim, popping up) */
 	/* (Auto, the default: what fits this screen - full, slim, slim popping up; Off; Full; Slim - a full / slim one may pop up) */
@@ -507,7 +534,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		final int dm = deckMode (); if (dm != lastDeckMode) { lastDeckMode = dm; layout (); }
 		if (dm == 0 || pic[2] <= 0) { deck.setVisibility (View.GONE); popTab.setVisibility (View.GONE); return; }
 		final int look = dm == 3 ? deckStyle () : dm, h = (int) dp (look == 1 ? 58 : 40);
-		final boolean below = dm != 3 || root.getHeight () - insBot - (pic[1] + pic[3]) >= h + dp (8);   /* (popping up: below the picture where there is room, else over its foot) */
+		final boolean below = dm != 3 || (!padFoot () && root.getHeight () - insBot - (pic[1] + pic[3]) >= h + dp (8));   /* (popping up: below the picture where there is room, else over its foot) */
 		final int top = (int) (below ? pic[1] + pic[3] : pic[1] + pic[3] - h);
 		FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) deck.getLayoutParams ();
 		if (l.topMargin != top || l.height != h || l.leftMargin != insL || l.rightMargin != insR) { l.topMargin = top; l.height = h; l.leftMargin = insL; l.rightMargin = insR; l.gravity = android.view.Gravity.TOP; deck.setLayoutParams (l); }
@@ -571,7 +598,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	static final String[] APP_KEYS = { "app.bar", "app.topbar", "app.deckpop", "app.statusbar", "app.hdr", "app.maxbright", "app.look", "app.flipbar",
 		"touch.show", "touch.size", "touch.alpha", "touch.dpad", "touch.lefty", "lib.perrow", "lib.look" };
 	static final Object[] APP_DEF = { "auto", null, false, false, 1f, 1, 1, false, "auto", 1f, 1f, false, false, 3, "boxes" };
-	static boolean perGameKey (String k) { return k.startsWith ("touch.rstick.") || k.startsWith ("touch.rmap.") || k.startsWith ("bind."); }
+	static boolean perGameKey (String k) { return k.startsWith ("touch.rstick.") || k.startsWith ("touch.rmap.") || k.startsWith ("bind.") || k.startsWith ("app.size."); }
 	int appChanged ()                                          /* (the app's own settings not at their default) */
 	{
 		int n = 0; final java.util.Map<String, ?> all = prefs.getAll ();
@@ -579,6 +606,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 		for (java.util.Map.Entry<String, ?> e : all.entrySet ()) { final String k = e.getKey (); final Object v = e.getValue ();
 			if (k.startsWith ("touch.rstick.")) { if (Boolean.TRUE.equals (v)) n++; }
 			else if (k.startsWith ("touch.rmap.")) { if (!"2431".equals (v)) n++; }
+			else if (k.startsWith ("app.size.")) n++;
 			else if (k.startsWith ("bind.") && !(v instanceof Integer && (Integer) v == Input.def (Integer.parseInt (k.substring (5))))) n++; }
 		return n;
 	}

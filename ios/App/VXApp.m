@@ -486,6 +486,13 @@ static uint8_t vxa_kb[RETROK_LAST];
 static struct { int on; double x, y; } vxa_ptr;          /* (a finger on the picture: the core's pointer, -1..1) */
 static const char *const vxa_bname[16] = { "B(3)", "Y(1)", "Select", "Start", "Up", "Down", "Left", "Right", "A(4)", "X(2)", "L1", "R1", "L2", "R2", "L3", "R3" };
 /* (the controllers with something to press: iOS lists some that have nothing) */
+/* the simulator only (.github/workflows/ios.yml, its start test): VX_SIM in the environment - a FlipPad "attached", and what to show
+ * for a picture of it: "ask" (the question), "fit", "slide" (Screen size, moved), "settings". Nothing of it in the app for a device */
+#if TARGET_OS_SIMULATOR
+static const char *vxa_sim (void) { return getenv ("VX_SIM"); }
+#else
+#define vxa_sim() ((const char *) NULL)
+#endif
 static NSArray<GCController *> *vxa_ctrls (void)
 {
 	NSMutableArray *a = [NSMutableArray array];
@@ -560,7 +567,7 @@ NSString *vxa_key_name (NSString *b)                     /* (a button as the pla
 	static NSString *const nm[13] = { @"A (bottom)", @"B (right)", @"X (left)", @"Y (top)", @"L1", @"R1", @"L2", @"R2", @"Select", @"Start", @"Home", @"L3 (left stick pressed)", @"R3 (right stick pressed)" };
 	const NSUInteger i = [vxa_known () indexOfObject:b]; return i < 13 ? nm[i] : b;
 }
-NSArray<NSString *> *vxa_ctrl_names (void) { NSMutableArray *a = [NSMutableArray array]; for (GCController *c in vxa_ctrls ()) [a addObject:c.vendorName ?: @"Controller"]; return a; }   /* (players 1, 2, ... as the game has them) */
+NSArray<NSString *> *vxa_ctrl_names (void) { if (vxa_sim ()) return @[ @"8BitDo FlipPad" ]; NSMutableArray *a = [NSMutableArray array]; for (GCController *c in vxa_ctrls ()) [a addObject:c.vendorName ?: @"Controller"]; return a; }   /* (players 1, 2, ... as the game has them) */
 int vxa_capture;                                         /* (1: Controls waits for a button; 2: that button still held - nothing until it is let go) */
 /* nav: for the app's own screens - buttons 1-4 as the player has them, L1 / R1 a page; acts: the functions pressed, a bit each */
 static void vxa_read_pad (GCController *c, vxa_pad *p, BOOL nav, uint32_t *acts)
@@ -1011,6 +1018,7 @@ static void vxa_toast (NSString *s, double secs)
 static BOOL vxa_flip;                                    /* (one is plugged in: devicesChanged) */
 static BOOL vxa_flip_now (void)
 {
+	if (vxa_sim ()) return YES;
 	for (GCController *c in GCController.controllers) for (NSString *n in @[ c.vendorName ?: @"", c.productCategory ?: @"" ])
 		if ([[[n.lowercaseString componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@""] containsString:@"flippad"]) return YES;
 	return NO;
@@ -1400,7 +1408,7 @@ static void vxa_base_install (void)
 	  for (int i = 0; i < 2; i++) { vxa_input_poll (); retro_run (); }   /* (the first refreshes: the picture's size known) */
 	  const CGSize ns = UIScreen.mainScreen.nativeBounds.size; const int L = (int) MAX (ns.width, ns.height), S = (int) MIN (ns.width, ns.height);
 	  const int top = UIScreen.mainScreen.maximumFramesPerSecond >= 119 ? 120 : 60, nr = top > 60 ? 2 : 1; const int r0[2] = { 60, top };
-	  if (vx_app_tune (L, S, r0, nr, 1) > 0) {       /* (asked first: what it does, how long - never in a game) */
+	  if (!vxa_sim () && vx_app_tune (L, S, r0, nr, 1) > 0) {       /* (asked first: what it does, how long - never in a game) */
 		_status.text = @"A short test of this device first"; vlog ("device test: needed - asking");
 		__weak VXGameVC *ws = self;
 		void (^later) (void) = ^{ vlog ("device test: later - nothing measured meanwhile"); [ws startLink]; };
@@ -1470,6 +1478,12 @@ static void vxa_base_install (void)
  [self viewDidLayoutSubviews]; [self showBar];
 	if (_firstPack || ![NSUserDefaults.standardUserDefaults boolForKey:@"app.welcomed"]) dispatch_after (dispatch_time (DISPATCH_TIME_NOW, (int64_t) (0.8 * NSEC_PER_SEC)), dispatch_get_main_queue (), ^{ [VXUI showReadyFrom:self]; });
 	[self devicesChanged:nil]; _stat_t = CACurrentMediaTime();
+#if TARGET_OS_SIMULATOR
+	if (vxa_sim ()) { __weak VXGameVC *wg = self; const BOOL sl = !strcmp (vxa_sim (), "slide"), st = !strcmp (vxa_sim (), "settings");
+		void (^at) (double, void (^) (void)) = ^(double t, void (^f) (void)) { dispatch_after (dispatch_time (DISPATCH_TIME_NOW, (int64_t) (t * NSEC_PER_SEC)), dispatch_get_main_queue (), f); };
+		if (st) at (4, ^{ if (wg) [VXUI showSettingsFrom:wg]; });
+		if (sl) { at (4, ^{ if (wg) [VXUI showSizeOver:wg]; }); for (int i = 0; i < 8; i++) at (5 + 0.2 * i, ^{ if (wg) [VXUI adjustStep:-1 over:wg]; }); at (22, ^{ if (wg) [VXUI adjustDone:wg]; }); } }
+#endif
 	if (!_tested) [self askName];   /* (after the device test: once its result is closed - testReport) */
 }
 - (void) askName   /* (the player name: this device's, or asked for once - as the Android app's, 1.5 s after the start screen or the test's result) */

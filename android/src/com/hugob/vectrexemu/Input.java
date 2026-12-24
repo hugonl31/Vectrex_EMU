@@ -231,10 +231,31 @@ final class Input {
 	static void poll (Main m)
 	{
 		long now = System.currentTimeMillis (); if (now - lastCheck < 1000) return; lastCheck = now;
+		{ final boolean f = flipNow (); if (f != flip) { final boolean was = m.barAuto (); flip = f; final boolean is = m.barAuto ();
+			Main.log ("FlipPad " + (f ? "attached" : "gone") + ": the top bar " + (is ? "hides itself" : "shown")); if (is != was) { m.showBar (); m.layout (); } } }
 		gone (); int n = pads (); if (n != lastPads) { lastPads = n; StringBuilder s = new StringBuilder ();
 			for (int id : InputDevice.getDeviceIds ()) { InputDevice d = InputDevice.getDevice (id); if (isPad (d)) s.append (d.getName ()).append ("; "); }
 			Main.log ("devices: controllers " + (n > 0 ? s : "none")); m.layout (); }
-		if (n > 0) hello (m);
+		if (n > 0 && !flipAsk (m)) hello (m);
+	}
+	/* an 8BitDo FlipPad: plugged in below, it lies over the screen's lower part - the picture as high as it can go. Asked
+	 * once whether the top bar hides itself then (app.flipbar: none kept - not answered yet; closed without an answer: asked
+	 * again at the next start); only while the FlipPad is there. Known by its name (the owner, 2026-12-24; as iOS) */
+	static boolean flip, flipAsked;
+	static boolean flipNow ()
+	{
+		for (int id : InputDevice.getDeviceIds ()) { final InputDevice d = InputDevice.getDevice (id);
+			if (d != null && d.getName ().toLowerCase (java.util.Locale.ROOT).replaceAll ("[^a-z0-9]", "").contains ("flippad")) return true; }
+		return false;
+	}
+	static boolean flipAsk (Main m)                            /* (true: the question is up) */
+	{
+		if (!flip || flipAsked || m.landscape || !m.started || !m.stack.isEmpty () || m.welcome.getParent () != null || Online.playing || m.prefs.contains ("app.flipbar") || m.barAuto ()) return false;
+		flipAsked = true;
+		Screens.prompt (m, "FlipPad connected", null, "Hide the top bar while the FlipPad is attached? The picture then sits higher on the screen.", new Object[][] {
+			{ "Hide it", "Tap the top of the screen to bring it back for a moment", (Runnable) () -> { m.prefs.edit ().putBoolean ("app.flipbar", true).apply (); m.showBar (); m.layout (); } },
+			{ "Keep it", "Settings > App > Top bar changes it later", (Runnable) () -> m.prefs.edit ().putBoolean ("app.flipbar", false).apply () } }, null);
+		return true;
 	}
 	/* a controller seen for the first time: one small line over the game - its buttons 1-4, a tap opens Controls. Once for
 	 * each controller, gone by itself, the game goes on; never over a screen or online (the owner, 2026-12-23) */

@@ -462,7 +462,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	int barSel () { String b = prefs.getString ("app.bar", null);
 		if (b == null && prefs.contains ("app.topbar")) { b = prefs.getString ("app.topbar", "fixed").equals ("auto") ? "hide" : "always"; prefs.edit ().putString ("app.bar", b).remove ("app.topbar").apply (); }   /* (an older one carried over) */
 		return "always".equals (b) ? 1 : "hide".equals (b) ? 2 : 0; }
-	boolean barAuto () { final int s = barSel (); return s == 2 || (s == 0 && tight ()); }   /* (it hides itself) */
+	boolean barAuto () { final int s = barSel (); return s == 2 || (s == 0 && tight ()) || (Input.flip && prefs.getBoolean ("app.flipbar", false)); }   /* (it hides itself) */
 	void layout ()
 	{
 		int W = root.getWidth (), H = root.getHeight (); if (W <= 0 || H <= 0) { root.post (this::layout); return; }
@@ -568,9 +568,9 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 	 * game's right-side stick and its map too), the controller's buttons, the library's view. Kept: the player's name and
 	 * key online, the downloads and their notice, the device test's result, save states, the recent games, the first-start
 	 * and once-only flags. APP_DEF: each one's default (null: an older key - gone) */
-	static final String[] APP_KEYS = { "app.bar", "app.topbar", "app.deckpop", "app.statusbar", "app.hdr", "app.maxbright", "app.look",
+	static final String[] APP_KEYS = { "app.bar", "app.topbar", "app.deckpop", "app.statusbar", "app.hdr", "app.maxbright", "app.look", "app.flipbar",
 		"touch.show", "touch.size", "touch.alpha", "touch.dpad", "touch.lefty", "lib.perrow", "lib.look" };
-	static final Object[] APP_DEF = { "auto", null, false, false, 1f, 1, 1, "auto", 1f, 1f, false, false, 3, "boxes" };
+	static final Object[] APP_DEF = { "auto", null, false, false, 1f, 1, 1, false, "auto", 1f, 1f, false, false, 3, "boxes" };
 	static boolean perGameKey (String k) { return k.startsWith ("touch.rstick.") || k.startsWith ("touch.rmap.") || k.startsWith ("bind."); }
 	int appChanged ()                                          /* (the app's own settings not at their default) */
 	{

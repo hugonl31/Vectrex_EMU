@@ -484,7 +484,8 @@ static UITableViewCell *vxs_cell (NSString *title)
 		extern int vxa_bar_sel (void); sg.selectedSegmentIndex = vxa_bar_sel (); sg.selectedSegmentTintColor = VX_SEL; [sg setTitleTextAttributes:@{ NSForegroundColorAttributeName: VX_HI2 } forState:UIControlStateSelected];
 		[sg setTitleTextAttributes:@{ NSForegroundColorAttributeName: VX_FG2 } forState:UIControlStateNormal];
 		[sg addAction:[UIAction actionWithHandler:^(UIAction *a) { const NSInteger k = ((UISegmentedControl *) a.sender).selectedSegmentIndex;
-			[NSUserDefaults.standardUserDefaults setObject:k == 1 ? @"always" : k == 2 ? @"hide" : @"auto" forKey:@"app.bar"]; ulog ([NSString stringWithFormat:@"top bar %@", k == 1 ? @"shown" : k == 2 ? @"auto-hide" : @"auto"]);
+			[NSUserDefaults.standardUserDefaults setObject:k == 1 ? @"always" : k == 2 ? @"hide" : @"auto" forKey:@"app.bar"]; if (k == 1) [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"app.flipbar"];   /* (Shown: with a FlipPad too) */
+			ulog ([NSString stringWithFormat:@"top bar %@", k == 1 ? @"shown" : k == 2 ? @"auto-hide" : @"auto"]);
 			if ([ws.game respondsToSelector:@selector(barModeChanged)]) [ws.game performSelector:@selector(barModeChanged)]; }] forControlEvents:UIControlEventValueChanged];
 		[sg sizeToFit]; c.accessoryView = sg; return c; }
 	if (R == 0) {                                   /* (the clock and battery: iOS's own status bar) */

@@ -988,6 +988,28 @@ static void vxa_toast (NSString *s, double secs)
 	[UIView animateWithDuration:0.4 delay:(secs > 0.5 ? secs : 2) options:0 animations:^{ vxa_toast_l.alpha = 0; } completion:nil];
 }
 
+/* an 8BitDo FlipPad: plugged in below, it lies over the screen's lower part - the picture as high as it can go. Asked once
+ * whether the top bar hides itself then (app.flipbar: none kept - not answered yet; closed without an answer: asked again at
+ * the next start); only while the FlipPad is there. Known by its name, as iOS gives it (the owner, 2026-12-24) */
+static BOOL vxa_flip;                                    /* (one is plugged in: devicesChanged) */
+static BOOL vxa_flip_now (void)
+{
+	for (GCController *c in GCController.controllers) for (NSString *n in @[ c.vendorName ?: @"", c.productCategory ?: @"" ])
+		if ([[[n.lowercaseString componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@""] containsString:@"flippad"]) return YES;
+	return NO;
+}
+static BOOL vxa_flip_ask (VXGameVC *vc)                  /* (YES: the question is up) */
+{
+	extern int vxa_bar_hides (void);
+	static BOOL asked; NSUserDefaults *u = NSUserDefaults.standardUserDefaults; const CGSize v = vc.view.bounds.size;
+	if (vc.presentedViewController || ![u boolForKey:@"app.welcomed"]) return NO;   /* (the first start's own screens first: a prompt there kept Ready to play from showing) */
+	if (!vxa_flip || asked || [u objectForKey:@"app.flipbar"] || v.width > v.height || vxa_bar_hides ()) return NO;
+	asked = YES; vxa_hold (1);
+	vxa_prompt (vc, @"FlipPad connected", nil, @"Hide the top bar while the FlipPad is attached? The picture then sits higher on the screen.", nil, nil, NO, @[
+		@[ @"Hide it", @"Tap the top of the screen to bring it back for a moment", VXGO (^(NSString *x) { (void) x; [u setBool:YES forKey:@"app.flipbar"]; vlog ("FlipPad: the top bar hides itself"); [vc barModeChanged]; vxa_hold (0); }) ],
+		@[ @"Keep it", @"Settings > App > Top bar changes it later", VXGO (^(NSString *x) { (void) x; [u setBool:NO forKey:@"app.flipbar"]; vlog ("FlipPad: the top bar stays"); vxa_hold (0); }) ] ], nil, ^{ vxa_hold (0); });
+	return YES;
+}
 /* a controller seen for the first time: one small line over the game - its buttons 1-4, a tap opens Controls. Once for each
  * controller, gone by itself, the game goes on; never over a screen or online (the owner, 2026-12-23) */
 static void vxa_hello (UIViewController *vc)
@@ -1496,7 +1518,7 @@ static void vxa_glass (double t)
 				vlog ("screen rate %s: %s", want, card ? "a UVMC2 / PiTrex game (the default rate)" : "a Vectrex game again"); } } } }
 	if (vxa_holding) [self padBack];               /* (a screen over the game: the Vectrex's button 1 goes back) */
 	if (vxa_holding || _welcome.superview) return; /* (a screen over the game, or a download on the start screen: it waits - no playing while downloading) */
-	{ static double ht; if (now - ht > 1) { ht = now; if (!onl && !self.presentedViewController) dispatch_async (dispatch_get_main_queue (), ^{ vxa_hello (self); }); } }
+	{ static double ht; if (now - ht > 1) { ht = now; if (!onl && !self.presentedViewController) dispatch_async (dispatch_get_main_queue (), ^{ if (!vxa_flip_ask (self)) vxa_hello (self); }); } }
 	[EAGLContext setCurrentContext:_ctx];
 	vxa_tickno++;                                    /* (this refresh's number: its picture's, vxa_video) */
 	[self present];                                  /* (the picture finished at the last refresh - two in flight: the one before it - shown while the core draws the next) */
@@ -1723,6 +1745,8 @@ static void vxa_set_opt (int i, NSString *v)
 	for (GCController *c in GCController.controllers) if (!c.extendedGamepad) vlog ("controller %s: not a full gamepad for iOS - its buttons: %s; its pads: %s", (c.vendorName ?: @"?").UTF8String,
 		[[c.physicalInputProfile.buttons.allKeys sortedArrayUsingSelector:@selector (compare:)] componentsJoinedByString:@", "].UTF8String ?: "none", [c.physicalInputProfile.dpads.allKeys componentsJoinedByString:@", "].UTF8String ?: "none");   /* (for a report: applog.txt) */
 	vlog ("devices%s: controllers %s keyboard %s", n ? [@" " stringByAppendingString:n.name].UTF8String : "", s.length ? s.UTF8String : "none; ", kb ? "yes" : "no");
+	{ const BOOL f = vxa_flip_now (); if (f != vxa_flip) { const BOOL was = [self barAuto]; vxa_flip = f; const BOOL now = [self barAuto];
+		vlog ("FlipPad %s: the top bar %s", f ? "attached" : "gone", now ? "hides itself" : "shown"); if (now != was) [self barModeChanged]; } }
 	[self layoutControls];
 }
 /* a D-pad: its cross at c, the arms pressed lit (dir: up 1, down 2, left 4, right 8) - the left one's and the right side's
@@ -2003,7 +2027,7 @@ void vxa_deck_set (int sel, int pop)
 }
 /* the top bar (Settings > App): Auto (the default: shown where it fits, else hiding itself), Shown, Auto-hide */
 int vxa_bar_sel (void) { NSString *m = [NSUserDefaults.standardUserDefaults stringForKey:@"app.bar"]; return [m isEqualToString:@"always"] ? 1 : [m isEqualToString:@"hide"] ? 2 : 0; }
-int vxa_bar_hides (void) { const int s = vxa_bar_sel (); return s == 2 || (s == 0 && vxa_tight ()); }
+int vxa_bar_hides (void) { const int s = vxa_bar_sel (); return s == 2 || (s == 0 && vxa_tight ()) || (vxa_flip && [NSUserDefaults.standardUserDefaults boolForKey:@"app.flipbar"]); }
 int vxa_ncats (void) { return vxa_ncat; }
 const char *vxa_ckey (int i) { return vxa_cat[i].key; }
 const char *vxa_cdesc (int i) { return vxa_cat[i].desc; }
@@ -2100,9 +2124,9 @@ int vxa_is_held (void) { return vxa_holding; }
  * controls (each game's right-side stick and its map too), the controller's buttons, the library's view. Kept: the
  * player's name and key online, the downloads and their notice, the device test's result, save states, the recent games,
  * the first-start and once-only flags. vxa_app_defs: each one's default (NSNull: an older key - gone) */
-static NSArray<NSString *> *vxa_app_keys (void) { return @[ @"app.bar", @"app.topbar", @"app.deckpop", @"app.statusbar", @"app.hdr", @"app.maxbright", @"app.look", @"app.evensound",
+static NSArray<NSString *> *vxa_app_keys (void) { return @[ @"app.bar", @"app.topbar", @"app.deckpop", @"app.statusbar", @"app.hdr", @"app.maxbright", @"app.look", @"app.evensound", @"app.flipbar",
 	@"touch.show", @"touch.size", @"touch.alpha", @"touch.dpad", @"touch.lefty", @"lib.perrow", @"lib.look" ]; }
-static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @YES, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
+static NSArray *vxa_app_defs (void) { return @[ @"auto", NSNull.null, @NO, @NO, @1.0, @1, @1, @YES, @NO, @"auto", @1.0, @1.0, @NO, @NO, @3, @"boxes" ]; }
 static BOOL vxa_pergame_key (NSString *k) { return [k hasPrefix:@"touch.rstick."] || [k hasPrefix:@"touch.rmap."] || [k hasPrefix:@"bind."]; }
 static int vxa_app_changed (void)                       /* (the app's own settings not at their default) */
 {

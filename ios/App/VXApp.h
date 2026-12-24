@@ -90,6 +90,8 @@ UIColor *vx_rgba (double r, double g, double b, double a);
 + (void) styleNav:(UINavigationController *)n;
 + (void) showSettingsFrom:(UIViewController *)vc at:(int)focus;   /* (scrolled to that setting) */
 + (void) adjustOption:(int)i over:(UIViewController *)vc fromSettings:(BOOL)fs;
++ (void) showSizeOver:(UIViewController *)vc;                  /* (Screen size: the slider over the running game) */
++ (void) adjustStep:(int)d over:(UIViewController *)vc; + (void) adjustDone:(UIViewController *)vc;   /* (a controller's left / right and its button 1, while it is open) */
 @end
 @interface VXUI (Welcome)
 + (UIView *) welcomeView;                                      /* (tag 11: the line of text, 12: the progress bar) */
@@ -129,7 +131,11 @@ void vxa_prompt_say (UIViewController *p, NSString *s), vxa_prompt_close (UIView
 extern NSString *const vxa_fn_name[VXA_FN]; extern int vxa_capture;
 NSString *vxa_bind_def (int f), *vxa_bound (int f), *vxa_assign (int f, NSString *b), *vxa_key_name (NSString *b), *vxa_pressed_now (void);
 NSArray<NSString *> *vxa_ctrl_names (void);
-BOOL vxa_even (void);                                           /* (Even sound: on by default) */
+/* Screen size (Settings > App; VXApp.m): the picture's share of the largest that fits, upright, kept for each controller */
+NSString *vxa_size_pad (void);           /* (the controller it is kept for; @"": none) */
+int vxa_size_pct (void), vxa_size_now (void), vxa_size_flip (void);   /* (the one set, -1: auto; the one in effect; a FlipPad attached) */
+void vxa_size_set (int pct), vxa_size_begin (void), vxa_size_end (void);
+BOOL vxa_even (void);                                           /* (Even sound: off by default) */
 void vxa_audio_session (void);                                  /* (Even sound on / off, at once) */
 /* the right side as a stick (VXUI.m): this game's key (its file's stem), its map (up, right, down, left: 4 digits, "2431"
  * the first suggestion), the panel choosing it */

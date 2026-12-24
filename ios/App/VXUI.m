@@ -43,7 +43,7 @@ static void VToast (UIViewController *vc, NSString *s)
 @property (nonatomic, copy) NSString *ttl, *head, *body, *foot, *field, *fieldText; @property (nonatomic) BOOL caps;
 @property (nonatomic, strong) NSArray<NSArray *> *choices; @property (nonatomic, copy) void (^closed) (void);
 @end
-@implementation VXPrompt { UITextField *_tf; BOOL _done; UILabel *_said; }
+@implementation VXPrompt { UITextField *_tf; BOOL _done; UILabel *_said; UIStackView *_col; }
 - (void) finish:(void (^) (NSString *))go
 {
 	if (_done) return; _done = YES; NSString *typed = [_tf.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] ?: @"";
@@ -61,7 +61,7 @@ static void VToast (UIViewController *vc, NSString *s)
 	UIView *bar = [UIView new]; bar.backgroundColor = VX_BAR; bar.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:bar];
 	UILabel *t = VL (self.ttl ?: @"", VT (22), VX_HI); t.translatesAutoresizingMaskIntoConstraints = NO; [bar addSubview:t];
 	UIButton *x = VB (@"", @"xmark", NO, ^{ ulog (@"prompt: closed"); [ws finish:nil]; }); x.accessibilityLabel = @"Close"; x.translatesAutoresizingMaskIntoConstraints = NO; [bar addSubview:x];
-	UIStackView *col = [UIStackView new]; col.axis = UILayoutConstraintAxisVertical; col.spacing = 6; col.translatesAutoresizingMaskIntoConstraints = NO;
+	UIStackView *col = [UIStackView new]; col.axis = UILayoutConstraintAxisVertical; col.spacing = 6; col.translatesAutoresizingMaskIntoConstraints = NO; _col = col;
 	if (self.head.length) { UILabel *h = VL (self.head.uppercaseString, VF (12, UIFontWeightSemibold), VX_DIM); [col addArrangedSubview:h]; [col setCustomSpacing:8 afterView:h]; }
 	if (self.body.length) { UILabel *b = VL (self.body, VF (15, UIFontWeightRegular), VX_FG2); [col addArrangedSubview:b]; [col setCustomSpacing:14 afterView:b]; }
 	if (self.field) {
@@ -85,12 +85,13 @@ static void VToast (UIViewController *vc, NSString *s)
 		c.background.backgroundColor = VX_PANEL; c.background.strokeColor = VX_EDGE; c.background.strokeWidth = 1; c.background.cornerRadius = 12;
 		UIButton *b = [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) { (void) a; if (!go) return;
 			ulog ([NSString stringWithFormat:@"prompt: %@", ct]); if (stays) [ws stay:go]; else [ws finish:go]; }]];
-		b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentFill; b.userInteractionEnabled = go != nil; b.accessibilityLabel = ct;
+		b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading; b.userInteractionEnabled = go != nil; b.accessibilityLabel = ct;   /* (Fill: each row's text in its own middle) */
 		[b.heightAnchor constraintGreaterThanOrEqualToConstant:52].active = YES; [col addArrangedSubview:b]; }
 	if (self.foot.length) { UILabel *f = VL (self.foot, VF (12, UIFontWeightRegular), VX_DIM); [col setCustomSpacing:10 afterView:col.arrangedSubviews.lastObject ?: f]; [col addArrangedSubview:f]; }
 	UIScrollView *sc = [UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints = NO; sc.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive; [sc addSubview:col]; [self.view addSubview:sc];
 	UILayoutGuide *sa = self.view.safeAreaLayoutGuide;
-	NSLayoutConstraint *w = [col.widthAnchor constraintEqualToAnchor:sc.frameLayoutGuide.widthAnchor constant:-32]; w.priority = UILayoutPriorityDefaultHigh;   /* (the screen's width, at most a tablet's sheet: 640) */
+	NSLayoutConstraint *w = [col.widthAnchor constraintEqualToAnchor:sc.frameLayoutGuide.widthAnchor constant:-32]; w.priority = 999;   /* (the screen's width, at most a tablet's sheet: 640; above a text's own
+	                                              width (750): a text of 361 - 640 points got one line's height and was cut off - the owner's FlipPad, 2026-12-24) */
 	[NSLayoutConstraint activateConstraints:@[
 		[bar.topAnchor constraintEqualToAnchor:self.view.topAnchor], [bar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [bar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
 		[t.leadingAnchor constraintEqualToAnchor:sa.leadingAnchor constant:16], [t.centerYAnchor constraintEqualToAnchor:x.centerYAnchor], [t.trailingAnchor constraintLessThanOrEqualToAnchor:x.leadingAnchor constant:-8],
@@ -100,6 +101,11 @@ static void VToast (UIViewController *vc, NSString *s)
 		[sc.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
 		[col.topAnchor constraintEqualToAnchor:sc.contentLayoutGuide.topAnchor constant:16], [col.bottomAnchor constraintEqualToAnchor:sc.contentLayoutGuide.bottomAnchor constant:-24],
 		[col.centerXAnchor constraintEqualToAnchor:sc.frameLayoutGuide.centerXAnchor], [col.widthAnchor constraintLessThanOrEqualToConstant:640], w ]];
+}
+- (void) viewDidLayoutSubviews   /* (the texts wrapped at the column's real width) */
+{
+	[super viewDidLayoutSubviews]; const CGFloat w = _col.bounds.size.width;
+	if (w > 0) for (UIView *v in _col.arrangedSubviews) if ([v isKindOfClass:UILabel.class] && ((UILabel *) v).preferredMaxLayoutWidth != w) ((UILabel *) v).preferredMaxLayoutWidth = w;
 }
 - (void) viewDidAppear:(BOOL)a { [super viewDidAppear:a]; if (_tf) [_tf becomeFirstResponder]; }
 - (void) promptClose { [self finish:nil]; }   /* (the controller's back button: as the close button) */
@@ -173,6 +179,7 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 @interface VXAdjust : UIView
 @property (nonatomic) int opt; @property (nonatomic, weak) UIViewController *vc; @property (nonatomic) BOOL fromSettings;
 @end
+#define VX_ADJ_SIZE (-3)                          /* (the picture's size, per controller: Screen size) */
 #define VX_ADJ_HDR (-2)                           /* (not a core setting: the app's HDR brightness, 0 .. 1 - the same panel over the running game) */
 @implementation VXAdjust { UILabel *_cat, *_name, *_info, *_val; UISlider *_sl; UIStackView *_extra; NSArray<NSString *> *_nums; int _last; UIButton *_prev, *_next; }
 - (instancetype) initWithOpt:(int)i vc:(UIViewController *)vc
@@ -192,7 +199,7 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 	[_sl addTarget:self action:@selector(slid) forControlEvents:UIControlEventValueChanged];
 	{ UITapGestureRecognizer *dt = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toDefault)]; dt.numberOfTapsRequired = 2; [_sl addGestureRecognizer:dt]; }   /* (a double tap: the default) */
 	_extra = [UIStackView new]; _extra.spacing = 8; _extra.distribution = UIStackViewDistributionFillEqually;
-	UIButton *def = VB (@"Default", nil, NO, ^{ if (ws.opt == VX_ADJ_HDR) [ws hdrSet:1.0]; else [ws setValue:@(vxa_odef (ws.opt))]; }), *done = VB (@"Done", nil, YES, ^{ [ws close]; });
+	UIButton *def = VB (@"Default", nil, NO, ^{ if (ws.opt == VX_ADJ_HDR) [ws hdrSet:1.0]; else if (ws.opt == VX_ADJ_SIZE) [ws sizeSet:-1]; else [ws setValue:@(vxa_odef (ws.opt))]; }), *done = VB (@"Done", nil, YES, ^{ [ws close]; });
 	UIButton *allb = VB (@"", @"list.bullet", NO, ^{ [ws closeTo:YES]; }); allb.accessibilityLabel = @"All settings";   /* (the full list, at this setting) */
 	[allb.widthAnchor constraintEqualToConstant:44].active = YES; [allb.heightAnchor constraintEqualToConstant:40].active = YES;
 	UIStackView *bot = [[UIStackView alloc] initWithArrangedSubviews:@[ _val, [UIView new], allb, def, done ]]; bot.alignment = UIStackViewAlignmentCenter; bot.spacing = 8;
@@ -219,9 +226,31 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 	for (UIView *v in _extra.arrangedSubviews) [v removeFromSuperview];
 	_extra.hidden = YES; [self hdrSet:-1]; ulog (@"adjust hdr");
 }
+/* (Screen size: the picture smaller or larger over the running game, kept for the controller connected now) */
+- (void) sizeSet:(int)v                              /* (-1: auto - above a FlipPad, else the largest) */
+{
+	if (v >= 0) { v = MAX (50, MIN (100, v)); if (v == 100 && !vxa_size_flip ()) v = -1; }
+	vxa_size_set (v); _last = v; [self sizeShow]; __weak VXAdjust *ws = self;
+	if (v < 0) dispatch_after (dispatch_time (DISPATCH_TIME_NOW, (int64_t) (0.1 * NSEC_PER_SEC)), dispatch_get_main_queue (), ^{ [ws sizeShow]; });   /* (auto: what it comes to, once the next picture is laid out) */
+}
+- (void) sizeShow
+{
+	const int p = vxa_size_pct (), e = p < 0 ? vxa_size_now () : p; if (!_sl.tracking) _sl.value = e;
+	_val.text = [NSString stringWithFormat:@"%@%d %%", p < 0 && vxa_size_flip () ? @"Auto " : @"", e]; _val.textColor = p >= 0 ? VX_CHG : VX_HI;
+}
+- (void) showSize
+{
+	NSString *pn = vxa_size_pad (); _opt = VX_ADJ_SIZE; _nums = @[]; _cat.text = pn.length ? pn.uppercaseString : @"NO CONTROLLER CONNECTED"; _name.text = @"Screen size";
+	_info.text = pn.length ? @"Move the slider, or press left / right on the controller. Button 1: done." : @"Move the slider. The size is kept for each controller.";
+	_sl.minimumValue = 50; _sl.maximumValue = 100; _sl.alpha = 1; _prev.hidden = _next.hidden = YES; _last = vxa_size_now ();
+	for (UIView *v in _extra.arrangedSubviews) [v removeFromSuperview];
+	_extra.hidden = YES; [self sizeShow]; ulog (@"adjust screen size"); vxa_size_begin ();
+}
+- (void) willMoveToSuperview:(UIView *)s { [super willMoveToSuperview:s]; if (!s && _opt == VX_ADJ_SIZE) vxa_size_end (); }   /* (gone in whatever way: the controller for the game again) */
 - (void) show:(int)i
 {
 	if (i == VX_ADJ_HDR) { [self showHdr]; return; }
+	if (i == VX_ADJ_SIZE) { [self showSize]; return; }
 	_prev.hidden = _next.hidden = NO;
 	_opt = i; NSArray *ex = nil; NSArray *n = nil; VSlider (i, &n, &ex); _nums = n ?: @[];
 	NSString *cat = @""; for (int c = 0; c < vxa_ncats (); c++) if (!strcmp (vxa_ckey (c), vxa_ocat (i))) cat = @(vxa_cdesc (c));
@@ -246,11 +275,12 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 - (void) slid
 {
 	if (_opt == VX_ADJ_HDR) { [self hdrSet:_sl.value]; return; }
+	if (_opt == VX_ADJ_SIZE) { const int v = (int) lroundf (_sl.value); if (v != _last) [self sizeSet:v]; return; }
 	int k = (int) lroundf (_sl.value); if (k < 0 || k >= (int) _nums.count) return;
 	if (k != _last) { _last = k; [[UISelectionFeedbackGenerator new] selectionChanged]; vxa_oset (_opt, _nums[k].UTF8String); [self refresh]; [self show:_opt]; }
 }
 - (void) setValue:(NSString *)v { vxa_oset (_opt, v.UTF8String); [self show:_opt]; }
-- (void) toDefault { if (_opt == VX_ADJ_HDR) { [[UIImpactFeedbackGenerator new] impactOccurred]; [self hdrSet:1.0]; return; } ulog ([NSString stringWithFormat:@"adjust %s: double tap - the default", vxa_okey (_opt)]); [[UIImpactFeedbackGenerator new] impactOccurred]; [self setValue:@(vxa_odef (_opt))]; }
+- (void) toDefault { if (_opt == VX_ADJ_SIZE) { [[UIImpactFeedbackGenerator new] impactOccurred]; [self sizeSet:-1]; return; } if (_opt == VX_ADJ_HDR) { [[UIImpactFeedbackGenerator new] impactOccurred]; [self hdrSet:1.0]; return; } ulog ([NSString stringWithFormat:@"adjust %s: double tap - the default", vxa_okey (_opt)]); [[UIImpactFeedbackGenerator new] impactOccurred]; [self setValue:@(vxa_odef (_opt))]; }
 - (void) step:(int)d                                 /* (the next setting with a slider in the same group) */
 {
 	if (_opt < 0) return;
@@ -261,7 +291,7 @@ static int VSlider (int i, NSArray<NSString *> **nums, NSArray<NSString *> **ext
 - (void) close { [self closeTo:NO]; }   /* (Done: straight back to the game; the list button: all settings) */
 - (void) closeTo:(BOOL)list
 {
-	ulog (list ? @"adjust done: back to the settings" : @"adjust done"); UIViewController *g = self.vc; int i = self.opt;
+	ulog (list ? @"adjust done: back to the settings" : @"adjust done"); UIViewController *g = self.vc; int i = self.opt; if (i == VX_ADJ_SIZE) vxa_size_end ();
 	[UIView animateWithDuration:0.2 animations:^{ self.alpha = 0; } completion:^(BOOL f) { (void) f; [self removeFromSuperview]; if (list && g) [VXUI showSettingsFrom:g at:i < 0 ? -1 : i]; }];
 }
 @end
@@ -368,10 +398,10 @@ enum { VXS_CTL = -101, VXS_EVEN = -102 };                 /* (rows of the app's 
 }
 /* (section 0: the app's own settings; then the core's groups) */
 - (NSInteger) numberOfSectionsInTableView:(UITableView *)t { return (NSInteger) _rows.count + 1; }
-- (NSInteger) tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s ? (NSInteger) _rows[(NSUInteger) s - 1].count : 12; }
-/* (App's rows in order: clock, top bar, control deck, pop-up, skip intro, get games & extras, HDR, full brightness, look, controls, about, reset - as numbered below;
+- (NSInteger) tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s ? (NSInteger) _rows[(NSUInteger) s - 1].count : 13; }
+/* (App's rows in order: clock, top bar, screen size, control deck, pop-up, skip intro, get games & extras, HDR, full brightness, look, controls, about, reset - as numbered below;
  *  11, Brighter afterglow, gone - the afterglow as the PC's, the owner 2026-11-26) */
-static NSInteger vxs_app (NSIndexPath *ip) { static const NSInteger m[12] = { 0, 1, 7, 8, 9, 13, 3, 12, 10, 4, 5, 6 }; return ip.section || ip.row < 0 || ip.row > 11 ? -1 : m[ip.row]; }   /* (13: Get games & extras in place of 2, the Downloads, 2026-11-25: the test build is the public one) */   /* (10, the look: Vectrex, Medium or Bright, 2026-11-22 / 2026-11-26; 12 full brightness, 2026-11-24) */
+static NSInteger vxs_app (NSIndexPath *ip) { static const NSInteger m[13] = { 0, 1, 14, 7, 8, 9, 13, 3, 12, 10, 4, 5, 6 }; return ip.section || ip.row < 0 || ip.row > 12 ? -1 : m[ip.row]; }   /* (13: Get games & extras in place of 2, the Downloads, 2026-11-25: the test build is the public one) */   /* (10, the look: Vectrex, Medium or Bright, 2026-11-22 / 2026-11-26; 12 full brightness, 2026-11-24) */
 static UISegmentedControl *vxs_seg (NSArray *items, NSInteger sel)
 {
 	UISegmentedControl *sg = [[UISegmentedControl alloc] initWithItems:items]; sg.selectedSegmentIndex = sel; sg.selectedSegmentTintColor = VX_SEL;
@@ -397,7 +427,7 @@ static UITableViewCell *vxs_cell (NSString *title)
 	c.textLabel.text = title; c.textLabel.textColor = VX_FG; c.backgroundColor = VX_PANEL; c.selectionStyle = UITableViewCellSelectionStyleNone; return c;
 }
 - (NSString *) tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s ? @(vxa_cdesc (_cats[(NSUInteger) s - 1].intValue)).uppercaseString : @"APP"; }
-- (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { if (s && !strcmp (vxa_ckey (_cats[(NSUInteger) s - 1].intValue), "controls")) return nil; return s ? @(vxa_cinfo (_cats[(NSUInteger) s - 1].intValue)) : @"Auto: what fits this screen with the picture at its full width. Top bar auto-hide: tap the top of the screen to bring it back. Deck pop-up: hidden until you tap the picture's bottom. Skip intro: games start straight away."; }
+- (NSString *) tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { if (s && !strcmp (vxa_ckey (_cats[(NSUInteger) s - 1].intValue), "controls")) return nil; return s ? @(vxa_cinfo (_cats[(NSUInteger) s - 1].intValue)) : @"Auto: what fits this screen with the picture at its full width. Top bar auto-hide: tap the top of the screen to bring it back. Screen size: smaller, for a controller that lies over the screen. Deck pop-up: hidden until you tap the picture's bottom. Skip intro: games start straight away."; }
 - (void) tableView:(UITableView *)t willDisplayHeaderView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.textColor = VX_DIM; }
 - (void) tableView:(UITableView *)t willDisplayFooterView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.textColor = VX_DIM; }
 - (UITableViewCell *) tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip
@@ -407,7 +437,7 @@ static UITableViewCell *vxs_cell (NSString *title)
 		extern int vxa_deck_sel (void), vxa_deck_pop (void); extern void vxa_deck_set (int, int);
 		UITableViewCell *c = vxs_cell (@"Control deck"); UISegmentedControl *sg = vxs_seg (@[ @"Auto", @"Off", @"Full", @"Slim" ], vxa_deck_sel ());
 		[sg addAction:[UIAction actionWithHandler:^(UIAction *a) { vxa_deck_set ((int) ((UISegmentedControl *) a.sender).selectedSegmentIndex, vxa_deck_pop ());
-			[ws.tableView reloadRowsAtIndexPaths:@[ [NSIndexPath indexPathForRow:3 inSection:0] ] withRowAnimation:UITableViewRowAnimationNone]; }] forControlEvents:UIControlEventValueChanged];
+			[ws.tableView reloadRowsAtIndexPaths:@[ [NSIndexPath indexPathForRow:4 inSection:0] ] withRowAnimation:UITableViewRowAnimationNone]; }] forControlEvents:UIControlEventValueChanged];
 		c.accessoryView = sg; return c; }
 	if (R == 8) {                                   /* (the deck pops up: hidden until the picture's bottom is tapped) */
 		extern int vxa_deck_sel (void), vxa_deck_pop (void); extern void vxa_deck_set (int, int);
@@ -488,6 +518,12 @@ static UITableViewCell *vxs_cell (NSString *title)
 			ulog ([NSString stringWithFormat:@"top bar %@", k == 1 ? @"shown" : k == 2 ? @"auto-hide" : @"auto"]);
 			if ([ws.game respondsToSelector:@selector(barModeChanged)]) [ws.game performSelector:@selector(barModeChanged)]; }] forControlEvents:UIControlEventValueChanged];
 		[sg sizeToFit]; c.accessoryView = sg; return c; }
+	if (R == 14) {                                  /* (Screen size: a slider over the running game, for the controller connected now) */
+		UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil]; NSString *pn = vxa_size_pad ();
+		const BOOL land = self.game.view.bounds.size.width > self.game.view.bounds.size.height;
+		c.textLabel.text = @"Screen size"; c.textLabel.textColor = VX_FG; c.backgroundColor = VX_PANEL; c.detailTextLabel.textColor = VX_DIM; c.detailTextLabel.numberOfLines = 2;
+		c.detailTextLabel.text = [NSString stringWithFormat:@"%@%@", land ? @"Upright only" : [NSString stringWithFormat:@"%d %%%@", vxa_size_now (), vxa_size_pct () < 0 && vxa_size_flip () ? @", above the FlipPad" : @""], pn.length ? [@" - with " stringByAppendingString:pn] : @""];
+		c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb; return c; }
 	if (R == 0) {                                   /* (the clock and battery: iOS's own status bar) */
 		UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"app"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"app"];
 		c.textLabel.text = @"Clock and battery"; c.textLabel.textColor = VX_FG; c.backgroundColor = VX_PANEL; c.selectionStyle = UITableViewCellSelectionStyleNone;
@@ -498,7 +534,7 @@ static UITableViewCell *vxs_cell (NSString *title)
 	{ int i = _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue; const char *onv, *offv; NSString *tt, *non, *noff;
 	  if (i == VXS_CTL || i == VXS_EVEN) {
 		UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil]; const BOOL ev = vxa_even ();
-		c.textLabel.text = i == VXS_CTL ? @"Buttons and controllers" : @"Even sound"; c.textLabel.textColor = i == VXS_EVEN && !ev ? VX_CHG : VX_FG; c.textLabel.font = VF (15, UIFontWeightRegular);
+		c.textLabel.text = i == VXS_CTL ? @"Buttons and controllers" : @"Even sound"; c.textLabel.textColor = i == VXS_EVEN && ev ? VX_CHG : VX_FG; c.textLabel.font = VF (15, UIFontWeightRegular);
 		c.detailTextLabel.text = i == VXS_CTL ? @"What each button does, touch, keyboard" : @"Less of iOS's own volume levelling: quieter, steadier. Plays with the silent switch on too.";
 		c.detailTextLabel.textColor = VX_DIM; c.detailTextLabel.numberOfLines = 3; c.backgroundColor = VX_PANEL;
 		if (i == VXS_CTL) { c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; UIView *sb = [UIView new]; sb.backgroundColor = VX_SEL; c.selectedBackgroundView = sb; return c; }
@@ -527,6 +563,7 @@ static UITableViewCell *vxs_cell (NSString *title)
 - (void) tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip
 {
 	const NSInteger R = vxs_app (ip);
+	if (R == 14) { UIViewController *g = self.game; [t deselectRowAtIndexPath:ip animated:YES]; [self dismissViewControllerAnimated:YES completion:^{ [VXUI showSizeOver:g]; }]; return; }
 	if (R == 3) { extern float vxa_hdr_headroom (void); [t deselectRowAtIndexPath:ip animated:YES]; if (vxa_hdr_headroom () <= 1.05) return;
 		UIViewController *g = self.game; [self dismissViewControllerAnimated:YES completion:^{ [VXUI adjustOption:VX_ADJ_HDR over:g fromSettings:YES]; }]; return; }
 	if (ip.section && _rows[(NSUInteger) ip.section - 1][(NSUInteger) ip.row].intValue == VXS_EVEN) return;   /* (its switch) */
@@ -1061,14 +1098,21 @@ static void vxu_release (UIViewController *game)
 + (void) adjustOption:(int)i over:(UIViewController *)vc { [self adjustOption:i over:vc fromSettings:NO]; }
 + (void) adjustOption:(int)i over:(UIViewController *)vc fromSettings:(BOOL)fs
 {
-	if (i < 0 && i != VX_ADJ_HDR) return; vxa_hold (0);
+	if (i < 0 && i != VX_ADJ_HDR && i != VX_ADJ_SIZE) return; vxa_hold (0);
 	for (UIView *v in vc.view.subviews) if ([v isKindOfClass:VXAdjust.class]) [v removeFromSuperview];
 	VXAdjust *a = [[VXAdjust alloc] initWithOpt:i vc:vc]; a.fromSettings = fs; a.translatesAutoresizingMaskIntoConstraints = NO; [vc.view addSubview:a];
 	UILayoutGuide *sa = vc.view.safeAreaLayoutGuide;
 	[NSLayoutConstraint activateConstraints:@[ [a.leadingAnchor constraintEqualToAnchor:sa.leadingAnchor constant:10], [a.trailingAnchor constraintEqualToAnchor:sa.trailingAnchor constant:-10],
-		[a.bottomAnchor constraintEqualToAnchor:sa.bottomAnchor constant:-8], [a.widthAnchor constraintLessThanOrEqualToConstant:560] ]];
+		i == VX_ADJ_SIZE ? [a.topAnchor constraintEqualToAnchor:sa.topAnchor constant:6] : [a.bottomAnchor constraintEqualToAnchor:sa.bottomAnchor constant:-8], [a.widthAnchor constraintLessThanOrEqualToConstant:560] ]];
 	a.alpha = 0; [UIView animateWithDuration:0.2 animations:^{ a.alpha = 1; }];
 }
++ (void) showSizeOver:(UIViewController *)vc
+{
+	if (vc.view.bounds.size.width > vc.view.bounds.size.height) { vxa_hold (0); VToast (vc, @"Turn the screen upright to set its size"); return; }
+	[self adjustOption:VX_ADJ_SIZE over:vc fromSettings:YES];   /* (at the top: the picture's foot in sight) */
+}
++ (void) adjustStep:(int)d over:(UIViewController *)vc { for (UIView *v in vc.view.subviews) if ([v isKindOfClass:VXAdjust.class] && ((VXAdjust *) v).opt == VX_ADJ_SIZE) { [(VXAdjust *) v sizeSet:vxa_size_now () + d]; return; } }
++ (void) adjustDone:(UIViewController *)vc { for (UIView *v in vc.view.subviews) if ([v isKindOfClass:VXAdjust.class] && ((VXAdjust *) v).opt == VX_ADJ_SIZE) { [(VXAdjust *) v close]; return; } }
 + (void) quickState:(BOOL)save from:(UIViewController *)vc   /* (slot 1: the quick bar's, a controller's button) */
 {
 	VToast (vc, vxa_net_playing () ? @"No save states during an online game" : save ? (vxa_state (1, 1) ? @"Saved in slot 1" : @"This game has no save states")

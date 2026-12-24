@@ -403,7 +403,7 @@ final class Screens {
 		p.row ("Clock and battery", m.prefs.getBoolean ("app.statusbar", false) ? "On" : "Off", () -> { m.prefs.edit ().putBoolean ("app.statusbar", !m.prefs.getBoolean ("app.statusbar", false)).apply ();
 			Main.log ("clock and battery " + (m.prefs.getBoolean ("app.statusbar", false) ? "on" : "off")); m.immersive (); m.root.postDelayed (() -> reopenSettings (m), 350); });   /* (built again once the status bar's room is known) */
 		{ final String[] BL = { "Auto", "Shown", "Auto-hide" };   /* (the choices inside the row, as iOS's segments) */
-		  segRow (p, "Top bar", null, BL, m.barSel (), k -> { m.prefs.edit ().putString ("app.bar", k == 1 ? "always" : k == 2 ? "hide" : "auto").apply ();
+		  segRow (p, "Top bar", null, BL, m.barSel (), k -> { m.prefs.edit ().putString ("app.bar", k == 1 ? "always" : k == 2 ? "hide" : "auto").apply (); if (k == 1) m.prefs.edit ().putBoolean ("app.flipbar", false).apply ();   /* (Shown: with a FlipPad too) */
 			Main.log ("top bar " + BL[k]); m.showBar (); m.bar.setAlpha (1); m.layout (); }); }
 		{ final int sel = m.deckSel (); final boolean pop = m.deckPop ();
 		  segRow (p, "Control deck", null, new String[] { "Auto", "Off", "Full", "Slim" }, sel, k -> { m.deckSet (k, m.deckPop ()); m.layout (); reopenSettings (m); });

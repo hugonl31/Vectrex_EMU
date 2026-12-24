@@ -1249,6 +1249,14 @@ static void vxa_base_install (void)
  * the project's server, each part's version its contents' - only new or changed parts are fetched, after asking */
 - (void) checkPack
 {
+#if TARGET_OS_SIMULATOR
+	if (vxa_sim ()) {                               /* (the start test's pictures: past the first start's screens; the FlipPad's question answered or not) */
+		NSUserDefaults *u = NSUserDefaults.standardUserDefaults; const BOOL ask = !strcmp (vxa_sim (), "ask"), big = !strcmp (vxa_sim (), "big");
+		for (NSString *k in @[ @"getter.offered", @"app.welcomed", @"net.name_ok" ]) [u setBool:YES forKey:k];
+		[u setObject:@"SIMTEST" forKey:@"net.name"]; vxa_nogame_asked = 1;
+		if (ask) [u removeObjectForKey:@"app.flipbar"]; else [u setBool:YES forKey:@"app.flipbar"];
+		if (big) [u setInteger:100 forKey:@"app.size.8BitDo FlipPad"]; else [u removeObjectForKey:@"app.size.8BitDo FlipPad"]; }
+#endif
 #ifdef VX_LOG_TOKEN
 	NSMutableURLRequest *rq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"http://172.233.60.40:7746/iosextra/packjson"]];
 	[rq setValue:@VX_LOG_TOKEN forHTTPHeaderField:@"X-Vectrex-Token"]; rq.timeoutInterval = 8;

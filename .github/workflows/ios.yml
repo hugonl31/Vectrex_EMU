@@ -80,7 +80,7 @@ jobs:
   # plain macOS 15 runner with Xcode 26 (the xcode-27 ones were not to be had for an hour, 2026-12-24)
   pictures:
     if: ${{ contains(github.event.head_commit.message, '[pictures]') }}
-    runs-on: macos-15
+    runs-on: macos-15-intel   # (the arm64 ones: none free for two hours, 2026-12-24)
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -95,7 +95,7 @@ jobs:
           cp vx/icons/ios_icon_1024.png vx/ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png
           cd vx/ios && xcodegen generate
           xcodebuild build -project VectrexEMU.xcodeproj -scheme VectrexEMU -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Release \
-            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$(tr -d 'v\r\n ' < ../VERSION) \
+            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$(tr -d 'v\r\n ' < ../VERSION) \
             'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) VX_APPSTORE=1' > "$RUNNER_TEMP/sim.log" 2>&1 || { grep -B4 -A3 -E 'error:|FAILED' "$RUNNER_TEMP/sim.log" | tail -80; exit 1; }
       # (pictures of Screen size and the FlipPad's question on two smaller iPhones, a FlipPad acted: VX_SIM, VXApp.m - for a look, they fail nothing)
       - name: a FlipPad on smaller iPhones
@@ -108,20 +108,20 @@ jobs:
           xcrun simctl list devices available | grep iPhone
           DS=$(xcrun simctl list devices available -j | python3 -c "
           import json,re,sys
-          d=json.load(sys.stdin)['devices']; c=[(x['name'],x['udid']) for k in d if re.search(r'iOS-26-\d+$',k) for x in d[k]]
+          d=json.load(sys.stdin)['devices']; c=[(x['name'],x['udid']) for k in d if re.search(r'iOS-\d+-\d+$',k) for x in d[k]]; top=max([tuple(map(int,re.findall(r'\d+',k.split('iOS-')[1]))) for k in d if 'iOS-' in k and d[k]]); c=[(x['name'],x['udid']) for k in d if k.endswith('iOS-%d-%d'%top[:2]) for x in d[k]]; print(top,file=sys.stderr)
           pro=[u for n,u in c if re.match(r'iPhone \d+ Pro$',n)]; small=[u for n,u in c if re.match(r'iPhone \d+e$',n)] or [u for n,u in c if re.match(r'iPhone \d+$',n)]
           print(' '.join(pro[-1:]+small[-1:]))")
           for D in $DS; do xcrun simctl boot "$D" 2>/dev/null; xcrun simctl bootstatus "$D" -b | tail -1; xcrun simctl uninstall "$D" $ID 2>/dev/null; xcrun simctl install "$D" "$RUNNER_TEMP/t/V.app"
             for k in getter.offered app.welcomed net.name_ok; do xcrun simctl spawn "$D" defaults write $ID $k -bool YES; done; xcrun simctl spawn "$D" defaults write $ID net.name SIMTEST; done
           pic () { i=0; for D in $DS; do i=$((i+1)); xcrun simctl io "$D" screenshot "$O/pad$i-$1.png" >/dev/null 2>&1; done; }
           go () { for D in $DS; do xcrun simctl terminate "$D" $ID 2>/dev/null; SIMCTL_CHILD_VX_SIM=$1 xcrun simctl launch "$D" $ID; done; }
-          go ask; sleep 14; pic 1ask
+          go ask; sleep 22; pic 1ask
           for D in $DS; do xcrun simctl terminate "$D" $ID; xcrun simctl spawn "$D" defaults write $ID app.flipbar -bool YES; done
-          go fit; sleep 14; pic 2fit
-          go settings; sleep 14; pic 3settings
+          go fit; sleep 22; pic 2fit
+          go settings; sleep 22; pic 3settings
           for D in $DS; do xcrun simctl terminate "$D" $ID; xcrun simctl spawn "$D" defaults write $ID "app.size.8BitDo FlipPad" -int 100; done
-          go big; sleep 14; pic 4big
-          go slide; sleep 15; pic 5slide; sleep 14; pic 6done
+          go big; sleep 22; pic 4big
+          go slide; sleep 18; pic 5slide; sleep 16; pic 6done
           i=0; for D in $DS; do i=$((i+1)); cp "$(xcrun simctl get_app_container "$D" $ID data)/Documents/applog.txt" "$O/pad$i.txt"; tail -15 "$O/pad$i.txt"; done
           [ -s "$O/pad1-1ask.png" ] && [ -s "$O/pad1.txt" ]
       - uses: actions/upload-artifact@v7

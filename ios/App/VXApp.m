@@ -1548,8 +1548,13 @@ static void vxa_glass (double t)
 	double k = fmin (1.0, fmin (aw / _fw, ah / _fh));
 	double w = _fw * k, h = _fh * k, x = s.left * sc + (aw - w) / 2, top = land ? s.top * sc + (ah - h) / 2 : (s.top + row) * sc;
 	{ extern int vx_app_pich; const double fit = fmin (ah, aw * _fh / _fw), r = fit / _fh;   /* (the core draws the picture at the size there is room for: 1:1) */
-	  if (fabs (r - 1) > (vxa_sizing ? 0.004 : 0.01)) { int want = (int) lround ((vx_app_pich > 0 ? vx_app_pich : (int) _fh) * r);
-		if (want != vx_app_pich) { vlog ("picture: room for %.0f px high, %u now - asking the core for %d", fit, _fh, want); vx_app_pich = want; } } }
+	  /* (asked once per picture size, as the Android app: the core's answer waited for. At 90 Hz and up the picture shown is two
+	   *  refreshes old: asked again meanwhile, the same step was taken twice - smaller and larger for ever, also after a new start
+	   *  with a size kept; the app crashed in it (Screen size, build 293, the owner 2026-12-25)) */
+	  static unsigned asked_fh;
+	  if (fabs (r - 1) > (vxa_sizing ? 0.004 : 0.01) && _fh != asked_fh) { int want = (int) lround ((vx_app_pich > 0 ? vx_app_pich : (int) _fh) * r);
+		const CGSize nb = UIScreen.mainScreen.nativeBounds.size; const int most = (int) fmax (nb.width, nb.height); if (most > 0 && want > most) want = most;   /* (never larger than the screen) */
+		if (want != vx_app_pich) { vlog ("picture: room for %.0f px high, %u now - asking the core for %d", fit, _fh, want); vx_app_pich = want; asked_fh = _fh; } } }
 	@autoreleasepool {
 		double td0 = CACurrentMediaTime ();
 		id<CAMetalDrawable> d = [(CAMetalLayer *) _gl.layer nextDrawable]; _tDraw += CACurrentMediaTime () - td0; if (!d) return;

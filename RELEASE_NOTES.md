@@ -3,6 +3,23 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.0.9
+
+The iPhone/iPad and Android apps. The PC program and RetroArch are the same as 2.0.8.
+
+* **Your own groups in the games list**: every folder you make in `roms` with games in it is a tab with the folder's
+  name. All, Games and UVMC2 show the games in folders too, as before. Tony Silveira's idea.
+* The row of tabs scrolls when it does not fit; names were cut off on narrower phones.
+* A game that comes with the app and that you moved into a folder stays there at an update. Before, it came back in
+  `roms` as well.
+* **8BitDo FlipPad**: when one is attached, the app asks once how you want the picture: whole, above the FlipPad, with
+  the top menu hiding itself; as big as possible; or as it is.
+* **Screen size** (Settings > App): make the picture smaller or larger over the running game, by touch or with left and
+  right on the controller, so that nothing of it is behind a controller that covers part of the screen. Kept for each
+  controller. For the upright picture.
+* iPhone and iPad: Even sound is off by default again, it made the sound too quiet. It is in Settings > Audio.
+* Online play works between 2.0.8 and 2.0.9.
+
 ## v2.0.8
 
 All systems:

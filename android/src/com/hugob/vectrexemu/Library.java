@@ -96,7 +96,8 @@ final class Library extends LinearLayout implements Screens.Closing {
 		LayoutParams sp = new LayoutParams (-2, (int) m.dp (40)); sp.leftMargin = (int) m.dp (8); srow.addView (size, sp);
 		LayoutParams srp = new LayoutParams (-1, -2); srp.topMargin = (int) m.dp (8); head.addView (srow, srp);
 		chips = new LinearLayout (m); chips.setBaselineAligned (false); makeChips ();
-		chipsv = new HorizontalScrollView (m); chipsv.setHorizontalScrollBarEnabled (false); chipsv.setFillViewport (true); chipsv.setFocusable (false); chipsv.setOverScrollMode (OVER_SCROLL_IF_CONTENT_SCROLLS); chipsv.addView (chips, new FrameLayout.LayoutParams (-2, -2));
+		chipsv = new HorizontalScrollView (m); chipsv.setHorizontalScrollBarEnabled (false); chipsv.setFillViewport (true); chipsv.setHorizontalFadingEdgeEnabled (true); chipsv.setFadingEdgeLength ((int) m.dp (28));   /* (more of them: the end fades) */
+		 chipsv.setFocusable (false); chipsv.setOverScrollMode (OVER_SCROLL_IF_CONTENT_SCROLLS); chipsv.addView (chips, new FrameLayout.LayoutParams (-2, -2));
 		LayoutParams hp = new LayoutParams (-1, -2); hp.topMargin = (int) m.dp (8); head.addView (chipsv, hp);
 		addView (head, new LayoutParams (-1, -2));
 		grid = new GridView (m); grid.setBackgroundColor (Main.BG); grid.setVerticalSpacing ((int) m.dp (16)); grid.setHorizontalSpacing ((int) m.dp (12));
@@ -185,7 +186,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 		if (!ds.isEmpty ()) Main.log ("library: folders " + ds);
 		tabs = t; if (!t.contains (filter)) filter = "All"; chips.removeAllViews ();
 		for (int i = 0; i < t.size (); i++) { final String f = t.get (i); TextView c = Screens.button (m, f.startsWith ("/") ? f.substring (1) : f, false); c.setTextSize (13); c.setTag (f); c.setSingleLine (true);
-			c.setMaxWidth ((int) m.dp (200)); c.setEllipsize (android.text.TextUtils.TruncateAt.END);
+			c.setMaxWidth ((int) m.dp (140)); c.setEllipsize (android.text.TextUtils.TruncateAt.END);
 			c.setPadding ((int) m.dp (6), 0, (int) m.dp (6), 0); c.setOnClickListener (v -> { filter = f; apply (); });
 			LayoutParams cp = new LayoutParams (-2, (int) m.dp (34), 1); if (i < t.size () - 1) cp.rightMargin = (int) m.dp (6); chips.addView (c, cp); }
 	}

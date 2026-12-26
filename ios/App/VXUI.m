@@ -634,7 +634,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 @interface VXLibrary : UIViewController <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UITextFieldDelegate>
 @end
 @implementation VXLibrary { UICollectionView *_cv; UITextField *_search; UIStackView *_chips; NSArray<NSDictionary *> *_all, *_shown; NSString *_filter; UISegmentedControl *_look;
-	UIButton *_size; NSInteger _sel; BOOL _atCur, _ready; CADisplayLink *_pad; uint32_t _padPrev; double _padNext; }
+	UIButton *_size; NSArray<NSString *> *_tabs; UIScrollView *_chipsv; NSMutableArray<NSLayoutConstraint *> *_chipw; NSInteger _sel; BOOL _atCur, _ready; CADisplayLink *_pad; uint32_t _padPrev; double _padNext; }
 /* (the tiles a row: 1-5, 0 titles only - one setting for every look, the same on an iPhone and an iPad (the owner); 3 at first) */
 + (int) perRow { NSNumber *n = [NSUserDefaults.standardUserDefaults objectForKey:@"lib.perrow"]; return n ? MAX (0, MIN (5, n.intValue)) : 3; }
 - (int) cols { const int k = [VXLibrary perRow]; return k ? k : 1; }
@@ -733,7 +733,8 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 		NSString *kind = [@[ @"um2", @"uvp" ] containsObject:rel.pathExtension.lowercaseString] ? @"UVMC2" : [rel hasPrefix:@"Tests/"] ? @"Tests" : @"Games";
 		NSString *path = [roms stringByAppendingPathComponent:rel], *file = rel.lastPathComponent.stringByDeletingPathExtension; NSArray<NSString *> *id2 = vxg_ident (path);
 		/* (name: a known game's proper one, else its file's; file: the file's; art: the game for its artwork) */
-		[a addObject:@{ @"name": id2[0].length && [kind isEqualToString:@"Games"] ? id2[0] : file, @"file": file, @"art": id2[1].length ? id2[1] : file, @"path": path, @"kind": kind }]; }
+		NSArray<NSString *> *pc = rel.pathComponents;   /* (dir: the folder in roms it is in, however deep - a tab of its own) */
+		[a addObject:@{ @"name": id2[0].length && [kind isEqualToString:@"Games"] ? id2[0] : file, @"file": file, @"art": id2[1].length ? id2[1] : file, @"path": path, @"kind": kind, @"dir": pc.count > 1 ? pc[0] : @"" }]; }
 	NSCountedSet *cnt = [NSCountedSet set]; for (NSDictionary *g in a) [cnt addObject:[g[@"name"] stringByAppendingString:g[@"kind"]]];
 	for (NSUInteger i = 0; i < a.count; i++) if ([cnt countForObject:[a[i][@"name"] stringByAppendingString:a[i][@"kind"]]] > 1) {   /* (two versions of a known game: each by its file's name) */
 		NSMutableDictionary *g = [a[i] mutableCopy]; g[@"name"] = g[@"file"]; a[i] = g; }
@@ -750,7 +751,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	_all = a; ulog ([NSString stringWithFormat:@"library: %lu games", (unsigned long) a.count]);
 }
 /* (a game just added: the list at it, highlighted - in All when the filter or the search hides it) */
-- (void) again { [self scan]; [self applyFilter]; [self showAdded]; }   /* (games added while it was open) */
+- (void) again { [self scan]; [self makeChips]; [self applyFilter]; [self showAdded]; }   /* (games added while it was open) */
 - (BOOL) showAdded
 {
 	NSString *p = vxg_lastadded; vxg_lastadded = nil; if (!p) return NO;
@@ -767,6 +768,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	NSString *q = _search.text.lowercaseString; NSArray *rec = [NSUserDefaults.standardUserDefaults arrayForKey:@"recent"] ?: @[];
 	NSMutableArray *r = [NSMutableArray array];
 	if ([_filter isEqualToString:@"Recent"]) { for (NSString *p in rec) for (NSDictionary *g in _all) if ([g[@"path"] isEqualToString:p]) [r addObject:g]; }
+	else if ([_filter hasPrefix:@"/"]) { NSString *d = [_filter substringFromIndex:1]; for (NSDictionary *g in _all) if ([g[@"dir"] length] && [g[@"dir"] caseInsensitiveCompare:d] == NSOrderedSame) [r addObject:g]; }   /* (a folder's tab) */
 	else for (NSDictionary *g in _all) if (([_filter isEqualToString:@"All"] && ![g[@"kind"] isEqualToString:@"Tests"]) || [g[@"kind"] isEqualToString:_filter]) [r addObject:g];
 	if (q.length) [r filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL (NSDictionary *g, NSDictionary *b) { (void) b; return [[g[@"name"] lowercaseString] containsString:q] || [[g[@"file"] lowercaseString] containsString:q]; }]];
 	/* (the highlight in the new list: the same game while it is in it, else the first) */
@@ -774,7 +776,8 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	if (ns < 0 && _ready && r.count) ns = 0;
 	_shown = r; _sel = ns; [_cv reloadData];
 	if (_ready && _sel >= 0 && _cv.window) { [_cv layoutIfNeeded]; [_cv scrollToItemAtIndexPath:[NSIndexPath indexPathForItem:_sel inSection:0] atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO]; }
-	for (UIButton *b in _chips.arrangedSubviews) { BOOL on = [b.accessibilityLabel isEqualToString:_filter];
+	for (UIButton *b in _chips.arrangedSubviews) { BOOL on = [_tabs[(NSUInteger) b.tag] isEqualToString:_filter];
+		if (on && _cv.window) { [_chipsv layoutIfNeeded]; [_chipsv scrollRectToVisible:CGRectInset (b.frame, -28, 0) animated:YES]; }   /* (whole, and a bit of the next one) */
 		UIButtonConfiguration *c = b.configuration; c.baseForegroundColor = on ? VX_HI2 : VX_FG2; c.background.backgroundColor = on ? VX_SEL : UIColor.clearColor;
 		c.background.strokeColor = on ? VX_EDGE2 : VX_EDGE2; b.configuration = c; }
 }
@@ -795,13 +798,12 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	_size.titleLabel.font = VF (12, UIFontWeightBold); _size.contentEdgeInsets = UIEdgeInsetsMake (0, 10, 0, 10); _size.accessibilityLabel = @"Games per row";
 	[_size setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal]; [_size setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 	UIStackView *srow = [[UIStackView alloc] initWithArrangedSubviews:@[ _search, _size ]]; srow.spacing = 8;
-	_chips = [UIStackView new]; _chips.spacing = 6; _chips.distribution = UIStackViewDistributionFillProportionally;   /* (the filters across the width, no scrolling - as the Android app's; the owner, 2026-11-26) */
-	for (NSString *f in @[ @"All", @"Recent", @"Games", @"UVMC2", @"PiTrex", @"Tests" ]) {
-		UIButton *b = VB (f, nil, NO, ^{ [ws pick:f]; }); UIButtonConfiguration *c = b.configuration; c.background.cornerRadius = 16;
-		c.contentInsets = NSDirectionalEdgeInsetsMake (6, 4, 6, 4); c.titleLineBreakMode = NSLineBreakByClipping;
-		c.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *a) { NSMutableDictionary *m = [a mutableCopy]; m[NSFontAttributeName] = VF (14, UIFontWeightSemibold); return m; };
-		b.configuration = c; [_chips addArrangedSubview:b]; }
-	UIView *cs = _chips;
+	_chips = [UIStackView new]; _chips.spacing = 6; _chips.translatesAutoresizingMaskIntoConstraints = NO;
+	_chipsv = [UIScrollView new]; _chipsv.showsHorizontalScrollIndicator = NO; _chipsv.alwaysBounceHorizontal = NO; [_chipsv addSubview:_chips];
+	{ UILayoutGuide *k = _chipsv.contentLayoutGuide; [NSLayoutConstraint activateConstraints:@[ [_chips.leadingAnchor constraintEqualToAnchor:k.leadingAnchor], [_chips.trailingAnchor constraintEqualToAnchor:k.trailingAnchor],
+		[_chips.topAnchor constraintEqualToAnchor:k.topAnchor], [_chips.bottomAnchor constraintEqualToAnchor:k.bottomAnchor], [_chips.heightAnchor constraintEqualToAnchor:_chipsv.frameLayoutGuide.heightAnchor] ]]; }
+	[self makeChips];
+	UIView *cs = _chipsv;
 	_look = [[UISegmentedControl alloc] initWithItems:@[ @"Cartridges", @"Boxes", @"Overlays" ]];
 	_look.selectedSegmentIndex = [[VXLibrary look] isEqualToString:@"boxes"] ? 1 : [[VXLibrary look] isEqualToString:@"overlays"] ? 2 : 0;
 	_look.selectedSegmentTintColor = VX_SEL; [_look setTitleTextAttributes:@{ NSForegroundColorAttributeName: VX_HI2 } forState:UIControlStateSelected];
@@ -845,7 +847,7 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
  * (Settings > Controls); 2 and 3 are free: held while button 4 starts a UVMC2 game they reach it (its calibration) */
 - (void) viewDidLayoutSubviews
 {
-	[super viewDidLayoutSubviews];
+	[super viewDidLayoutSubviews]; [self fitChips];
 	if (!_atCur && _sel >= 0 && _sel < (NSInteger) _shown.count && _cv.bounds.size.height > 0) { _atCur = YES; [_cv layoutIfNeeded];
 		[_cv scrollToItemAtIndexPath:[NSIndexPath indexPathForItem:_sel inSection:0] atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO]; }
 }
@@ -921,6 +923,36 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	[self collectionView:_cv didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:_sel inSection:0]];
 }
 - (void) pick:(NSString *)f { _filter = f; [self applyFilter]; }
+/* the tabs: All, Recent, one for each folder in roms with games in it - the player's own groups (Tony Silveira's idea, 2026-12-26;
+ * "/<name>"; a folder called as one of ours has none) -, then the kinds. Across the width as long as they fit (the owner,
+ * 2026-11-26), else each at its name's width and the row scrolls: names were cut off on a narrower iPhone */
+- (void) makeChips
+{
+	NSArray *own = @[ @"Games", @"UVMC2", @"PiTrex", @"Tests" ]; NSMutableArray<NSString *> *t = [NSMutableArray arrayWithObjects:@"All", @"Recent", nil], *ds = [NSMutableArray array];
+	for (NSDictionary *g in _all) { NSString *d = g[@"dir"]; if (!d.length || [d hasPrefix:@"."]) continue; BOOL had = NO;
+		for (NSString *x in [[own arrayByAddingObjectsFromArray:t] arrayByAddingObjectsFromArray:ds]) if ([x caseInsensitiveCompare:d] == NSOrderedSame) { had = YES; break; }
+		if (!had) [ds addObject:d]; }
+	[ds sortUsingSelector:@selector(localizedStandardCompare:)]; for (NSString *d in ds) [t addObject:[@"/" stringByAppendingString:d]]; [t addObjectsFromArray:own];
+	if ([t isEqualToArray:_tabs]) return;
+	if (ds.count) ulog ([NSString stringWithFormat:@"library: folders %@", [ds componentsJoinedByString:@", "]]);
+	_tabs = t; if (![t containsObject:_filter]) _filter = @"All"; _chipw = [NSMutableArray array]; __weak VXLibrary *ws = self;
+	for (UIView *v in _chips.arrangedSubviews) [v removeFromSuperview];
+	for (NSUInteger i = 0; i < t.count; i++) { NSString *f = t[i], *nm = [f hasPrefix:@"/"] ? [f substringFromIndex:1] : f;
+		UIButton *b = VB (nm, nil, NO, ^{ [ws pick:f]; }); UIButtonConfiguration *c = b.configuration; c.background.cornerRadius = 16; b.tag = (NSInteger) i; b.accessibilityLabel = nm;
+		c.contentInsets = NSDirectionalEdgeInsetsMake (6, 2, 6, 2); c.titleLineBreakMode = NSLineBreakByTruncatingTail;
+		c.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *a) { NSMutableDictionary *m = [a mutableCopy]; m[NSFontAttributeName] = VF (14, UIFontWeightSemibold); return m; };
+		b.configuration = c; [_chips addArrangedSubview:b]; NSLayoutConstraint *w = [b.widthAnchor constraintEqualToConstant:60]; w.active = YES; [_chipw addObject:w]; }
+	[self fitChips];
+}
+- (void) fitChips
+{
+	if (!_tabs.count || _chipw.count != _tabs.count) return; const UIEdgeInsets s = self.view.safeAreaInsets; const CGFloat room = self.view.bounds.size.width - s.left - s.right - 32;
+	CGFloat w[_tabs.count], sum = 6 * (CGFloat) (_tabs.count - 1); const NSUInteger n = _tabs.count;
+	for (NSUInteger i = 0; i < n; i++) { NSString *nm = [_tabs[i] hasPrefix:@"/"] ? [_tabs[i] substringFromIndex:1] : _tabs[i];
+		w[i] = fmin (200, ceil ([nm sizeWithAttributes:@{ NSFontAttributeName: VF (14, UIFontWeightSemibold) }].width) + 12); sum += w[i]; }
+	const CGFloat more = sum <= room ? floor ((room - sum) / n) : 10;   /* (they fit: the width shared out; else some air, and the row scrolls) */
+	for (NSUInteger i = 0; i < n; i++) if (fabs (_chipw[i].constant - (w[i] + more)) > 0.5) _chipw[i].constant = w[i] + more;
+}
 - (void) reload { [_cv.collectionViewLayout invalidateLayout]; [_cv reloadData]; }
 - (void) viewDidDisappear:(BOOL)a { [super viewDidDisappear:a]; vxa_hold (0); }
 - (BOOL) textFieldShouldReturn:(UITextField *)t { [t resignFirstResponder]; return YES; }

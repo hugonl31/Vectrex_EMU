@@ -1,6 +1,6 @@
 /* Library.java - the games, as the iOS app's library: the looks (Cartridges, Boxes, Overlays - each its own pictures, a
  * game without one shows its name), 1-5 per row or Titles only (one setting for every look), the filters (All, Recent,
- * Games, UVMC2, PiTrex, Tests), the search; a controller or the keys move the highlight, L / R a page, button 4 plays,
+ * the folders in roms, Games, UVMC2, PiTrex, Tests), the search; a controller or the keys move the highlight, L / R a page, button 4 plays,
  * button 1 goes back (2 + 3 held with button 4: a UVMC2 game's calibration; touch and hold one: Play / Calibration).
  * Online, only the host changes the game - it starts for both.
  * Copyright (c) 2026 Hugo Bokhorst. Part of Vectrex_EMU; see LICENSE.md. */
@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Locale;
 
 final class Library extends LinearLayout implements Screens.Closing {
-	static final class Game { String name, path, kind, file, art, sum; }   /* (its name in the list: a known game's proper one, else its file's; file: the file's stem; art: the game for its artwork) */
+	static final class Game { String name, path, kind, file, art, sum; final List<String> dirs = new ArrayList<> (); }   /* (its name in the list: a known game's proper one, else its file's; file: the file's stem; art: the game for its artwork; dirs: the folder in roms it is in, however deep - more than one with a copy in each) */
 	static List<Game> scan (Main m)
 	{
 		List<Game> a = new ArrayList<> ();
@@ -42,6 +42,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 		ArrayList<Game> u = new ArrayList<> (); java.util.Set<String> seen = new java.util.HashSet<> ();   /* (the same game in two folders: once - other contents under one name: both) */
 		java.util.Map<String, Integer> cnt = new java.util.HashMap<> ();
 		for (Game g : a) if (seen.add (g.file.toLowerCase (Locale.ROOT) + "|" + g.kind + "|" + g.sum)) { u.add (g); cnt.merge (g.name + "|" + g.kind, 1, Integer::sum); }
+			else for (Game k : u) if (k.file.equalsIgnoreCase (g.file) && k.kind.equals (g.kind) && java.util.Objects.equals (k.sum, g.sum)) { k.dirs.addAll (g.dirs); break; }   /* (in both folders' tabs) */
 		for (Game g : u) if (cnt.get (g.name + "|" + g.kind) > 1) g.name = g.file;   /* (two versions of a known game: each by its file's name) */
 		cnt.clear (); for (Game g : u) cnt.merge ((g.name + "|" + g.kind).toLowerCase (Locale.ROOT), 1, Integer::sum);
 		for (Game g : u) if (cnt.get ((g.name + "|" + g.kind).toLowerCase (Locale.ROOT)) > 1) { File d = new File (g.path).getParentFile (); if (d != null && !d.equals (Getter.roms (m))) g.name += " (" + d.getName () + ")"; }   /* (one file name in two folders: with its folder) */
@@ -58,11 +59,11 @@ final class Library extends LinearLayout implements Screens.Closing {
 			Game g = new Game (); g.file = n.substring (0, dot); g.path = f.getAbsolutePath ();
 			String rel = f.getAbsolutePath ().substring (root.getAbsolutePath ().length () + 1);
 			g.kind = ext.equals ("um2") || ext.equals ("uvp") ? "UVMC2" : rel.startsWith ("Tests/") ? "Tests" : "Games";
-			String[] id = Getter.ident (f); g.name = id[0] != null && g.kind.equals ("Games") ? id[0] : g.file; g.art = id[1] != null ? id[1] : g.file; g.sum = id[2]; a.add (g); }
+			String[] id = Getter.ident (f); g.name = id[0] != null && g.kind.equals ("Games") ? id[0] : g.file; g.art = id[1] != null ? id[1] : g.file; g.sum = id[2]; int sl = rel.indexOf ('/'); if (sl > 0) g.dirs.add (rel.substring (0, sl)); a.add (g); }
 	}
 	static void show (Main m) { if (!m.stack.isEmpty () || !m.started) return; Main.log ("ui library opened"); m.push (new Library (m)); }
 
-	final Main m; final GridView grid; final EditText search; final LinearLayout chips; final TextView size; final TextView[] looks = new TextView[3];
+	final Main m; final GridView grid; final EditText search; final LinearLayout chips; final HorizontalScrollView chipsv; List<String> tabs; final TextView size; final TextView[] looks = new TextView[3];
 	List<Game> all, shown = new ArrayList<> (); String filter = "All"; int sel = -1; boolean ready;   /* (the highlight: a controller or the keys) */
 	final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap> (48 << 20) { @Override protected int sizeOf (String k, Bitmap b) { return b.getByteCount (); } };
 	int perRow () { return Math.max (0, Math.min (5, m.prefs.getInt ("lib.perrow", 3))); }
@@ -94,12 +95,9 @@ final class Library extends LinearLayout implements Screens.Closing {
 		size = Screens.button (m, "", false); size.setTextSize (12); size.setOnClickListener (v -> sizeMenu ());
 		LayoutParams sp = new LayoutParams (-2, (int) m.dp (40)); sp.leftMargin = (int) m.dp (8); srow.addView (size, sp);
 		LayoutParams srp = new LayoutParams (-1, -2); srp.topMargin = (int) m.dp (8); head.addView (srow, srp);
-		chips = new LinearLayout (m); chips.setBaselineAligned (false);   /* (the filters across the width, no scrolling - as the iOS app's; the owner, 2026-11-26) */
-		final String[] fs = { "All", "Recent", "Games", "UVMC2", "PiTrex", "Tests" };
-		for (int i = 0; i < fs.length; i++) { final String f = fs[i]; TextView c = Screens.button (m, f, false); c.setTextSize (13); c.setTag (f); c.setSingleLine (true);
-			c.setPadding ((int) m.dp (6), 0, (int) m.dp (6), 0); c.setOnClickListener (v -> { filter = f; apply (); });
-			LayoutParams cp = new LayoutParams (-2, (int) m.dp (34), 1); if (i < fs.length - 1) cp.rightMargin = (int) m.dp (6); chips.addView (c, cp); }
-		LayoutParams hp = new LayoutParams (-1, -2); hp.topMargin = (int) m.dp (8); head.addView (chips, hp);
+		chips = new LinearLayout (m); chips.setBaselineAligned (false); makeChips ();
+		chipsv = new HorizontalScrollView (m); chipsv.setHorizontalScrollBarEnabled (false); chipsv.setFillViewport (true); chipsv.setFocusable (false); chipsv.setOverScrollMode (OVER_SCROLL_IF_CONTENT_SCROLLS); chipsv.addView (chips, new FrameLayout.LayoutParams (-2, -2));
+		LayoutParams hp = new LayoutParams (-1, -2); hp.topMargin = (int) m.dp (8); head.addView (chipsv, hp);
 		addView (head, new LayoutParams (-1, -2));
 		grid = new GridView (m); grid.setBackgroundColor (Main.BG); grid.setVerticalSpacing ((int) m.dp (16)); grid.setHorizontalSpacing ((int) m.dp (12));
 		grid.setPadding ((int) m.dp (16) + m.insL, (int) m.dp (16), (int) m.dp (16) + m.insR, (int) m.dp (24) + m.insBot); grid.setClipToPadding (false);
@@ -174,7 +172,24 @@ final class Library extends LinearLayout implements Screens.Closing {
 		if (sel < first || sel > last || (last - first + 1 > 0 && (sel - first) / cols () >= Math.max (1, (last - first + 1) / cols ()) - 0)) grid.smoothScrollToPositionFromTop (sel, grid.getHeight () / 3, 120);
 		performHapticFeedback (android.view.HapticFeedbackConstants.CLOCK_TICK);
 	}
-	void again () { all = scan (m); search.setHint ("Search " + all.size () + " games"); cache.evictAll (); apply (); added (); }
+	/* the tabs: All, Recent, one for each folder in roms with games in it - the player's own groups (Tony Silveira's idea, 2026-12-26;
+	 * "/<name>"; a folder called as one of ours has none) -, then the kinds. Across the width as long as they fit (the owner,
+	 * 2026-11-26), else the row scrolls: names were cut off - as the iOS app's */
+	void makeChips ()
+	{
+		final String[] own = { "Games", "UVMC2", "PiTrex", "Tests" }; java.util.TreeSet<String> ds = new java.util.TreeSet<> (String.CASE_INSENSITIVE_ORDER);
+		for (Game g : all) ds.addAll (g.dirs);
+		ds.removeIf (d -> d.startsWith (".") || d.equalsIgnoreCase ("All") || d.equalsIgnoreCase ("Recent")); for (String o : own) ds.remove (o);
+		List<String> t = new ArrayList<> (); t.add ("All"); t.add ("Recent"); for (String d : ds) t.add ("/" + d); Collections.addAll (t, own);
+		if (t.equals (tabs)) return;
+		if (!ds.isEmpty ()) Main.log ("library: folders " + ds);
+		tabs = t; if (!t.contains (filter)) filter = "All"; chips.removeAllViews ();
+		for (int i = 0; i < t.size (); i++) { final String f = t.get (i); TextView c = Screens.button (m, f.startsWith ("/") ? f.substring (1) : f, false); c.setTextSize (13); c.setTag (f); c.setSingleLine (true);
+			c.setMaxWidth ((int) m.dp (200)); c.setEllipsize (android.text.TextUtils.TruncateAt.END);
+			c.setPadding ((int) m.dp (6), 0, (int) m.dp (6), 0); c.setOnClickListener (v -> { filter = f; apply (); });
+			LayoutParams cp = new LayoutParams (-2, (int) m.dp (34), 1); if (i < t.size () - 1) cp.rightMargin = (int) m.dp (6); chips.addView (c, cp); }
+	}
+	void again () { all = scan (m); makeChips (); search.setHint ("Search " + all.size () + " games"); cache.evictAll (); apply (); added (); }
 	/* (a game just added: the list at it, highlighted - in All when the filter or the search hides it) */
 	void added ()
 	{
@@ -199,6 +214,7 @@ final class Library extends LinearLayout implements Screens.Closing {
 		final String keep = sel >= 0 && sel < shown.size () ? shown.get (sel).path : null;   /* (the game highlighted) */
 		String q = search.getText ().toString ().toLowerCase (Locale.ROOT); List<Game> r = new ArrayList<> ();
 		if (filter.equals ("Recent")) { for (String p : m.prefs.getString ("recent", "").split ("\n")) for (Game g : all) if (g.path.equals (p)) r.add (g); }
+		else if (filter.startsWith ("/")) { String d = filter.substring (1); for (Game g : all) for (String x : g.dirs) if (x.equalsIgnoreCase (d)) { r.add (g); break; } }   /* (a folder's tab) */
 		else for (Game g : all) if ((filter.equals ("All") && !g.kind.equals ("Tests")) || g.kind.equals (filter)) r.add (g);
 		if (!q.isEmpty ()) { List<Game> f = new ArrayList<> (); for (Game g : r) if (g.name.toLowerCase (Locale.ROOT).contains (q) || g.file.toLowerCase (Locale.ROOT).contains (q)) f.add (g); r = f; }
 		/* (the highlight in the new list: the same game while it is in it, else the first - past the list's end button 4 and
@@ -208,7 +224,9 @@ final class Library extends LinearLayout implements Screens.Closing {
 		shown = r; sel = ns; adapter.notifyDataSetChanged ();
 		if (ready && sel >= 0) { final int s0 = sel; grid.post (() -> grid.setSelection (Math.max (0, s0 - cols ()))); }
 		for (int i = 0; i < chips.getChildCount (); i++) { TextView c = (TextView) chips.getChildAt (i); boolean on = c.getTag ().equals (filter);
-			c.setTextColor (on ? Main.HI2 : Main.FG2); c.setBackground (Screens.states (m, on ? Main.SEL : 0, Main.EDGE2, m.dp (17))); }
+			c.setTextColor (on ? Main.HI2 : Main.FG2); c.setBackground (Screens.states (m, on ? Main.SEL : 0, Main.EDGE2, m.dp (17)));
+			if (on && ready) chips.post (() -> { final int l = c.getLeft () - (int) m.dp (28), e = c.getRight () + (int) m.dp (28), x = chipsv.getScrollX (), w = chipsv.getWidth ();   /* (whole, and a bit of the next one) */
+				if (l < x) chipsv.smoothScrollTo (Math.max (0, l), 0); else if (e > x + w) chipsv.smoothScrollTo (e - w, 0); }); }
 	}
 	/* the PiTrex's pictogram of the PC's simple list: a raspberry, in lines (10 x 6.4 units) */
 	android.graphics.drawable.Drawable raspberry (int col)

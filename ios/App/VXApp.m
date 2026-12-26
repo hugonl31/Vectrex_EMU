@@ -1224,6 +1224,11 @@ static void vxa_hello (UIViewController *vc)
 /* (the public build: the files that come with the app - the bundle's Base folder, tools/ios_base.py: the Vectrex's BIOS,
  *  the overlays, the GPU pictures, the UVMC2's folder, the included games - copied into the app's folder once a version,
  *  as the Android app's base.zip; the test build gets them from the project's server instead) */
+static NSString *vxa_file_md5 (NSString *p)
+{
+	BOOL d = NO; if (![NSFileManager.defaultManager fileExistsAtPath:p isDirectory:&d] || d) return nil;
+	char h[33]; long long n; return vx_net_md5_file (p.fileSystemRepresentation, h, &n) ? @(h) : nil;
+}
 static void vxa_base_install (void)
 {
 	NSFileManager *fm = NSFileManager.defaultManager; BOOL dir = NO;
@@ -1232,16 +1237,25 @@ static void vxa_base_install (void)
 	NSDictionary *ib = NSBundle.mainBundle.infoDictionary;
 	NSString *ver = [NSString stringWithFormat:@"%@/%@", ib[@"CFBundleShortVersionString"] ?: @"?", ib[@"CFBundleVersion"] ?: @"?"];
 	if ([[NSUserDefaults.standardUserDefaults stringForKey:@"base.ver"] isEqualToString:ver]) return;   /* (once a version) */
-	int n = 0, bad = 0; NSString *docs = vxa_docs ();
+	int n = 0, bad = 0, there = 0; NSString *docs = vxa_docs (), *roms = [docs stringByAppendingPathComponent:@"roms"];
+	NSDictionary *was = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"base.sums"] ?: @{}; NSMutableDictionary *sums = [NSMutableDictionary dictionary];   /* (the included games as put there last: name -> MD5) */
 	for (NSString *rel in [fm enumeratorAtPath:src]) {
 		NSString *f = [src stringByAppendingPathComponent:rel]; BOOL d = NO;
 		if (![fm fileExistsAtPath:f isDirectory:&d] || d || [rel containsString:@".."]) continue;
 		NSString *o = [docs stringByAppendingPathComponent:rel];
+		if ([rel hasPrefix:@"roms/"]) {              /* (an included game the player moved into a folder of roms: stays there, the new one in its place -
+		                                              * not a second time in roms; another file of that name is the player's own: left alone) */
+			NSString *m = vxa_file_md5 (f), *nm = rel.lastPathComponent; if (m) sums[nm] = m; BOOL moved = NO;
+			if (m && ![fm fileExistsAtPath:o]) for (NSString *r in [fm enumeratorAtPath:roms].allObjects) { if (![r.lastPathComponent isEqualToString:nm]) continue;
+				NSString *p = [roms stringByAppendingPathComponent:r], *h = vxa_file_md5 (p); if (!h) continue;
+				if ([h isEqualToString:m]) moved = YES;
+				else if ([h isEqualToString:was[nm]]) { NSData *nd = [NSData dataWithContentsOfFile:f]; if (nd && [nd writeToFile:p atomically:YES]) { moved = YES; n++; } } }
+			if (moved) { there++; continue; } }
 		[fm createDirectoryAtPath:o.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
 		[fm removeItemAtPath:o error:nil];
 		if ([fm copyItemAtPath:f toPath:o error:nil]) n++; else bad++; }   /* (one that cannot be written - left; the rest goes on) */
-	[NSUserDefaults.standardUserDefaults setObject:ver forKey:@"base.ver"];
-	vlog ("base: %d files from the app%s", n, bad ? " - some could not be written" : "");
+	[NSUserDefaults.standardUserDefaults setObject:ver forKey:@"base.ver"]; [NSUserDefaults.standardUserDefaults setObject:sums forKey:@"base.sums"];
+	vlog ("base: %d files from the app, %d games where the player moved them%s", n, there, bad ? " - some could not be written" : "");
 }
 #endif
 /* the content pack: its version from the server; a new one (or none here yet) is fetched and unpacked */
@@ -1255,7 +1269,18 @@ static void vxa_base_install (void)
 		for (NSString *k in @[ @"getter.offered", @"app.welcomed", @"net.name_ok" ]) [u setBool:YES forKey:k];
 		[u setObject:@"SIMTEST" forKey:@"net.name"]; vxa_nogame_asked = 1;
 		if (ask) [u removeObjectForKey:@"app.flipbar"]; else [u setBool:YES forKey:@"app.flipbar"];
-		if (big) [u setInteger:100 forKey:@"app.size.8BitDo FlipPad"]; else [u removeObjectForKey:@"app.size.8BitDo FlipPad"]; }
+		if (big) [u setInteger:100 forKey:@"app.size.8BitDo FlipPad"]; else [u removeObjectForKey:@"app.size.8BitDo FlipPad"];
+		if (!strncmp (vxa_sim (), "lib", 3)) {       /* (the games list alone - the simulator cannot run a game: "lib" as installed, "libdirs" with folders, an included game moved into one) */
+			vxa_base_install (); NSFileManager *fm = NSFileManager.defaultManager; NSString *rm = [vxa_docs () stringByAppendingPathComponent:@"roms"];
+			if (!strcmp (vxa_sim (), "libdirs")) {
+				for (NSString *g in @[ @"original/Armor Attack.bin", @"original/Berzerk.bin", @"original/hacks/Spike 2.bin", @"home brew/Test Game.bin", @"3d/Narrow Escape.bin", @"Games/In Games.bin" ]) { NSString *p = [rm stringByAppendingPathComponent:g];
+					[fm createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil]; [[g dataUsingEncoding:NSUTF8StringEncoding] writeToFile:p atomically:YES]; }
+				[fm moveItemAtPath:[rm stringByAppendingPathComponent:@"Last Human.bin"] toPath:[rm stringByAppendingPathComponent:@"home brew/Last Human.bin"] error:nil];
+				[u removeObjectForKey:@"base.ver"]; vxa_base_install ();   /* (as a new version) */
+				vlog ("sim: Last Human in roms %s, in its folder %s", [fm fileExistsAtPath:[rm stringByAppendingPathComponent:@"Last Human.bin"]] ? "AGAIN" : "no", [fm fileExistsAtPath:[rm stringByAppendingPathComponent:@"home brew/Last Human.bin"]] ? "yes" : "NO"); }
+			dispatch_after (dispatch_time (DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue (), ^{ [VXUI showLibraryFrom:self]; });
+			if (!strcmp (vxa_sim (), "libdirs")) dispatch_after (dispatch_time (DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC), dispatch_get_main_queue (), ^{ id l = self.presentedViewController; if ([l respondsToSelector:@selector(pick:)]) [l performSelector:@selector(pick:) withObject:@"/original"]; });
+			return; } }
 #endif
 #ifdef VX_LOG_TOKEN
 	NSMutableURLRequest *rq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"http://172.233.60.40:7746/iosextra/packjson"]];

@@ -98,7 +98,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$(tr -d 'v\r\n ' < ../VERSION) \
             'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) VX_APPSTORE=1' > "$RUNNER_TEMP/sim.log" 2>&1 || { grep -B4 -A3 -E 'error:|FAILED' "$RUNNER_TEMP/sim.log" | tail -80; exit 1; }
       # (pictures of Screen size and the FlipPad's question on two smaller iPhones, a FlipPad acted: VX_SIM, VXApp.m - for a look, they fail nothing)
-      - name: a FlipPad on smaller iPhones
+      - name: the games list on a small iPhone
         timeout-minutes: 40   # (an Intel runner starts a simulated iPhone in 5-10 minutes)
         run: |
           set +e
@@ -111,19 +111,18 @@ jobs:
           d=json.load(sys.stdin)['devices']; c=[(x['name'],x['udid']) for k in d if re.search(r'iOS-\d+-\d+$',k) for x in d[k]]; top=max([tuple(map(int,re.findall(r'\d+',k.split('iOS-')[1]))) for k in d if 'iOS-' in k and d[k]]); c=[(x['name'],x['udid']) for k in d if k.endswith('iOS-%d-%d'%top[:2]) for x in d[k]]; print(top,file=sys.stderr)
           pro=[u for n,u in c if re.match(r'iPhone \d+ Pro$',n)]; small=[u for n,u in c if re.match(r'iPhone \d+e$',n)] or [u for n,u in c if re.match(r'iPhone \d+$',n)]
           print(' '.join(small[-1:]))")
+          SE=$(xcrun simctl create "narrow" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation 2>/dev/null) && [ -n "$SE" ] && DS=$SE   # (375 points wide: the narrowest iPhone still supported)
+          echo "device: $DS"
           for D in $DS; do xcrun simctl boot "$D" 2>/dev/null; xcrun simctl bootstatus "$D" -b | tail -1; xcrun simctl uninstall "$D" $ID 2>/dev/null; xcrun simctl install "$D" "$RUNNER_TEMP/t/V.app"
             for k in getter.offered app.welcomed net.name_ok; do xcrun simctl spawn "$D" defaults write $ID $k -bool YES; done; xcrun simctl spawn "$D" defaults write $ID net.name SIMTEST; done
           pic () { i=0; for D in $DS; do i=$((i+1)); xcrun simctl io "$D" screenshot "$O/pad$i-$1.png" >/dev/null 2>&1; done; }
-          go () { for D in $DS; do xcrun simctl terminate "$D" $ID 2>/dev/null; SIMCTL_CHILD_VX_SIM=$1 xcrun simctl launch "$D" $ID; done; }
-          go ask; sleep 35; pic 1ask
-          for D in $DS; do xcrun simctl terminate "$D" $ID; xcrun simctl spawn "$D" defaults write $ID app.flipbar -bool YES; done
-          go fit; sleep 35; pic 2fit
-          go settings; sleep 35; pic 3settings
-          for D in $DS; do xcrun simctl terminate "$D" $ID; xcrun simctl spawn "$D" defaults write $ID "app.size.8BitDo FlipPad" -int 100; done
-          go big; sleep 35; pic 4big
-          go slide; sleep 25; pic 5slide; sleep 20; pic 6done
-          i=0; for D in $DS; do i=$((i+1)); cp "$(xcrun simctl get_app_container "$D" $ID data)/Documents/applog.txt" "$O/pad$i.txt"; tail -15 "$O/pad$i.txt"; done
-          [ -s "$O/pad1-1ask.png" ] && [ -s "$O/pad1.txt" ]
+          log () { cat "$(xcrun simctl get_app_container "$1" $ID data)/Documents/applog.txt" 2>/dev/null; }
+          go () { for D in $DS; do xcrun simctl terminate "$D" $ID 2>/dev/null; SIMCTL_CHILD_VX_SIM=$1 xcrun simctl launch "$D" $ID; for k in $(seq 1 60); do sleep 2; log "$D" | grep -q "library opened" && break; done; sleep 10; done; }
+          # (the games list: as installed; with folders; a folder's tab 45 s after the start)
+          go lib; pic 1lib; i=0; for D in $DS; do i=$((i+1)); log "$D" > "$O/pad$i-lib.txt"; done
+          go libdirs; pic 2dirs; sleep 50; pic 3folder
+          i=0; for D in $DS; do i=$((i+1)); log "$D" > "$O/pad$i.txt"; tail -15 "$O/pad$i.txt"; done
+          [ -s "$O/pad1-1lib.png" ] && [ -s "$O/pad1.txt" ]
       - uses: actions/upload-artifact@v7
         if: always()
         with:

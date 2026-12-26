@@ -9,13 +9,16 @@
 The card: bootfs (config.txt) | the system, read only, writes go to memory | saves, ext4 with a journal | VECTREX, FAT: roms, overlays, settings.txt.
 At the first start `vxgrow` makes VECTREX as large as the card (no restart; tried on a pretend 8 GB card, the power cut in between too).
 The screen: its own size at the rate nearest 60 (over 1920 x 1200: its largest up to that); the picture at most 800 lines, larger screens get it enlarged.
-`vxrw` in cmdline.txt: the system written to as usual. No account can log in, no network is set up.
+`vxrw` in cmdline.txt: the system written to as usual. No account can log in, except over SFTP while that is switched on (the games drive only).
 
 Not tested yet (2026-12-26): a start from a card, a real screen, real sound, controllers, the power button.
 
 ## Since 2026-12-26
 
-- **Setup menu** (`menu.c`): stick left + all four buttons for a second, F10, or the four buttons held at the start (safe picture settings). Button 4 is OK, button 1 back, as in every menu.
+- **Setup menu** (`menu.c`): stick left + all four buttons for a second, F10, or the four buttons held at the start (safe picture settings). Button 4 is OK, button 1 back, as in every menu. Tabs with buttons 2 / 3: SETUP, NETWORK, ONLINE.
+- **Network** (`image/vxnet`, root; `net.c`, the menu's side): the cable by systemd-networkd, after the game is on the screen; Wi-Fi by wpa_supplicant (WPA2, WPA3-only networks as SAE: untried; no company networks), kept in `/saves/net`; SFTP with a password each box makes itself, shut in the games drive, off until switched on - the drive is writable only then. `net.c` writes to `/run/vxnet/cmd` and reads `/run/vxnet/state`.
+- **Online play** (`net.c`, `net_api.c`): the core's own (`libretro/netvx.c`), as in the phone apps - this network, a code, the game room; a game picked in the list by the host changes it for both.
+- **Network tests** (`bench/`): `wifi.sh` (a pretend access point: found, wrong and right password, again by itself), `sftp.sh`, `online.sh lan|code GAME FRAMES` (two vxboxes on one Pi), `start_inside.sh` (the image's own system started in namespaces, with a pretend cable, Wi-Fi and router), `menu_tabs.sh` (pictures).
 - **UVMC2 and PiTrex cards** (`cards.c`): the player's files on the VECTREX part (`uvmc2`, `pitrex`), which is only read; what a game writes is kept on the saves part.
 - **The core** is built with a profile of real games: `build_core_pgo.sh use SOURCE OUT.so pi5.profdata`. With `VX_EARLY=1` (set by vxbox) a UVMC2 / PiTrex refresh is emulated while the lines of the one before are built. Doom: 50 steps a second before, 60 now; sound, lines and picture the same to the byte (`bench/same.sh`).
 - **A card with games of one's own**: `OUT=... MY_GAMES=folder SAVES_MB=560 GAMES_MB=470 build_image.sh image` (folder: `roms uvmc2 pitrex speech overlays`). Not to be given away.

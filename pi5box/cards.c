@@ -40,4 +40,4 @@ static void card_links (const char *name)
 	if ((f = fopen (tf, "w"))) { for (int i = 0; i < ncl; i++) if (cl[i].seen) fprintf (f, "%lld %lld %s\n", cl[i].size, cl[i].mtime, cl[i].rel); fflush (f); fsync (fileno (f)); fclose (f); if (rename (tf, lf)) { } }
 	say ("the %s card: %d files, %d new or changed, %d gone", name, ncl - gone, cl_new, gone);
 }
-static void *cards_run (void *u) { (void) u; card_links ("uvmc2"); card_links ("pitrex"); return NULL; }
+static void *cards_run (void *u) { (void) u; static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER; pthread_mutex_lock (&m); card_links ("uvmc2"); card_links ("pitrex"); pthread_mutex_unlock (&m); return NULL; }   /* (again when files came over the network) */

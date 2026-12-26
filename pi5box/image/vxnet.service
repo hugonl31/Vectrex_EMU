@@ -1,0 +1,15 @@
+[Unit]
+Description=Vectrex_EMU's network side: Wi-Fi, games added by SFTP (vxnet)
+# (after the game is on the screen: the start does not wait for a network)
+After=vxbox.service systemd-networkd.service
+RequiresMountsFor=/saves
+
+[Service]
+ExecStart=/opt/vectrex/vxnet
+Restart=always
+RestartSec=2
+TimeoutStopSec=8
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

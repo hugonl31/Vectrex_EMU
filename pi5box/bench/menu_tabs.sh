@@ -1,0 +1,9 @@
+# mt.sh: the menu's new tabs on the screen, a pretend controller, vxnet with the real radio (searching only)
+exec 2>&1; export PATH=$PATH:/usr/sbin; cd ~/nw; T=/tmp/vxtestm; D=/run/vxtestm; sudo rm -rf $T; mkdir -p $T/saves $T/s2 $T/games; truncate -s 40M $T/fat; mkfs.vfat -F 32 $T/fat >/dev/null 2>&1; L=$(sudo losetup -f --show $T/fat); sudo mount -t vfat -o ro,uid=vectrex,gid=vectrex,umask=022,utf8,quiet $L $T/games
+sudo nmcli dev set wlan0 managed no; sudo env VXNET_DIR=$D VXNET_SAVES=$T/saves VXNET_GAMES=$T/games VXNET_PORT=2222 VXNET_USER=vectrex bash ~/nw/vxnet > $T/log & sleep 0.6; c() { echo "$*" | sudo tee $D/cmd >/dev/null; }; c wifi on; c sftp now; sudo systemctl stop vxt
+P=$(for d in /sys/bus/usb/devices/*/idVendor; do grep -q 2341 $d && dirname $d; done | head -1); [ -n "$P" ] && echo 0 | sudo tee $P/authorized >/dev/null
+export SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=dummy MESA_SHADER_CACHE_DIR=$HOME/boxsave/shaders VXNET_DIR=$D; cp ~/box.txt $T/m.txt
+t() { (sleep 0.7; sudo ~/vp vectrex "$3") & VXBOX_FRAMES=$2 VXBOX_SHOT=$T/$1.ppm timeout 20 ./vxbox ./cn.so ~/vxsys $T/s2 $T/m.txt "$HOME/box/roms/Mine Storm.bin" 2>&1 | grep -E "menu|online|rror|ends|THE |NAME|SEARCH|no online" | cut -c1-120; wait %2 2>/dev/null; echo "-- $1"; }
+t setup 300 "Mw"; t net 480 "M3wwwwww"; t net2 480 "M3uwwwwww"; t type 520 "M3wwwdww4wwr4l24"; t online 420 "M33wwww"; t name 560 "M33w4wwd4r4r43wwww"
+[ -n "$P" ] && echo 1 | sudo tee $P/authorized >/dev/null; sudo systemctl start vxt; echo "networks: $(sudo grep -c ^net $D/state)"; cat $T/log; cat $T/s2/online.txt | sed 's/key = .*/key = .../'
+sudo pkill -TERM -P $(pgrep -f "sudo env VXNET_DIR=$D" | head -1); sleep 1; sudo umount $T/games; sudo losetup -d $L; for d in /sys/class/net/wlan0/phy80211/rfkill*; do echo 1 | sudo tee $d/soft >/dev/null; done; sudo nmcli dev set wlan0 managed yes; cd $T; tar czf shots.tgz *.ppm; echo finished

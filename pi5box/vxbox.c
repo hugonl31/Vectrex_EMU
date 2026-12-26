@@ -32,7 +32,7 @@
 typedef struct SDL_Window SDL_Window; typedef struct SDL_GameController SDL_GameController; typedef struct SDL_Joystick SDL_Joystick;
 typedef struct { uint32_t format; int w, h, refresh_rate; void *driverdata; } SDL_DisplayMode;
 typedef struct { int freq; uint16_t format; uint8_t channels, silence; uint16_t samples, padding; uint32_t size; void *callback, *userdata; } SDL_AudioSpec;
-typedef union { uint32_t type; struct { uint32_t type, t; int32_t which; } dev; struct { uint32_t type, t, win; uint8_t state, repeat, p2, p3; int32_t scancode, sym; uint16_t mod; } key; uint8_t pad[128]; } SDL_Event;
+typedef union { uint32_t type; struct { uint32_t type, t; int32_t which; } dev; struct { uint32_t type, t, win; uint8_t state, repeat, p2, p3; int32_t scancode, sym; uint16_t mod; } key; struct { uint32_t type, t, win; char s[32]; } txt; uint8_t pad[128]; } SDL_Event;
 extern int SDL_Init (uint32_t); extern void SDL_Quit (void); extern const char *SDL_GetError (void); extern int SDL_SetHint (const char *, const char *);
 extern SDL_Window *SDL_CreateWindow (const char *, int, int, int, int, uint32_t); extern int SDL_GL_SetAttribute (int, int); extern void *SDL_GL_CreateContext (SDL_Window *);
 extern int SDL_GL_SetSwapInterval (int); extern void SDL_GL_SwapWindow (SDL_Window *); extern void *SDL_GL_GetProcAddress (const char *); extern void SDL_GL_GetDrawableSize (SDL_Window *, int *, int *);
@@ -45,7 +45,7 @@ extern int16_t SDL_JoystickGetAxis (SDL_Joystick *, int); extern uint8_t SDL_Joy
 extern uint32_t SDL_OpenAudioDevice (const char *, int, const SDL_AudioSpec *, SDL_AudioSpec *, int); extern void SDL_PauseAudioDevice (uint32_t, int); extern void SDL_CloseAudioDevice (uint32_t);
 extern int SDL_QueueAudio (uint32_t, const void *, uint32_t); extern uint32_t SDL_GetQueuedAudioSize (uint32_t); extern int SDL_GetAudioDeviceStatus (uint32_t);
 extern int SDL_GetNumDisplayModes (int), SDL_GetDisplayMode (int, int, SDL_DisplayMode *), SDL_GetDesktopDisplayMode (int, SDL_DisplayMode *), SDL_SetWindowDisplayMode (SDL_Window *, const SDL_DisplayMode *);
-enum { K_VIDEO = 0x20, K_AUDIO = 0x10, K_PAD = 0x2000, K_JOY = 0x200, W_FULL = 0x1, W_GL = 2, E_QUIT = 0x100, E_KEYDOWN = 0x300, E_KEYUP = 0x301, E_JOYADD = 0x605, E_JOYGONE = 0x606, E_AUDIOADD = 0x1100, E_AUDIOGONE = 0x1101 };
+enum { K_VIDEO = 0x20, K_AUDIO = 0x10, K_PAD = 0x2000, K_JOY = 0x200, W_FULL = 0x1, W_GL = 2, E_QUIT = 0x100, E_KEYDOWN = 0x300, E_KEYUP = 0x301, E_TEXT = 0x303, E_JOYADD = 0x605, E_JOYGONE = 0x606, E_AUDIOADD = 0x1100, E_AUDIOGONE = 0x1101 };
 
 /* ---- OpenGL ES 3, what is needed to put the core's picture on the screen */
 typedef unsigned GLuint; typedef unsigned GLenum; typedef int GLint;
@@ -275,12 +275,15 @@ static int core_btn (const char *key, int def)   /* (the RetroPad button an opti
 #include "menu.c"
 static char games_dir[1100];
 #include "cards.c"
+#include "net.c"
+static int typing (void) { return ty.on; }
+static void menu_paused (int on) { if (net_core && on_play) N.pause (on); }   /* (online: both wait while one is in the menu) */
 static void tv_tick (void)                        /* (once a refresh; player 1's controller) */
 {
 	static int dir; static double since; static int done; const int k = pad_of (0); int b = 0, x = 0, y = 0;
 	if (tv_n && !--tv_n) tv_out = 0;
 	static int f10; const int f = keys[RETROK_F10]; if (f && !f10) { if (menu_on) menu_close (); else menu_open (); } f10 = f;
-	if (menu_on) { int m = (keys[RETROK_ESCAPE] || keys[RETROK_BACKSPACE] ? 1 : 0) | (keys[RETROK_RETURN] ? 8 : 0), mx = keys[RETROK_LEFT] ? -32767 : keys[RETROK_RIGHT] ? 32767 : 0, my = keys[RETROK_UP] ? -32767 : keys[RETROK_DOWN] ? 32767 : 0;
+	if (menu_on) { int m = ty.on ? 0 : (keys[RETROK_PAGEUP] ? 2 : 0) | (keys[RETROK_PAGEDOWN] || keys[RETROK_TAB] ? 4 : 0) | (keys[RETROK_ESCAPE] || keys[RETROK_BACKSPACE] ? 1 : 0) | (keys[RETROK_RETURN] ? 8 : 0), mx = keys[RETROK_LEFT] ? -32767 : keys[RETROK_RIGHT] ? 32767 : 0, my = keys[RETROK_UP] ? -32767 : keys[RETROK_DOWN] ? 32767 : 0;
 		if (k >= 0) { m |= (pad_btn (k, 1) ? 1 : 0) | (pad_btn (k, 9) ? 2 : 0) | (pad_btn (k, 0) ? 4 : 0) | (pad_btn (k, 8) ? 8 : 0); if (pad[k].c) { x = SDL_GameControllerGetAxis (pad[k].c, 0); y = SDL_GameControllerGetAxis (pad[k].c, 1); } else if (SDL_JoystickNumAxes (pad[k].j) > 1) { x = SDL_JoystickGetAxis (pad[k].j, 0); y = SDL_JoystickGetAxis (pad[k].j, 1); }
 			if (pad_btn (k, 4)) y = -32767; if (pad_btn (k, 5)) y = 32767; if (pad_btn (k, 6)) x = -32767; if (pad_btn (k, 7)) x = 32767; }
 		if (tv_held && !m) tv_held = 0; menu_tick (m, mx ? mx : x, my ? my : y); dir = 0; done = 1; return; }
@@ -336,12 +339,13 @@ static int mode_pick (SDL_DisplayMode *o)
 static void poll_nothing (void) { }
 static void events (void)
 {
-	SDL_Event e; while (SDL_PollEvent (&e)) switch (e.type) {
+	SDL_Event e; while (SDL_PollEvent (&e)) { if (ty.on && e.type == E_KEYDOWN) type_key (e.key.sym, e.key.mod); else if (ty.on && e.type == E_TEXT) type_text (e.txt.s); switch (e.type) {
 	case E_QUIT: quit = 1; break; case E_JOYADD: pad_add (e.dev.which); break; case E_JOYGONE: pad_gone (e.dev.which); break;
 	case E_AUDIOADD: case E_AUDIOGONE: if (now () - asec > 2) { asec = now (); audio_open (); } break;   /* (a headset, a USB sound card: in or out) */
 	case E_KEYDOWN: case E_KEYUP: if (!e.key.repeat) { const unsigned k = rkey (e.key.scancode, e.key.sym); const int m = e.key.mod; if (k && k < 512) { keys[k] = e.type == E_KEYDOWN;
 		if (kb_cb && !menu_on) kb_cb (e.type == E_KEYDOWN, k, k < 128 ? k : 0, (uint16_t) ((m & 3 ? RETROKMOD_SHIFT : 0) | (m & 0xC0 ? RETROKMOD_CTRL : 0) | (m & 0x300 ? RETROKMOD_ALT : 0))); } } break;
-	default: break; }
+	default: break; } }
+	type_end ();
 }
 
 int main (int argc, char **argv)
@@ -382,7 +386,7 @@ int main (int argc, char **argv)
 	pthread_t cth; int cards_on = !pthread_create (&cth, NULL, cards_run, NULL);   /* (beside the start; waited for only when the first game has a card) */
 	setenv ("VX_EARLY", "1", 0);   /* (the core: a UVMC2 / PiTrex refresh's emulation beside the line building of the one before) */
 	{ pthread_t th; if (!pthread_create (&th, NULL, alive, NULL)) pthread_detach (th); }
-	p_retro_set_environment (env); p_retro_set_video_refresh (video); p_retro_set_audio_sample (audio_one); p_retro_set_audio_sample_batch (audio_batch); p_retro_set_input_poll (poll_nothing); p_retro_set_input_state (input_state); p_retro_init ();
+	p_retro_set_environment (env); p_retro_set_video_refresh (video); p_retro_set_audio_sample (audio_one); p_retro_set_audio_sample_batch (audio_batch); p_retro_set_input_poll (poll_nothing); p_retro_set_input_state (input_state); p_retro_init (); net_init (so);
 	struct retro_game_info gi = { first_game (argv[5]), NULL, 0, NULL };
 	{ const char *q = strrchr (gi.path, '.'); if (cards_on) { if (q && strcasecmp (q, ".bin") && strcasecmp (q, ".vec")) pthread_join (cth, NULL); else pthread_detach (cth); } }
 	 if (!p_retro_load_game (&gi)) { say ("%s: not loaded", gi.path); if (!strcmp (gi.path, argv[5])) return 1; gi.path = argv[5]; if (!p_retro_load_game (&gi)) return 1; }
@@ -396,7 +400,7 @@ int main (int argc, char **argv)
 	while (!quit) {
 		events (); if (pads) for (unsigned u = 0; u < 2; u++) { static int was[2]; const int m = (uint16_t) input_state (u, RETRO_DEVICE_JOYPAD, 0, 256), x = input_state (u, RETRO_DEVICE_ANALOG, 0, 0), y = input_state (u, RETRO_DEVICE_ANALOG, 0, 1), k = m | (x > 9000) << 16 | (x < -9000) << 17 | (y < -9000) << 18 | (y > 9000) << 19;
 			if (k != was[u]) { static const char *const N[20] = { "B", "Y", "SELECT", "START", "up", "down", "left", "right", "A", "X", "L", "R", "L2", "R2", "L3", "R3", "stick-right", "stick-left", "stick-up", "stick-down" }; char l[200] = ""; was[u] = k; for (int i = 0; i < 20; i++) if (k >> i & 1) { strcat (l, " "); strcat (l, N[i]); } say ("player %u:%s", u + 1, l[0] ? l : " -"); } }
-		tv_tick (); const double t = now (), fps = av.timing.fps > 0 ? av.timing.fps : 60; double dt = last ? t - last : 1 / fps; last = t; if (dt > 1.5 / hz && n > 60) late++; if (dt > 2) say ("a wait of %.1f s", dt); if (dt > 0.1) dt = 0.1;
+		tv_tick (); net_test (now () - t_loop); net_tick (); const double t = now (), fps = av.timing.fps > 0 ? av.timing.fps : 60; double dt = last ? t - last : 1 / fps; last = t; if (dt > 1.5 / hz && n > 60) late++; if (dt > 2) say ("a wait of %.1f s", dt); if (dt > 0.1) dt = 0.1;
 		/* (the screen within 2 % of the emulator's rate: one run a refresh, the sound's rate follows - else by the clock) */
 		int k = 1; if (fabs (hz / fps - 1) > 0.02 || !vs) { acc += dt * fps; k = (int) acc; acc -= k; } else { acc += dt * fps - 1; if (acc > 1.5) { k = 2; acc -= 1; } else if (acc < -1.5) acc = 0; }   /* (a refresh missed: the game catches up) */
 		if (k > 4) k = 4;
@@ -411,6 +415,6 @@ int main (int argc, char **argv)
 		if (now () - beat > 1) { beat = alive_t = now (); sd ("WATCHDOG=1"); }
 		if (now () - stat > (nmax ? 2 : 60)) { const double s = now () - stat; stat = now (); say ("%.1f pictures/s, %.1f runs/s, %.1f ms a run (most %.1f), %ld late, sound %.0f ms (%ld dry)", sn / s, runs / s, run_t / sn * 1e3, run_max * 1e3, late, q * 1e3, adry); sn = runs = late = 0; adry = 0; run_t = run_max = 0; }
 		if (nmax && n >= nmax) break; }
-	say ("ends after %ld refreshes, %.1f a second", n, n / (now () - t_loop)); sd ("STOPPING=1");
+	say ("ends after %ld refreshes, %.1f a second", n, n / (now () - t_loop)); sd ("STOPPING=1"); if (net_core && net_used) net_leave ();
 	p_retro_unload_game (); p_retro_deinit (); SDL_Quit (); return 0;
 }

@@ -1,0 +1,13 @@
+# the cable: an address by itself, as soon as it is plugged in
+[Match]
+Name=e*
+
+[Network]
+DHCP=ipv4
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[DHCPv4]
+# (the same address each time: the system has no name of its own that lasts)
+ClientIdentifier=mac
+RouteMetric=100

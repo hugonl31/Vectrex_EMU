@@ -1,0 +1,120 @@
+#!/bin/bash
+# vxnet (vxnet.service) - the network's side of the box, with the rights vxbox has not: Wi-Fi (wpa_supplicant) and the games drive over SFTP.
+# vxbox writes a line to DIR/cmd (wifi on|off, scan, join HEXNAME psk|sae|open|known HEXPASSWORD|-, forget HEXNAME, country XX|auto, sftp off|now|always, watch)
+# and reads DIR/state. Kept in SAVES/net, readable for root only: the networks joined, the SFTP password (made here, each box its own), its host key.
+# The cable needs nothing of this: systemd-networkd asks for an address by itself (20-cable.network), for Wi-Fi too once it is joined.
+# Addresses are the menu's business. (tests: VXNET_DIR, VXNET_SAVES, VXNET_GAMES, VXNET_WLAN, VXNET_PORT, VXNET_USER)
+# Copyright (c) 2026 Hugo Bokhorst. Part of Vectrex_EMU; see LICENSE.md.
+set -u; export LC_ALL=C; umask 077
+R=${VXNET_DIR:-/run/vxnet}; S=${VXNET_SAVES:-/saves}/net; GM=${VXNET_GAMES:-/games}; P=${VXNET_PORT:-22}; U=${VXNET_USER:-vectrex}; CH=$R.sftp
+say() { echo "vxnet: $*"; }
+mkdir -p "$R" "$S"; chgrp "$U" "$R"; chmod 750 "$R"; rm -f "$R/cmd"; mkfifo "$R/cmd"; chgrp "$U" "$R/cmd"; chmod 620 "$R/cmd"; exec 3<>"$R/cmd"
+W= wpid= spid= mode=off fail= games=0 visits=0 pend= pend_t=0 joined= last= watch=0 nets= scan_was= scan_t=0
+country=$(cat "$S/country" 2>/dev/null); [[ $country =~ ^[A-Z][A-Z]$ ]] || country=
+wlan() { local d; W=${VXNET_WLAN:-}; [ -n "$W" ] || for d in /sys/class/net/*/phy80211; do [ -e "$d" ] && { d=${d%/phy80211}; W=${d##*/}; break; }; done; }
+hexof() { local s=$1 i c h; hex=; for ((i = 0; i < ${#s}; i++)); do c=${s:i:1}; printf -v h '%d' "'$c"; printf -v h '%02x' $(( h & 255 )); hex+=$h; done; }
+unhex() { local h=$1 o=; while [ -n "$h" ]; do o+="\\x${h:0:2}"; h=${h:2}; done; printf -v txt '%b' "$o"; }
+cli() { timeout 3 wpa_cli -p "$R/wpa" -i "$W" "$@" 2>/dev/null; }
+keep() { printf '%s' "$2" > "$S/$1.new" && sync -f "$S/$1.new" && mv "$S/$1.new" "$S/$1"; }          # (a file changed whole or not at all)
+
+# ---- Wi-Fi. SAVES/net/wifi: a line for each network joined, "HEXNAME kind HEXPASSWORD", the newest first
+block() {   # HEXNAME kind HEXPASSWORD: its lines for wpa_supplicant
+	# (the password never as a text: its file's reader ends one with " and # in it early)
+	[[ $1 =~ ^([0-9a-f]{2}){1,32}$ ]] || return; local k=; case $2 in psk) unhex "$1"; local nm=$txt; unhex "$3"; k=$(printf '%s\n' "$txt" | wpa_passphrase "$nm" 2>/dev/null | sed -n 's/^\tpsk=//p'); [ ${#k} = 64 ] || k=$(printf '0%.0s' {1..64});; sae) [[ $3 =~ ^([0-9a-f]{2})+$ ]] || return;; esac
+	echo "network={"; echo " ssid=$1"; echo " scan_ssid=1"; case $2 in open) echo " key_mgmt=NONE";; sae) printf ' key_mgmt=SAE\n ieee80211w=2\n sae_password=%s\n' "$3";; *) printf ' key_mgmt=WPA-PSK\n psk=%s\n' "$k";; esac; echo "}"
+}
+conf() {
+	{ echo "ctrl_interface=$R/wpa"; echo "update_config=0"; [ -z "$country" ] || echo "country=$country"; [ -z "$pend" ] || block $pend; local a b c; while read -r a b c; do [ "$a" = "${pend%% *}" ] || block "$a" "$b" "$c"; done < <(cat "$S/wifi" 2>/dev/null); } > "$R/wpa.conf"
+}
+air() { local d; for d in /sys/class/net/"$W"/phy80211/rfkill*; do [ -e "$d/soft" ] && echo "$1" > "$d/soft"; done; }   # (the radio itself: 1 off, 0 on)
+wifi_on() {
+	wlan; [ -n "$W" ] || return; [ -z "$wpid" ] || return; air 0; conf; : > "$R/wpa.log"; ip link set "$W" up 2>/dev/null; iw dev "$W" set power_save off 2>/dev/null
+	wpa_supplicant -i "$W" -D nl80211 -c "$R/wpa.conf" -f "$R/wpa.log" & wpid=$!; for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$R/wpa/$W" ] && break; sleep 0.2; done; cli scan >/dev/null; scan_t=$SECONDS; say "Wi-Fi on ($W)"
+}
+wifi_off() { [ -z "$wpid" ] || { kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null; wpid=; say "Wi-Fi off"; }; [ -z "$W" ] || air 1; pend= joined= nets= scan_was=; }
+again() { conf; : > "$R/wpa.log"; cli reconfigure >/dev/null; }
+join() {   # HEXNAME kind HEXPASSWORD
+	local a b c; [[ $1 =~ ^([0-9a-f]{2}){1,32}$ ]] || return; [ -n "$wpid" ] || wifi_on; [ -n "$wpid" ] || return
+	if [ "$2" = known ]; then pend=; while read -r a b c; do [ "$a" = "$1" ] && pend="$a $b $c"; done < <(cat "$S/wifi" 2>/dev/null); [ -n "$pend" ] || return
+	else case $2 in psk|sae|open) pend="$1 $2 ${3:--}";; *) return;; esac; fi
+	pend_t=$SECONDS joined=connecting; again; cli select_network 0 >/dev/null
+}
+wifi_tick() {
+	[ -n "$wpid" ] || return; kill -0 "$wpid" 2>/dev/null || { wpid=; say "Wi-Fi ended: again"; wifi_on; return; }
+	local st k v state= ssid= raw line; while IFS='=' read -r k v; do case $k in wpa_state) state=$v;; ssid) ssid=$v;; esac; done < <(cli status)
+	here=; if [ "$state" = COMPLETED ]; then ssid=${ssid//\\\"/\"}; printf -v raw '%b' "$ssid"; hexof "$raw"; here=$hex; fi
+	if [ -n "$pend" ]; then
+		if [ "$here" = "${pend%% *}" ]; then local rest; rest=$(grep -v "^${pend%% *} " "$S/wifi" 2>/dev/null | head -19); keep wifi "$pend"$'\n'"${rest:+$rest$'\n'}"; pend= joined=ok; cli enable_network all >/dev/null; say "joined"
+		elif grep -q "reason=WRONG_KEY" "$R/wpa.log" || { [ $(( SECONDS - pend_t )) -gt 6 ] && grep -qE "SAE.*(confirm mismatch|authentication failed)|auth_failures=[2-9]" "$R/wpa.log"; }; then pend= joined=wrong; again; say "the password is not right"
+		elif [ $(( SECONDS - pend_t )) -gt 25 ]; then pend= joined=failed; again; say "not joined"; fi; fi
+	[ "$(stat -c %s "$R/wpa.log")" -lt 200000 ] || : > "$R/wpa.log"
+	[ "$watch" -gt "$SECONDS" ] || return
+	[ $(( SECONDS - scan_t )) -lt 12 ] || [ -n "$pend" ] || { scan_t=$SECONDS; cli scan >/dev/null; }
+	st=$(cli scan_results | tail -n +2 | sort -t$'\t' -k3,3nr | head -60); [ "$st" != "$scan_was" ] || return; scan_was=$st; nets=; local seen=" " n=0 b f s fl nm kind q
+	while IFS=$'\t' read -r b f s fl nm; do [ -n "$nm" ] || continue; nm=${nm//\\\"/\"}; printf -v raw '%b' "$nm"; hexof "$raw"; [[ $hex =~ ^0*$ ]] && continue; [[ $seen == *" $hex "* ]] && continue; seen+="$hex "
+		case $fl in *PSK*) kind=psk;; *SAE*) kind=sae;; *EAP*) kind=eap;; *WEP*) kind=wep;; *) kind=open;; esac
+		q=$(( 2 * (s + 100) )); [ $q -gt 100 ] && q=100; [ $q -lt 1 ] && q=1; q=$(( (q + 4) / 5 * 5 )); nets+="$hex $q $kind"$'\n'; n=$(( n + 1 )); [ $n -lt 30 ] || break; done <<< "$st"
+}
+
+# ---- the games drive over SFTP: that alone - no shell, nothing else of the system to be seen. The drive is writable only meanwhile
+sftp_on() {
+	[ -z "$spid" ] || return; fail=; local pw; pw=$(cat "$S/sftp_password" 2>/dev/null); [[ $pw =~ ^[a-z0-9]{8,}$ ]] || { pw=$(head -c 400 /dev/urandom | tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' | head -c 8); keep sftp_password "$pw"; }
+	[ -s "$S/ssh_host_ed25519_key" ] || { rm -f "$S"/ssh_host_*; ssh-keygen -q -t ed25519 -N '' -C vectrex -f "$S/ssh_host_ed25519_key"; sync -f "$S"; }
+	[ -n "${VXNET_USER:-}" ] || echo "$U:$pw" | chpasswd || { fail=1; return; }
+	mount -o remount,rw "$GM" && [ -w "$GM" ] || { say "the games drive can not be written"; fail=1; return; }
+	mkdir -p "$CH/games" /run/sshd; chmod 755 "$CH" "$CH/games" /run/sshd; mountpoint -q "$CH/games" || mount --bind "$GM" "$CH/games" || { fail=1; return; }
+	cat > "$R/sshd_config" <<C
+Port $P
+HostKey $S/ssh_host_ed25519_key
+PidFile none
+UsePAM no
+PermitRootLogin no
+AllowUsers $U
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+PubkeyAuthentication no
+MaxAuthTries 4
+LoginGraceTime 30
+ClientAliveInterval 30
+DisableForwarding yes
+PermitTTY no
+PermitUserRC no
+PrintMotd no
+Subsystem sftp internal-sftp
+ChrootDirectory $CH
+ForceCommand internal-sftp -d /games -u 022
+C
+	: > "$R/sshd.log"; visits=0; /usr/sbin/sshd -D -E "$R/sshd.log" -f "$R/sshd_config" & spid=$!; pass=$pw; sleep 0.3; kill -0 $spid 2>/dev/null || { spid= fail=1; say "sshd did not start"; }; say "SFTP on"
+}
+sessions() { local n=0 c; [ -z "$spid" ] || for c in $(pgrep -P "$spid" 2>/dev/null); do n=$(( n + 1 )); done; echo $n; }
+sftp_off() {
+	[ -n "$spid" ] || return; local c; for c in $(pgrep -P "$spid") ; do pkill -P "$c"; kill "$c"; done 2>/dev/null; kill "$spid" 2>/dev/null; wait "$spid" 2>/dev/null; spid=
+	sync -f "$GM"; umount "$CH/games" 2>/dev/null || umount -l "$CH/games"; for c in 1 2 3 4 5 6 7 8; do mount -o remount,ro "$GM" 2>/dev/null && break; sleep 0.5; done; games=$(( games + 1 )); say "SFTP off, the games drive read only"
+}
+sftp_tick() {
+	[ -n "$spid" ] || return; kill -0 "$spid" 2>/dev/null || { spid=; say "SFTP ended: again"; sftp_on; }
+	local n v; n=$(sessions); v=$(grep -c "^Accepted password" "$R/sshd.log"); [ "$n" -gt 0 ] || [ "$v" = "$visits" ] || { visits=$v; sync -f "$GM"; games=$(( games + 1 )); say "an SFTP visit ended"; }
+}
+# (the network's name servers, as networkd was told them: for the games list's PiTrex download)
+names() {
+	[ -z "${VXNET_USER:-}" ] || return; local n; n=$(sed -n 's/^DNS=//p' /run/systemd/netif/leases/* 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9.]+$' | sort -u | head -3 | sed 's/^/nameserver /')
+	[ -n "$n" ] && [ "$n" != "$(cat /etc/resolv.conf 2>/dev/null)" ] || return; rm -f /etc/resolv.conf; ( umask 022; echo "$n" > /etc/resolv.conf )
+}
+state() {
+	local t; t="wifi $([ -z "$W" ] && echo none || { [ -n "$wpid" ] && echo on || echo off; })"$'\n'"country ${country:-auto}"$'\n'"games $games"$'\n'"sftp $([ -n "$fail" ] && echo failed || { [ -n "$spid" ] && echo $mode || echo off; })"$'\n'"port $P"$'\n'
+	[ -z "$spid" ] || t+="user $U"$'\n'"pass $pass"$'\n'; [ -z "${here:-}" ] || t+="ssid $here"$'\n'; [ -z "$joined" ] || t+="join $joined"$'\n'
+	local a b c; while read -r a b c; do [ -n "$a" ] || continue; grep -q "^$a " "$S/wifi" 2>/dev/null && t+="net $a $b $c 1"$'\n' || t+="net $a $b $c 0"$'\n'; done <<< "$nets"
+	[ "$t" != "$last" ] || return; last=$t; printf '%s' "$t" > "$R/state.new"; chgrp "$U" "$R/state.new"; chmod 640 "$R/state.new"; mv "$R/state.new" "$R/state"
+}
+trap 'sftp_off; [ -z "$wpid" ] || kill "$wpid"; exit 0' TERM INT
+here= pass=; wlan; [ "$(cat "$S/wifi_on" 2>/dev/null)" != on ] || wifi_on; [ "$(cat "$S/sftp" 2>/dev/null)" != always ] || { mode=always; sftp_on; }; state; say "ready${W:+, Wi-Fi: $W}"
+while :; do
+	w=5; [ "$watch" -gt "$SECONDS" ] || [ -n "$pend" ] && w=1
+	if read -r -t $w c a b d <&3; then case $c in
+		watch) [ "$watch" -gt "$SECONDS" ] || scan_was=; watch=$(( SECONDS + 6 )); [ -n "$W" ] || wlan;; scan) [ -z "$wpid" ] || { cli scan >/dev/null; scan_t=$SECONDS; };;
+		wifi) case $a in on) keep wifi_on on; watch=$(( SECONDS + 6 )); wifi_on;; off) keep wifi_on off; wifi_off; here=;; esac;;
+		join) join "$a" "$b" "${d:--}";; forget) [[ $a =~ ^[0-9a-f]+$ ]] && { keep wifi "$(grep -v "^$a " "$S/wifi" 2>/dev/null)"$'\n'; pend= joined=; again; scan_was=; };;
+		country) [[ $a =~ ^([A-Z][A-Z]|auto)$ ]] && { country=${a/auto/}; keep country "$country"; [ -z "$wpid" ] || cli set country "${country:-00}" >/dev/null; };;
+		sftp) case $a in off) mode=off; keep sftp off; sftp_off; fail=;; now) mode=now; keep sftp off; sftp_on;; always) mode=always; keep sftp always; sftp_on;; esac;; esac; fi
+	wifi_tick; sftp_tick; names; state
+done

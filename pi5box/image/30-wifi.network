@@ -1,0 +1,13 @@
+# Wi-Fi: once vxnet has joined a network
+[Match]
+Name=wl*
+
+[Network]
+DHCP=ipv4
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+IgnoreCarrierLoss=3s
+
+[DHCPv4]
+ClientIdentifier=mac
+RouteMetric=600

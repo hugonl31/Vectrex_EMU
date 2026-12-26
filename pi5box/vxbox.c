@@ -273,6 +273,8 @@ static int core_btn (const char *key, int def)   /* (the RetroPad button an opti
 	kv *o = kfind (opt, nopt, key); if (!o) return def; for (int i = 0; i < 16; i++) if (!strcasecmp (o->val, N[i])) return i; return -1;
 }
 #include "menu.c"
+static char games_dir[1100];
+#include "cards.c"
 static void tv_tick (void)                        /* (once a refresh; player 1's controller) */
 {
 	static int dir; static double since; static int done; const int k = pad_of (0); int b = 0, x = 0, y = 0;
@@ -376,9 +378,14 @@ int main (int argc, char **argv)
 	preset ("rotate", "off"); preset ("case", "off"); preset ("keys", "on"); preset ("rotate_stick", "off");   /* (a screen built in turned: the controller is held as ever) */
 	tv_on = strcasecmp (mine ("tv_shortcuts", "on"), "off") != 0;
 	pic_height (); menu_values ();
+	{ const char *q = strrchr (argv[4], '/'); snprintf (games_dir, sizeof games_dir, "%.*s", q ? (int) (q - argv[4]) : 1, q ? argv[4] : "."); }
+	pthread_t cth; int cards_on = !pthread_create (&cth, NULL, cards_run, NULL);   /* (beside the start; waited for only when the first game has a card) */
+	setenv ("VX_EARLY", "1", 0);   /* (the core: a UVMC2 / PiTrex refresh's emulation beside the line building of the one before) */
 	{ pthread_t th; if (!pthread_create (&th, NULL, alive, NULL)) pthread_detach (th); }
 	p_retro_set_environment (env); p_retro_set_video_refresh (video); p_retro_set_audio_sample (audio_one); p_retro_set_audio_sample_batch (audio_batch); p_retro_set_input_poll (poll_nothing); p_retro_set_input_state (input_state); p_retro_init ();
-	struct retro_game_info gi = { first_game (argv[5]), NULL, 0, NULL }; if (!p_retro_load_game (&gi)) { say ("%s: not loaded", gi.path); if (!strcmp (gi.path, argv[5])) return 1; gi.path = argv[5]; if (!p_retro_load_game (&gi)) return 1; }
+	struct retro_game_info gi = { first_game (argv[5]), NULL, 0, NULL };
+	{ const char *q = strrchr (gi.path, '.'); if (cards_on) { if (q && strcasecmp (q, ".bin") && strcasecmp (q, ".vec")) pthread_join (cth, NULL); else pthread_detach (cth); } }
+	 if (!p_retro_load_game (&gi)) { say ("%s: not loaded", gi.path); if (!strcmp (gi.path, argv[5])) return 1; gi.path = argv[5]; if (!p_retro_load_game (&gi)) return 1; }
 	p_retro_get_system_av_info (&av); if (!hw_on) { say ("the core draws without the GPU: not here"); return 1; }
 	core_fb ((int) av.geometry.max_width, (int) av.geometry.max_height); hw.context_reset (); audio_open (); sd ("READY=1"); alive_on = 1; if (menu_on) menu_run = 40;
 	{ FILE *u = fopen ("/proc/uptime", "r"); double up = 0; if (u) { if (fscanf (u, "%lf", &up) != 1) up = 0; fclose (u); }   /* (kept: how long the start took, the kernel's part included) */

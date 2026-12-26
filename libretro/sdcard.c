@@ -23,6 +23,12 @@ typedef struct _stat64 sdc_st;
 typedef struct stat sdc_st;
 #endif
 
+/* (a link in the folder - the Raspberry Pi card's, pi5box/cards.c: the file it names is only read; the game's own one takes the link's place) */
+#ifdef _WIN32
+#define SDC_UNLINK(p) ((void) 0)
+#else
+#define SDC_UNLINK(p) do { struct stat l_; if (!lstat ((p), &l_) && S_ISLNK (l_.st_mode)) remove (p); } while (0)
+#endif
 #define SDC_SECTOR 512
 #define SDC_EOC 0x0FFFFFFFu
 typedef struct { char name[256]; int dir; long long size; long long mtime; } sdc_ent;
@@ -327,7 +333,7 @@ static int sdc_back_walk (sdc_rd *r, uint32_t cl, const char *folder, const char
 			if (os_ == got) { unsigned char *ob = malloc ((size_t) (got ? got : 1)); fseek (o, 0, SEEK_SET);
 				same = ob && (got == 0 || fread (ob, 1, (size_t) got, o) == (size_t) got) && (got == 0 || !memcmp (ob, blob, (size_t) got)); free (ob); }
 			fclose (o); }
-		if (!same) { sdc_mkdirs (dst); o = fopen (dst, "wb"); if (o) { if (got) fwrite (blob, 1, (size_t) got, o); fclose (o); written++;
+		if (!same) { sdc_mkdirs (dst); SDC_UNLINK (dst); o = fopen (dst, "wb"); if (o) { if (got) fwrite (blob, 1, (size_t) got, o); fclose (o); written++;
 				fprintf (stderr, "[vectrex_emu] SD card: %s written back\n", r2); } }
 		free (blob); }
 	free (raw); return written;

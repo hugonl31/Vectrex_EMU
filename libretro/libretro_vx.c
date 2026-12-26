@@ -2453,7 +2453,7 @@ static double frame_overlap (const gframe *a, const gframe *b)
 }
 static gframe spare;                    /* (the buffers of the frame that drops out, for the next) */
 static void frame_pop (void);
-static void frame_push (unsigned long long p0, int cut)
+static void frame_push_of (unsigned long long p0, int cut, const line_t *last, int nlast, unsigned long long total_cycles)   /* (the frame's lines and its end: given - the globals' names) */
 {
 	gframe f;
 	/* (a piece shorter than SHORT_PIECE joins the next one, as the desktop's frame queue does (vectrex_emu.py, "pieces
@@ -2501,6 +2501,19 @@ static void frame_push (unsigned long long p0, int cut)
 	  if (g) { double ld = 0; for (int i = 0; i < g->n; i++) ld += g->L[i].cyc / 8.0 * ((g->L[i].c & 127) / 127.0);
 	    ld /= BEND_LOAD_CYC; if (load_f < 0) load_f = ld; load_f += (ld - load_f) * 0.3; } }
 }
+static void frame_push (unsigned long long p0, int cut) { frame_push_of (p0, cut, last, nlast, total_cycles); }
+/* (early start, vxbox on the Raspberry Pi 5, VX_EARLY=1: a UVMC2 / PiTrex refresh's emulation starts before the picture's lines of the one
+ *  before are built, not after them. The emulation's thread leaves its frames here; they join the list once the next run has begun) */
+typedef struct { line_t *L; int n, cap, cut; unsigned long long p0, t; } stfr;
+static stfr stg_a[8], stg_b[8]; static stfr *stg_in = stg_a, *stg_out = stg_b; static int stg_nin, stg_nout, stg_on;   /* (stg_in: the emulation's; swapped while it stands) */
+static void stage_put (unsigned long long p0, int cut)
+{
+	if (stg_nin >= 8) return; stfr *f = &stg_in[stg_nin];
+	if (f->cap < nlast) { free (f->L); f->cap = nlast + 512; f->L = malloc (sizeof (line_t) * (size_t) f->cap); if (!f->L) { f->cap = 0; return; } }
+	memcpy (f->L, last, sizeof (line_t) * (size_t) nlast); f->n = nlast; f->cut = cut; f->p0 = p0; f->t = total_cycles; stg_nin++;
+}
+static void stage_swap (void) { stfr *t = stg_in; stg_in = stg_out; stg_out = t; stg_nout = stg_nin; stg_nin = 0; }   /* (the emulation stands) */
+static void stage_join (void) { for (int i = 0; i < stg_nout; i++) frame_push_of (stg_out[i].p0, stg_out[i].cut, stg_out[i].L, stg_out[i].n, stg_out[i].t); stg_nout = 0; }
 static void frame_pop (void)                /* (the oldest frame becomes the one before) */
 {
 	if (have_prev) { if (spare.L) { free (prevf.L); free (prevf.keys); } else spare = prevf; }
@@ -3361,7 +3374,7 @@ static void emu_loop (void)                 /* (game frames until the emulated t
 		  else run_frame (); }
 		const int replay = replay_to && nv_f < replay_to;   /* (a frame run again: its sound was heard the first time) */
 		if (ls_state == 2) netls_after (); else if (netvx_playing () && !nv_stream) netvx_after ();
-		{ extern int vt_piece_cut; frame_push (p0, vt_piece_cut); }
+		{ extern int vt_piece_cut; if (stg_on) stage_put (p0, vt_piece_cut); else frame_push (p0, vt_piece_cut); }
 		if (vt_imager) eyes_take ();
 		{ const int a0 = aq_w; if (!replay) audio_frame ();
 		  if (nv_stream && netvx_playing ()) netvx_stream_send (p0, a0); }   /* (streamed: the host's frame to player 2) */
@@ -3650,15 +3663,21 @@ static void retro_run_one (void)
 	const int stood = emu_stood && (ls_state == 2 || netvx_playing ());   /* (read before the next run starts) */
 	if (pf_on) pf2 = pf_now ();
 	{ int av = 3; vx_nobuild = env_cb (RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &av) && !(av & 1); }
+	/* (early start: this refresh's sound out and the next one's emulation begun here; below, the times as they are now) */
+	extern unsigned long long vt_piece_t0; const unsigned long long run_now = run_t, cyc_now = total_cycles, piece_now = vt_piece_t0;
+	static int early_env = -1; if (early_env < 0) { const char *e = getenv ("VX_EARLY"); early_env = e && *e == '1'; }
+	const int early = early_env && asy && emu_primed && !vx_ok () && !vt_imager && pw_on && !stood && ls_state != 2 && !netvx_playing ();
+	stage_swap (); stg_on = early;
+	if (early) { audio_out (); flash_save (0); emu_start (); }
+	stage_join ();
 	/* the picture: which lines, from which game frames */
-	const double now = run_t / 1.5e6;
+	const double now = run_now / 1.5e6;
 	int npl = 0; unsigned long long ft0 = nh ? hist[nh - 1].p0 : 0;
 	/* (the picture's moment for the light's age, wl_from: now - a game slower than the screen (hold_lines: each line lit from its own
 	 *  moment until drawn again, as the PC's fixed refresh); a frame a refresh (the game's 50 Hz), as the PC's G-Sync: the frame shown
 	 *  as it ends - the moment its end, a refresh on each time it is shown again (ag_c, the plain branch below) */
 	static unsigned long long ag_p0 = ~0ull; static double ag_c;
-	{ extern unsigned long long vt_piece_t0;
-	  wl_tshow = now; wl_off = (double) total_cycles - (double) vt_piece_t0;   /* (the newest frame ended as the next piece began) */
+	{ wl_tshow = now; wl_off = (double) cyc_now - (double) piece_now;   /* (the newest frame ended as the next piece began) */
 	  if (nh) { const gframe *g = &hist[nh - 1]; if (g->p0 != ag_p0) { ag_p0 = g->p0; ag_c = g->t - now; } } }
 	bt_gpu = vx_beam && bt_gpu_ok ();
 	pw_gain = 1; pw_sx = 1; pw_width = 1;
@@ -3780,9 +3799,9 @@ static void retro_run_one (void)
 	 * choice of frames above, which keeps the kept frames' list the same whether a refresh is shown or not */
 	{ int av = 3; const int avk = env_cb (RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &av);
 	  { static int told; if (!told) { told = 1; fprintf (stderr, "[vectrex_emu] hidden refreshes (run-ahead): the frontend %s\n", avk ? "says which" : "does not say - each refresh drawn"); } }
-	  if (avk && !(av & 1)) { vx_hidden++; audio_out (); if (asy) { flash_save (0); emu_start (); } return; } }
+	  if (avk && !(av & 1)) { vx_hidden++; if (early) return; audio_out (); if (asy) { flash_save (0); emu_start (); } return; } }
 	vx_shown++;
-	if (asy) { audio_out (); flash_save (0); emu_start (); }   /* (threaded: this refresh's sound out, the next one's emulation
+	if (asy && !early) { audio_out (); flash_save (0); emu_start (); }   /* (threaded: this refresh's sound out, the next one's emulation
 	                                              started - the drawing below reads only the pieces built above) */
 	if (pf_on) pf3 = pf_now ();
 	/* the bands: the lines, the phosphor, then (no glow) the knee and the 8-bit picture - each band on its own core */

@@ -111,6 +111,6 @@ static void menu_draw (void)
 		m_text (x + 8 * u, y + 8 * u, u, LIT, "VECTREX_EMU SETUP");
 		for (int i = 0; i < M_N; i++) { const double ly = y + (24 + 11 * i) * u; const float *c = i == menu_sel ? LIT : DIM; if (i == menu_sel) m_rect (x + 4 * u, ly - 2 * u, w - 8 * u, 11 * u, BAR); m_text (x + 8 * u, ly, u, c, MI[i].name);
 			if (i < M_DEF) { char t[60]; const char *v = mine (MI[i].key, MI[i].def); snprintf (t, sizeof t, i == menu_sel ? "< %.12s%s >" : "%.12s%s", i == M_ROT && !strcmp (v, "off") ? "0" : i == M_START && !strcasecmp (v, "last") ? "last played" : v, i == M_SIZE || i == M_VOL ? "%" : ""); m_text (x + w - (8 + 6 * (double) strlen (t) - (i == menu_sel ? 0 : -12)) * u, ly, u, c, t); } }
-		m_text (x + 8 * u, y + 161 * u, u, DIM, "STICK: CHOOSE AND CHANGE"); m_text (x + 8 * u, y + 172 * u, u, DIM, "BUTTON 1: CLOSE   4: SELECT"); }
+		m_text (x + 8 * u, y + 161 * u, u, DIM, "STICK: CHOOSE AND CHANGE"); m_text (x + 8 * u, y + 172 * u, u, DIM, "BUTTON 4: OK   1: BACK"); }
 	m_flush ();
 }

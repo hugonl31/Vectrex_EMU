@@ -1,0 +1,4 @@
+# same.sh GAME RUNS: the same fixed run three times - the core before, the new one without and with the early start: raw sound + lines of every game frame, one picture
+cd ~/vx209/libretro; mkdir -p /tmp/h /tmp/sv; export HOME=/tmp/h EGL_PLATFORM=surfaceless VXH_GPU=1 VXH_SCREEN=800x600; N=${2:-600}
+r() { VX_EARLY=$2 VXH_SAVEDIR=/tmp/sv VXPOC_ADUMP=/tmp/ad_$3 VXPOC_SHOT=/tmp/sh_$3.png VXPOC_FRAME=$((N-20)) VXH_PRESS="240:8,300:8,360:8,420:8,480:8,540:8" VXH_OPT="vectrex_emu_skip_intro=on" timeout 60 ./vxhost_pi ./$1 /home/vectrex/vxsys "$G" bench $N > /tmp/so_$3 2>&1; echo "$3: sound + lines $(md5sum < /tmp/ad_$3 | cut -c1-12) $(stat -c %s /tmp/ad_$3), picture $(md5sum < /tmp/sh_$3.png | cut -c1-12), $(grep -oE '[0-9.]+ ms per[^,]*' /tmp/so_$3 | head -1)"; }
+G=$(find /home/vectrex/box/roms /home/vectrex/vxsys/vectrex_emu/pitrex -name "$1" | head -1); echo "== $1"; r c8.so 0 before; r ce.so 0 new; r ce.so 1 early; echo done

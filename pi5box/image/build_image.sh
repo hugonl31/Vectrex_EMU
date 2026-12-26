@@ -3,7 +3,7 @@
 # stages: root (the official system copied out), packages, trim, setup, image, or: all. W=work folder, with base.img (Raspberry Pi OS Lite
 # 64-bit, unpacked) and files/ (vxbox, the core, system/, roms/, overlays/, uvmc2/, first_saves/ (a first run's shaders/ and settings_epoch note: no wait at the first start), and this folder's vxbox.service vxoverlay vxgrow vxgrow.service settings.txt README.txt)
 set -eu
-W=${W:-/home/vectrex/img}; R=$W/root; B=$W/boot; F=$W/files; OUT=$W/Vectrex_EMU_RaspberryPi5.img
+W=${W:-/home/vectrex/img}; R=$W/root; B=$W/boot; F=$W/files; OUT=${OUT:-$W/Vectrex_EMU_RaspberryPi5.img}; SV=${SAVES_MB:-96}; GM=${GAMES_MB:-64}; MY=${MY_GAMES:-}   # (MY_GAMES: a folder of one's own - roms/ uvmc2/ pitrex/ speech/ overlays/ - for a card of one's own, with SAVES_MB and GAMES_MB)
 in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C DEBIAN_FRONTEND=noninteractive "$@"; }
 mounts() { for d in proc sys dev; do mountpoint -q "$R/$d" || mount --rbind --make-rslave /$d "$R/$d"; done; mountpoint -q "$R/boot/firmware" || mount --bind "$B" "$R/boot/firmware"; }
 unmounts() { umount "$R/boot/firmware" 2>/dev/null || true; for d in dev sys proc; do umount -R "$R/$d" 2>/dev/null || true; done; }
@@ -36,20 +36,20 @@ setup() {
 	mounts
 	in_root id vectrex >/dev/null 2>&1 || in_root useradd -m -s /usr/sbin/nologin -G video,render,audio,input vectrex
 	for u in apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer e2scrub_all.timer fstrim.timer logrotate.timer man-db.timer NetworkManager-wait-online.service rpi-eeprom-update.service rpi-resize.service regenerate_ssh_host_keys.service \
-		userconfig.service sshswitch.service ssh.service e2scrub_reap.service bluetooth.service hciuart.service avahi-daemon.service avahi-daemon.socket udisks2.service cron.service getty@tty1.service systemd-pstore.service console-setup.service keyboard-setup.service; do in_root systemctl disable "$u" >/dev/null 2>&1 || true; done
-	in_root systemctl mask systemd-remount-fs.service getty@tty1.service systemd-rfkill.socket >/dev/null 2>&1 || true
+		userconfig.service sshswitch.service ssh.service e2scrub_reap.service bluetooth.service hciuart.service avahi-daemon.service avahi-daemon.socket udisks2.service cron.service getty@tty1.service systemd-pstore.service systemd-timesyncd.service apparmor.service sshd-keygen.service wpa_supplicant.service remote-fs.target console-setup.service keyboard-setup.service; do in_root systemctl disable "$u" >/dev/null 2>&1 || true; done
+	in_root systemctl mask apparmor.service systemd-timesyncd.service systemd-binfmt.service systemd-hwdb-update.service ldconfig.service systemd-update-done.service systemd-journal-catalog-update.service systemd-remount-fs.service getty@tty1.service systemd-rfkill.socket >/dev/null 2>&1 || true
 	rm -rf "$R"/lib/modules/*-v8
 	mkdir -p "$R/opt/vectrex/system/vectrex_emu" "$R/games/roms" "$R/saves"; : > "$R/games/roms/Mine Storm.bin"; in_root chown vectrex:vectrex /saves   # (under the mounts: a damaged games or saves part - the box still starts, Mine Storm built in)
 	install -m 755 "$F/vxbox" "$F/vectrex_emu_libretro.so" "$R/opt/vectrex/"; cp -a "$F/system/." "$R/opt/vectrex/system/vectrex_emu/"; rm -rf "$R/opt/vectrex/system/vectrex_emu/overlays" "$R/opt/vectrex/system/vectrex_emu/uvmc2"
 	for t in settings_epoch power_off; do ln -sfn /saves/vectrex_emu_$t.txt "$R/opt/vectrex/system/vectrex_emu_$t.txt"; done   # (the core's notes beside its system folder: kept)
 	install -m 644 "$F/gamecontrollerdb.txt" "$F/gamecontrollerdb-licences.txt" "$R/opt/vectrex/system/"
-	ln -s /games/overlays "$R/opt/vectrex/system/vectrex_emu/overlays"; ln -s /saves/uvmc2 "$R/opt/vectrex/system/vectrex_emu/uvmc2"; chown -R 0:0 "$R/opt/vectrex"; in_root chown -R vectrex:vectrex /opt/vectrex/system
+	ln -s /games/overlays "$R/opt/vectrex/system/vectrex_emu/overlays"; ln -s /games/uvmc2 "$R/opt/vectrex/system/vectrex_emu/uvmc2"; ln -s /games/pitrex "$R/opt/vectrex/system/vectrex_emu/pitrex"; ln -s /games/speech/sp0256-al2.bin "$R/opt/vectrex/system/vectrex_emu/sp0256-al2.bin"; chown -R 0:0 "$R/opt/vectrex"; in_root chown -R vectrex:vectrex /opt/vectrex/system
 	install -m 755 "$F/vxgrow" "$R/opt/vectrex/vxgrow"; install -m 644 "$F/vxbox.service" "$F/vxgrow.service" "$R/etc/systemd/system/"; in_root systemctl enable vxbox.service vxgrow.service >/dev/null 2>&1; in_root systemctl set-default multi-user.target >/dev/null 2>&1
 	install -m 755 "$F/vxoverlay" "$R/etc/initramfs-tools/scripts/init-bottom/vxoverlay"; grep -qx overlay "$R/etc/initramfs-tools/modules" || echo overlay >> "$R/etc/initramfs-tools/modules"
 	mkdir -p "$R/etc/systemd/journald.conf.d" "$R/etc/systemd/system.conf.d"; printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=16M\n' > "$R/etc/systemd/journald.conf.d/vectrex.conf"
 	printf '[Manager]\nRuntimeWatchdogSec=15\nRebootWatchdogSec=30\nDefaultTimeoutStopSec=5s\n' > "$R/etc/systemd/system.conf.d/vectrex.conf"   # (the Pi's own watchdog: a system that stands still starts again)
 	echo vectrex > "$R/etc/hostname"; sed -i 's/127.0.1.1.*/127.0.1.1\tvectrex/' "$R/etc/hosts"; : > "$R/etc/machine-id"; rm -f "$R"/etc/ssh/ssh_host_*
-	printf 'proc /proc proc defaults 0 0\nLABEL=VECTREX /games vfat ro,nofail,x-systemd.device-timeout=5s,uid=vectrex,gid=vectrex,umask=022,utf8 0 0\nLABEL=vxsaves /saves ext4 rw,noatime,nofail,data=journal,commit=1,errors=continue,x-systemd.device-timeout=5s 0 2\n' > "$R/etc/fstab"
+	printf 'proc /proc proc defaults 0 0\nLABEL=VECTREX /games vfat ro,nofail,x-systemd.device-timeout=5s,uid=vectrex,gid=vectrex,umask=022,utf8 0 0\nLABEL=vxsaves /saves ext4 rw,noatime,nofail,commit=1,errors=continue,x-systemd.device-timeout=5s 0 2\n' > "$R/etc/fstab"
 	in_root update-initramfs -c -k "$(ls "$R/lib/modules" | grep 2712 | tail -1)"
 	sed -i 's/^camera_auto_detect=1/#&/' "$B/config.txt"; grep -q '# Vectrex_EMU' "$B/config.txt" || cat >> "$B/config.txt" <<'C'
 
@@ -57,6 +57,7 @@ setup() {
 [all]
 disable_splash=1
 boot_delay=0
+initial_turbo=30
 # a power button of your own between GPIO 3 and ground (low battery signals too):
 #dtoverlay=gpio-shutdown,gpio_pin=3
 C
@@ -64,13 +65,13 @@ C
 }
 image() {
 	unmounts; rm -f "$OUT"; local RS=$(( $(du -sm "$R" | cut -f1) * 108 / 100 + 60 ))
-	truncate -s $(( 4 + 96 + RS + 96 + 64 ))M "$OUT"
-	printf 'label: dos\nlabel-id: 0x56455852\nunit: sectors\nstart=8192, size=%d, type=c, bootable\nsize=%d, type=83\nsize=%d, type=83\nsize=%d, type=c\n' $((96*2048)) $((RS*2048)) $((96*2048)) $((64*2048)) | sfdisk -q "$OUT"
+	truncate -s $(( 4 + 96 + RS + SV + GM ))M "$OUT"
+	printf 'label: dos\nlabel-id: 0x56455852\nunit: sectors\nstart=8192, size=%d, type=c, bootable\nsize=%d, type=83\nsize=%d, type=83\nsize=%d, type=c\n' $((96*2048)) $((RS*2048)) $((SV*2048)) $((GM*2048)) | sfdisk -q "$OUT"
 	L=$(losetup -Pf --show "$OUT"); mkfs.vfat -F 32 -n bootfs "${L}p1" >/dev/null; mkfs.ext4 -q -L vxsystem -m 0 -O ^has_journal "${L}p2"; mkfs.ext4 -q -L vxsaves -m 1 "${L}p3"; mkfs.vfat -F 32 -n VECTREX "${L}p4" >/dev/null
 	mkdir -p "$W/m"; mount "${L}p2" "$W/m"; cp -a "$R/." "$W/m/"; umount "$W/m"
 	mount "${L}p1" "$W/m"; cp -r "$B/." "$W/m/"; echo "console=tty3 root=PARTUUID=56455852-02 rootfstype=ext4 ro fsck.mode=skip rootwait quiet loglevel=0 logo.nologo vt.global_cursor_default=0" > "$W/m/cmdline.txt"; umount "$W/m"
-	mount "${L}p3" "$W/m"; cp -r "$F/uvmc2" "$W/m/uvmc2"; [ ! -d "$F/first_saves" ] || cp -r "$F/first_saves/." "$W/m/"; chown -R "$(stat -c %u:%g "$R/home/vectrex")" "$W/m"; umount "$W/m"
-	mount "${L}p4" "$W/m"; mkdir "$W/m/roms" "$W/m/overlays"; cp "$F"/roms/* "$W/m/roms/"; cp "$F"/overlays/* "$W/m/overlays/"; : > "$W/m/roms/Mine Storm.bin"; for t in settings.txt README.txt; do sed 's/\r*$/\r/' "$F/$t" > "$W/m/$t"; done; umount "$W/m"
+	mount "${L}p3" "$W/m"; [ ! -d "$F/first_saves" ] || cp -r "$F/first_saves/." "$W/m/"; chown -R "$(stat -c %u:%g "$R/home/vectrex")" "$W/m"; umount "$W/m"
+	mount "${L}p4" "$W/m"; mkdir "$W/m/roms" "$W/m/overlays" "$W/m/pitrex" "$W/m/speech"; cp "$F"/roms/* "$W/m/roms/"; cp "$F"/overlays/* "$W/m/overlays/"; cp -r "$F/uvmc2" "$W/m/uvmc2"; echo "The PiTrex's SD card: its files here (pitrex.img at the top)." > "$W/m/pitrex/README.txt"; echo "The speech chip's ROM here, for games that talk: sp0256-al2.bin" > "$W/m/speech/README.txt"; [ -z "$MY" ] || cp -r --no-preserve=mode,ownership "$MY/." "$W/m/"; : > "$W/m/roms/Mine Storm.bin"; for t in settings.txt README.txt; do sed 's/\r*$/\r/' "$F/$t" > "$W/m/$t"; done; umount "$W/m"
 	rmdir "$W/m"; e2fsck -fn "${L}p2" | tail -1; losetup -d "$L"; ls -l "$OUT"
 }
 for s in "$@"; do case $s in root|packages|trim|setup|image) echo "== $s"; $s;; all) root; packages; trim; setup; image;; *) echo "stages: root packages trim setup image all"; exit 2;; esac; done

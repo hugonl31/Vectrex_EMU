@@ -1,6 +1,7 @@
 #!/bin/bash
 # vxgrow (vxgrow.service, before /games is mounted): at the first start the games part (VECTREX, the card's last) becomes as large as the card.
-# No restart needed: nothing uses that part yet. What is on it - games copied there before the first start too - goes to the saves part first;
+# The saves part before it first grows to 2 GB (a third of a small card): the UVMC2's and PiTrex's SD cards are built there.
+# No restart needed: nothing uses the games part yet, and ext4 grows in use. What is on it - games copied there before the first start too - goes to the saves part first;
 # the power cut in between: the next start goes on from that copy. In doubt nothing is changed. vxgrow DISK SAVES_DIR (both left out: this card's)
 set -u
 say() { echo "vxgrow: $*"; }
@@ -20,13 +21,19 @@ if [ ! -f "$T" ]; then
 	umount "$M"; sync -f "$T.part"; mv "$T.part" "$T"; sync -f "$S"
 fi
 say "the games part: $(( sz / 2048 )) MB, $(( left / 2048 )) MB free behind it"
+case $D in *[0-9]) V=${D}p3;; *) V=${D}3;; esac; vb=$(basename "$V")
 if [ "$left" -gt 131072 ]; then
-	# (a disk over 2 TB: no more than the table can say; the end at a whole MB)
-	max=$full; [ "$max" -gt 4294967295 ] && max=4294967295; new=$(( (max - st) / 2048 * 2048 ))
-	echo "$st,$new,c" | sfdisk -q --no-reread --no-tell-kernel -N 4 "$D" || { say "the table was not written"; exit 0; }
-	sync; partx -u --nr 4 "$D" || { say "the new size shows at the next start"; exit 0; }
+	# (a disk over 2 TB: no more than the table can say; the ends at whole MB)
+	max=$full; [ "$max" -gt 4294967295 ] && max=4294967295; vs=$(cat "/sys/class/block/$vb/start"); vz=$(cat "/sys/class/block/$vb/size"); want=$(( (max - vs) / 3 / 2048 * 2048 )); [ "$want" -gt 4194304 ] && want=4194304; [ "$want" -lt "$vz" ] && want=$vz
+	[ $(( vs + vz )) -eq "$st" ] || want=$vz                 # (something between the two: the saves part as it is)
+	[ "$want" -gt "$vz" ] && st=$(( vs + want )); new=$(( (max - st) / 2048 * 2048 ))
+	# (both lines in one write of the table's one sector: the old or the new, nothing between)
+	sfdisk -d "$D" | sed -E "s#^($V *: start= *[0-9]+, size=) *[0-9]+#\\1 $want#; s#^($G *: start=) *[0-9]+, size= *[0-9]+#\\1 $st, size= $new#" | sfdisk -q --no-reread --no-tell-kernel --force "$D" || { say "the table was not written"; exit 0; }
+	sync; partx -d --nr 4 "$D" 2>/dev/null; partx -u --nr 3 "$D"; partx -a --nr 4 "$D" || { say "the new sizes show at the next start"; exit 0; }
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ -b "$G" ] && break; sleep 0.1; done
 fi
+resize2fs "$V" >/dev/null 2>&1 || say "the saves part: not grown"
 mkfs.vfat -F 32 -n VECTREX "$G" >/dev/null && mount -t vfat -o rw,utf8 "$G" "$M" || { say "not formatted: again at the next start"; exit 0; }
 if tar -C "$M" --no-same-owner --no-same-permissions -xf "$T" && sync -f "$M" && tar -C "$M" -df "$T" 2>&1 | grep -vE "(Uid|Gid|Mode|Mod time) differs" | grep -q .; then say "the copy back differs: again at the next start"; umount "$M"; exit 0; fi
-umount "$M" && rm -f "$T" && sync -f "$S"; say "now $(( $(cat "/sys/class/block/$B/size") / 2048 )) MB"
+umount "$M" && rm -f "$T" && sync -f "$S"; say "now $(( $(cat "/sys/class/block/$B/size") / 2048 )) MB, the saves part $(( $(cat "/sys/class/block/$vb/size") / 2048 )) MB"
 udevadm settle -t 5 2>/dev/null; exit 0

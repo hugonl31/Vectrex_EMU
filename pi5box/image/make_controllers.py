@@ -13,6 +13,9 @@ def le(n): return '%02x%02x' % (n & 255, n >> 8)
 def one(v):
     m = re.fullmatch(r'h(\d+)(up|down|left|right)', v)
     return 'h%s.%d' % (m[1], HAT[m[2]]) if m else 'b' + v if v.isdigit() else None
+# (ours: a Vectrex's own controller through the Vectrex_USB adapter - github.com/hugonl31/Vectrex_USB, an Arduino Micro: buttons 1 2 3 4 = Y X B A)
+OWN = ['03000000412300003780000000000000,Vectrex controller (Vectrex_USB),x:b0,y:b1,a:b2,b:b3,leftx:a0,lefty:a1,platform:Linux,']
+lines = [l for l in lines if l[8:12] + l[16:20] != '41233780']; have.add('41233780')
 new = []; skipped = 0
 for fn in sorted(glob.glob(os.path.join(ra, '*.cfg'))):
     c = {}
@@ -40,5 +43,5 @@ for fn in sorted(glob.glob(os.path.join(ra, '*.cfg'))):
         if k in have: continue
         have.add(k); new.append('03000000%s0000%s000000000000,%s,%s,platform:Linux,' % (le(v), le(p), name, ','.join('%s:%s' % x for x in sorted(f.items()))))
 with open(out, 'w', encoding='utf8', newline='\n') as o:
-    o.write('# SDL_GameControllerDB (zlib licence, (C) Sam Lantinga), the Linux lines\n' + '\n'.join(lines) + '\n# from RetroArch\'s presets (retroarch-joypad-autoconfig, MIT licence, (C) 2019 The RetroArch team)\n' + '\n'.join(new) + '\n')
+    o.write('# Vectrex_EMU\'s own\n' + '\n'.join(OWN) + '\n# SDL_GameControllerDB (zlib licence, (C) Sam Lantinga), the Linux lines\n' + '\n'.join(lines) + '\n# from RetroArch\'s presets (retroarch-joypad-autoconfig, MIT licence, (C) 2019 The RetroArch team)\n' + '\n'.join(new) + '\n')
 print('%d from SDL\'s list, %d more from RetroArch\'s (%d presets without a USB number or buttons)' % (len(lines), len(new), skipped))

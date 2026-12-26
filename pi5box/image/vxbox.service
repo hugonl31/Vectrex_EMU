@@ -1,29 +1,30 @@
 [Unit]
 Description=Vectrex_EMU straight on the screen (vxbox)
-After=local-fs.target systemd-udevd.service games.mount saves.mount
-Wants=games.mount saves.mount
-DefaultDependencies=yes
-Conflicts=getty@tty1.service
+# (as early as can be: the devices, the saves and the games - not the rest of the system)
+DefaultDependencies=no
+After=systemd-udevd.service systemd-udev-trigger.service games.mount saves.mount
+Wants=systemd-udevd.service systemd-udev-trigger.service games.mount saves.mount
+Conflicts=getty@tty1.service shutdown.target
+Before=shutdown.target
 StartLimitIntervalSec=0
 
 [Service]
 Type=notify
 User=vectrex
-SupplementaryGroups=video render audio input
-PAMName=login
+SupplementaryGroups=video render audio input tty
 TTYPath=/dev/tty1
-StandardInput=tty
+StandardInput=tty-force
 StandardOutput=journal
 StandardError=journal
-Environment=SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=alsa MESA_SHADER_CACHE_DIR=/saves/shaders
+Environment=HOME=/home/vectrex SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=alsa MESA_SHADER_CACHE_DIR=/saves/shaders
 ExecStart=/opt/vectrex/vxbox /opt/vectrex/vectrex_emu_libretro.so /opt/vectrex/system /saves /games/settings.txt "/games/roms/Mine Storm.bin"
 # it ended, crashed or stood still for 8 s: started again
 WatchdogSec=8
 TimeoutStartSec=30
 TimeoutStopSec=4
 Restart=always
-RestartSec=1
+RestartSec=0.5
 Nice=-10
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target

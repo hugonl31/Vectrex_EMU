@@ -1,4 +1,5 @@
 # Vectrex_EMU on the Raspberry Pi 5 - the settings.
+# Most can be changed on the box too, in its setup menu; a line changed here counts again.
 # Change a line, save, put the card back. A line with # in front does nothing.
 
 # ---- the start
@@ -27,6 +28,9 @@ buzz = on
 # ---- the controllers
 # a keyboard: arrows the stick, A W S D the buttons 1 - 4, L the games, O overlay, P pause, Ctrl+R reset
 keys = on
+# four buttons are enough: the stick one way and all four buttons held for a second -
+# up the games, right the overlay, down the reset button, left the setup menu. on | off
+tv_shortcuts = on
 # A and B, X and Y changed over: on | off
 controllers_swap = off
 # RetroPad buttons: off | L | R | L2 | R2 | L3 | R3 (the browser also SELECT)

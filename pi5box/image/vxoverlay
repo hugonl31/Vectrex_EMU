@@ -1,0 +1,14 @@
+#!/bin/sh
+# vxoverlay (initramfs, init-bottom): the system partition stays read only; what the running system writes goes to memory and is gone
+# at the next start - the power may be cut at any time. "vxrw" in cmdline.txt: written to as usual (maintenance)
+case "$1" in prereqs) echo; exit 0;; esac
+grep -qw vxrw /proc/cmdline && { mount -o remount,rw "${rootmnt}"; exit 0; }
+modprobe overlay 2>/dev/null
+mkdir -p /vxro /vxrw || exit 0
+mount -t tmpfs -o size=25%,mode=0755 vxrw /vxrw || exit 0
+mkdir -p /vxrw/up /vxrw/work
+mount -o move "${rootmnt}" /vxro || exit 0
+if mount -t overlay -o lowerdir=/vxro,upperdir=/vxrw/up,workdir=/vxrw/work vxroot "${rootmnt}"; then
+	mkdir -p "${rootmnt}/run/vxro"; mkdir -p "${rootmnt}/media/system"; mount -o move /vxro "${rootmnt}/media/system"
+else mount -o move /vxro "${rootmnt}"; fi
+exit 0

@@ -1,0 +1,31 @@
+# Vectrex_EMU on the Raspberry Pi 5 - the settings.
+# Change a line, save, put the card back. A line with # in front does nothing.
+
+# ---- the start
+# the game to start with: a name from the roms folder, or: last (the one played last)
+start = Mine Storm
+
+# ---- the picture
+# the screen's direction: off | 90 | 270 | 180   (a wide screen standing upright: 90 or 270)
+rotate = off
+# the plastic overlay: on | off
+overlay = on
+# the drawn Vectrex case around the picture: off for a built one
+case = off
+# the lines: Bright | Medium | Vectrex (as the real tube: slow lines and dots stand out)
+#tube_look = Bright
+
+# ---- the sound
+volume = 100
+# the sound card: auto (USB or a sound board, else HDMI), or its name
+sound = auto
+# the Vectrex's own hum: on | off
+buzz = on
+
+# ---- the controllers
+# A and B, X and Y changed over: on | off
+controllers_swap = off
+# RetroPad buttons: off | L | R | L2 | R2 | L3 | R3 (the browser also SELECT)
+btn_browser = SELECT
+btn_reset = L
+btn_pause = L2

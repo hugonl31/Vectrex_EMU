@@ -5,7 +5,7 @@
  *   vxbox CORE.so SYSTEM_DIR SAVE_DIR SETTINGS.txt GAME.bin
  *
  * SETTINGS.txt: "name = value" lines; a name is one of the core's options without its "vectrex_emu_" (README.md), or one of this
- * program's: volume (0 - 100), controllers_swap (on: A/B and X/Y changed over).
+ * program's: volume (0 - 100), controllers_swap (on: A/B and X/Y changed over), start (a game's name, or last), sound (a card's name, or auto).
  * VXBOX_FRAMES=n (tests): ends after n refreshes and prints its figures. SDL2's few calls are declared here (its ABI is fixed): no
  * development package needed. cc -O2 -o vxbox vxbox.c -ldl -lm -l:libSDL2-2.0.so.0 -l:libGLESv2.so.2 */
 #define _GNU_SOURCE
@@ -151,6 +151,16 @@ static bool env (unsigned cmd, void *data)
 	default: return false; }
 }
 static void video (const void *d, unsigned w, unsigned h, size_t p) { (void) p; if (d == RETRO_HW_FRAME_BUFFER_VALID) { fw = (int) w; fh = (int) h; have = 1; } }
+/* (the game to start with: "start = NAME" - a file of the first game's folder, with or without its ending -, or "start = last") */
+static const char *first_game (const char *def)
+{
+	static char g[1300]; const char *w = mine ("start", ""); if (!*w) return def;
+	if (!strcasecmp (w, "last")) { char p[1300]; snprintf (p, sizeof p, "%s/vectrex_emu_recent.txt", save_dir); FILE *f = fopen (p, "rb"); if (!f) return def; g[0] = 0; if (!fgets (g, sizeof g, f)) g[0] = 0; fclose (f);
+		g[strcspn (g, "\r\n")] = 0; return g[0] && !access (g, R_OK) ? g : def; }
+	const char *e = strrchr (def, '/'); static const char *const X[] = { "", ".bin", ".vec", ".um2", ".gam", ".img" };
+	for (size_t i = 0; i < sizeof X / sizeof *X; i++) { snprintf (g, sizeof g, "%.*s/%s%s", e ? (int) (e - def) : 1, e ? def : ".", w, X[i]); if (!access (g, R_OK)) return g; }
+	say ("settings: start = %s: no such game", w); return def;
+}
 static void present (void)   /* (the picture in the middle, as large as fits; its own size where that is nearly the same - the lines sharp) */
 {
 	if (have) { double k = fmin ((double) sw / fw, (double) shh / fh); if (k > 0.97 && k < 1.04 && fw <= sw && fh <= shh) k = 1; const int w = (int) (fw * k + 0.5), h = (int) (fh * k + 0.5), x = (sw - w) / 2, y = (shh - h) / 2;
@@ -161,8 +171,23 @@ static void present (void)   /* (the picture in the middle, as large as fits; it
 
 /* ---- the sound: queued, the rate moved by up to 0.5 % to keep ~45 ms waiting - the screen's refresh sets the pace */
 static uint32_t adev; static double arate = 44100, aratio = 1, avol = 1; static double apos; static int16_t alast[2]; static int16_t *abuf; static size_t abufn; static long adry; static double asec, atry;
+/* (which sound card: "sound = NAME" in the settings, else the first that is not HDMI - a USB one, a sound board -, else the HDMI socket with a
+ *  screen on it. SDL's ALSA driver opens what AUDIODEV names) */
+static void audio_pick (void)
+{
+	const char *want = mine ("sound", "auto"); char id[4][40]; int n = 0, hd = -1, other = -1, asked = -1; FILE *f = fopen ("/proc/asound/cards", "r"); if (!f) return; char l[200];
+	while (n < 4 && fgets (l, sizeof l, f)) { int c; char nm[40]; if (sscanf (l, " %d [%39[^] ]", &c, nm) != 2) continue; snprintf (id[n], sizeof id[n], "%s", nm);
+		if (!strcasecmp (want, nm)) asked = n;
+		if (!strncmp (nm, "vc4hdmi", 7)) { for (int k = 0; k < 3; k++) { char p[120], st[20] = ""; snprintf (p, sizeof p, "/sys/class/drm/card%d-HDMI-A-%d/status", k, atoi (nm + 7) + 1); FILE *g = fopen (p, "r"); if (!g) continue; if (!fgets (st, sizeof st, g)) st[0] = 0; fclose (g);
+			if (!strncmp (st, "connected", 9) && hd < 0) hd = n; } }
+		else if (other < 0) other = n;
+		n++; }
+	fclose (f); const int k = asked >= 0 ? asked : other >= 0 ? other : hd; if (k < 0) { unsetenv ("AUDIODEV"); return; }
+	char d[80]; snprintf (d, sizeof d, "default:CARD=%s", id[k]); setenv ("AUDIODEV", d, 1); say ("sound card: %s", id[k]);
+}
 static void audio_open (void)
 {
+	audio_pick ();
 	if (adev) { SDL_CloseAudioDevice (adev); adev = 0; } atry = now ();
 	SDL_AudioSpec w = { .freq = (int) (av.timing.sample_rate + 0.5), .format = 0x8010, .channels = 2, .samples = 512 }, g; adev = SDL_OpenAudioDevice (NULL, 0, &w, &g, 0);
 	if (!adev) { static int told; if (!told++) say ("no sound device yet: %s", SDL_GetError ()); return; }
@@ -256,7 +281,7 @@ int main (int argc, char **argv)
 	say ("screen: %d x %d, %.0f Hz (%s, %s)%s", sw, shh, hz, SDL_GetCurrentVideoDriver (), (const char *) glGetString (0x1F01), vs ? "" : ", no vertical sync");
 	glClearColor (0, 0, 0, 1); glClear (0x4000); SDL_GL_SwapWindow (win);
 	p_retro_set_environment (env); p_retro_set_video_refresh (video); p_retro_set_audio_sample (audio_one); p_retro_set_audio_sample_batch (audio_batch); p_retro_set_input_poll (poll_nothing); p_retro_set_input_state (input_state); p_retro_init ();
-	struct retro_game_info gi = { argv[5], NULL, 0, NULL }; if (!p_retro_load_game (&gi)) { say ("%s: not loaded", argv[5]); return 1; }
+	struct retro_game_info gi = { first_game (argv[5]), NULL, 0, NULL }; if (!p_retro_load_game (&gi)) { say ("%s: not loaded", gi.path); if (!strcmp (gi.path, argv[5])) return 1; gi.path = argv[5]; if (!p_retro_load_game (&gi)) return 1; }
 	p_retro_get_system_av_info (&av); if (!hw_on) { say ("the core draws without the GPU: not here"); return 1; }
 	core_fb ((int) av.geometry.max_width, (int) av.geometry.max_height); hw.context_reset (); audio_open (); sd ("READY=1");
 	say ("ready after %.2f s: %u x %u, %.1f Hz", now () - t_start, av.geometry.base_width, av.geometry.base_height, av.timing.fps);

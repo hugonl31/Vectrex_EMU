@@ -1,6 +1,7 @@
 [Unit]
 Description=Vectrex_EMU straight on the screen (vxbox)
-After=local-fs.target sound.target systemd-udevd.service
+After=local-fs.target systemd-udevd.service games.mount saves.mount
+Wants=games.mount saves.mount
 DefaultDependencies=yes
 Conflicts=getty@tty1.service
 StartLimitIntervalSec=0
@@ -14,8 +15,8 @@ TTYPath=/dev/tty1
 StandardInput=tty
 StandardOutput=journal
 StandardError=journal
-Environment=SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=alsa
-ExecStart=/opt/vectrex/vxbox /opt/vectrex/vectrex_emu_libretro.so /data/system /data/saves /data/settings.txt "/data/roms/Mine Storm.bin"
+Environment=SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=alsa MESA_SHADER_CACHE_DIR=/saves/shaders
+ExecStart=/opt/vectrex/vxbox /opt/vectrex/vectrex_emu_libretro.so /opt/vectrex/system /saves /games/settings.txt "/games/roms/Mine Storm.bin"
 # it ended, crashed or stood still for 8 s: started again
 WatchdogSec=8
 TimeoutStartSec=30

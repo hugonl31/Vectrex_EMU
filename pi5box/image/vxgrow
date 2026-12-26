@@ -1,0 +1,32 @@
+#!/bin/bash
+# vxgrow (vxgrow.service, before /games is mounted): at the first start the games part (VECTREX, the card's last) becomes as large as the card.
+# No restart needed: nothing uses that part yet. What is on it - games copied there before the first start too - goes to the saves part first;
+# the power cut in between: the next start goes on from that copy. In doubt nothing is changed. vxgrow DISK SAVES_DIR (both left out: this card's)
+set -u
+say() { echo "vxgrow: $*"; }
+D=${1:-}; S=${2:-/saves}
+if [ -z "$D" ]; then P=$(findmnt -no SOURCE /media/system) || exit 0; D=/dev/$(lsblk -no PKNAME "$P" | head -1); fi
+[ -b "$D" ] || { say "no disk"; exit 0; }
+case $D in *[0-9]) G=${D}p4;; *) G=${D}4;; esac
+[ -b "$G" ] || { say "no games part"; exit 0; }
+N=$(basename "$D"); B=$(basename "$G"); full=$(cat "/sys/class/block/$N/size"); st=$(cat "/sys/class/block/$B/start"); sz=$(cat "/sys/class/block/$B/size")
+left=$(( full - st - sz )); T=$S/games_before_growing.tar; M=/run/vxgrow; mkdir -p "$M"
+if [ ! -f "$T" ]; then
+	[ "$left" -gt 131072 ] || exit 0                       # (64 MB or less behind it: done already)
+	mountpoint -q "$S" || [ -n "${1:-}" ] || { say "no saves part: left as it is"; exit 0; }
+	mount -t vfat -o ro,utf8 "$G" "$M" || { say "the games part does not open: left as it is"; exit 0; }
+	need=$(du -sk "$M" | cut -f1); have=$(df -k --output=avail "$S" | tail -1)
+	if [ $(( need + 4096 )) -gt "$have" ] || ! tar -C "$M" -cf "$T.part" . || ! tar -C "$M" -df "$T.part" >/dev/null 2>&1; then umount "$M"; rm -f "$T.part"; say "no safe copy: left as it is"; exit 0; fi
+	umount "$M"; sync -f "$T.part"; mv "$T.part" "$T"; sync -f "$S"
+fi
+say "the games part: $(( sz / 2048 )) MB, $(( left / 2048 )) MB free behind it"
+if [ "$left" -gt 131072 ]; then
+	# (a disk over 2 TB: no more than the table can say; the end at a whole MB)
+	max=$full; [ "$max" -gt 4294967295 ] && max=4294967295; new=$(( (max - st) / 2048 * 2048 ))
+	echo "$st,$new,c" | sfdisk -q --no-reread --no-tell-kernel -N 4 "$D" || { say "the table was not written"; exit 0; }
+	sync; partx -u --nr 4 "$D" || { say "the new size shows at the next start"; exit 0; }
+fi
+mkfs.vfat -F 32 -n VECTREX "$G" >/dev/null && mount -t vfat -o rw,utf8 "$G" "$M" || { say "not formatted: again at the next start"; exit 0; }
+if tar -C "$M" --no-same-owner --no-same-permissions -xf "$T" && sync -f "$M" && tar -C "$M" -df "$T" 2>&1 | grep -vE "(Uid|Gid|Mode|Mod time) differs" | grep -q .; then say "the copy back differs: again at the next start"; umount "$M"; exit 0; fi
+umount "$M" && rm -f "$T" && sync -f "$S"; say "now $(( $(cat "/sys/class/block/$B/size") / 2048 )) MB"
+udevadm settle -t 5 2>/dev/null; exit 0

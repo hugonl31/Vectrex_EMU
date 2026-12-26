@@ -6,6 +6,8 @@
 start = Mine Storm
 
 # ---- the picture
+# the screen: auto (its own size, 60 pictures a second where it can), or a size and rate: 1280x720@60
+screen = auto
 # the screen's direction: off | 90 | 270 | 180   (a wide screen standing upright: 90 or 270)
 rotate = off
 # the plastic overlay: on | off
@@ -23,6 +25,8 @@ sound = auto
 buzz = on
 
 # ---- the controllers
+# a keyboard: arrows the stick, A W S D the buttons 1 - 4, L the games, O overlay, P pause, Ctrl+R reset
+keys = on
 # A and B, X and Y changed over: on | off
 controllers_swap = off
 # RetroPad buttons: off | L | R | L2 | R2 | L3 | R3 (the browser also SELECT)

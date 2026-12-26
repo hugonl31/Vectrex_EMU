@@ -1,7 +1,7 @@
 #!/bin/bash
 # build_image.sh STAGE - the SD card image, made on a Raspberry Pi 5 with Raspberry Pi OS (root needed; 12 GB free in $W).
-# stages: root (the official system copied out), packages, setup, image, or: all. W=work folder, with base.img (Raspberry Pi OS Lite
-# 64-bit, unpacked) and files/ (vxbox, the core, system/, roms/, overlays/, uvmc2/, first_saves/ (a first run's shaders/ and settings_epoch note: no wait at the first start), and this folder's vxbox.service vxoverlay settings.txt README.txt)
+# stages: root (the official system copied out), packages, trim, setup, image, or: all. W=work folder, with base.img (Raspberry Pi OS Lite
+# 64-bit, unpacked) and files/ (vxbox, the core, system/, roms/, overlays/, uvmc2/, first_saves/ (a first run's shaders/ and settings_epoch note: no wait at the first start), and this folder's vxbox.service vxoverlay vxgrow vxgrow.service settings.txt README.txt)
 set -eu
 W=${W:-/home/vectrex/img}; R=$W/root; B=$W/boot; F=$W/files; OUT=$W/Vectrex_EMU_RaspberryPi5.img
 in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C DEBIAN_FRONTEND=noninteractive "$@"; }
@@ -14,12 +14,23 @@ root() {
 	cp -a "$W/m2/." "$R/"; cp -a "$W/m1/." "$B/"; umount "$W/m1" "$W/m2"; losetup -d "$L"; rmdir "$W/m1" "$W/m2"
 }
 packages() {
-	mounts; mkdir -p "$W/keep"
+	mounts; mkdir -p "$W/keep" "$R/etc/initramfs-tools/conf.d"; echo MODULES=most > "$R/etc/initramfs-tools/conf.d/vectrex"   # (first: a package's own rebuild of the start-up files fails without it)
 	# (this Pi's package lists and store: nothing downloaded)
 	cp -a "$R/var/lib/apt/lists" "$W/keep/lists" 2>/dev/null || true; rm -rf "$R/var/lib/apt/lists"; cp -a /var/lib/apt/lists "$R/var/lib/apt/lists"; mkdir -p "$R/var/cache/apt/archives/partial"; cp /var/cache/apt/archives/*.deb "$R/var/cache/apt/archives/"
 	in_root apt-get install -y --no-download --no-install-recommends libsdl2-2.0-0 libgles2 libegl1 libegl-mesa0 libgl1-mesa-dri libasound2t64 dosfstools
 	in_root apt-get purge -y --autoremove cloud-init rpi-cloud-init-mods userconf-pi 'linux-image*-rpi-v8' firmware-atheros firmware-libertas firmware-mediatek firmware-realtek man-db avahi-daemon bluez modemmanager udisks2 rpi-swap || echo "(not all of them removed)"
 	rm -rf "$R"/var/cache/apt/archives/*.deb "$R"/var/lib/apt/lists; mkdir -p "$R/var/lib/apt/lists/partial"
+}
+trim() {   # (what a box with one program never uses; the check at the end: what must still be there)
+	mounts
+	# (only what is there: apt stops at a name it does not know)
+	local L; L=$(in_root dpkg-query -W -f '${Package}\n' | grep -E '^(gcc-|g\+\+|cpp|build-essential|gdb|binutils|linux-headers-|linux-kbuild-|libc6-dev|linux-libc-dev|.*-dev$|mkvtoolnix|rpi-connect|rpi-eeprom|sq$|sq-|iso-codes|locales|strace|v4l-utils|python3|rpicam|apt-listchanges|triggerhappy|vim|nano|7zip|p7zip|ssh-import-id|raspi-config|manpages|openssh-server|pciutils|usb-modeswitch|ed$|ntfs-3g|cifs-utils|nfs-common|rpi-update|htop|lua5|pkexec|polkitd|unattended|cloud|wpasupplicant|firmware-|bluez|network-manager|dnsmasq|ppp$|flashrom|wireless-regdb)' | grep -vE '^gcc-[0-9]+-base$' || true)
+	in_root dpkg --configure -a; [ -z "$L" ] || in_root apt-get purge -y --autoremove $L
+	in_root apt-get clean; rm -rf "$R"/var/cache/apt/* "$R"/var/lib/apt/lists/* "$R"/usr/share/{doc,man,info,locale,i18n,lintian,bug,gtk-doc} "$R"/usr/include "$R"/usr/src/* "$R"/var/cache/debconf/*-old "$R"/var/log/apt "$R"/var/log/*.log "$R"/usr/lib/python3*
+	mkdir -p "$R/var/cache/apt/archives/partial" "$R/var/lib/apt/lists/partial"; find "$R/usr/lib/firmware" -name 'STLC2500*' -delete
+	for p in libsdl2-2.0-0 libgl1-mesa-dri libegl-mesa0 libgles2 libasound2t64 linux-image-rpi-2712 raspi-firmware systemd udev dbus initramfs-tools dosfstools e2fsprogs fdisk mount tar; do in_root dpkg-query -W -f '${Status}\n' "$p" 2>/dev/null | grep -q '^install ok installed' || { echo "MISSING: $p"; exit 1; }; done
+	[ -z "$(in_root ldd /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0 /usr/lib/aarch64-linux-gnu/libgallium*.so | grep 'not found')" ] || { echo "a library is missing"; exit 1; }
+	unmounts; du -sm "$R"
 }
 setup() {
 	mounts
@@ -32,8 +43,8 @@ setup() {
 	install -m 755 "$F/vxbox" "$F/vectrex_emu_libretro.so" "$R/opt/vectrex/"; cp -a "$F/system/." "$R/opt/vectrex/system/vectrex_emu/"; rm -rf "$R/opt/vectrex/system/vectrex_emu/overlays" "$R/opt/vectrex/system/vectrex_emu/uvmc2"
 	for t in settings_epoch power_off; do ln -sfn /saves/vectrex_emu_$t.txt "$R/opt/vectrex/system/vectrex_emu_$t.txt"; done   # (the core's notes beside its system folder: kept)
 	ln -s /games/overlays "$R/opt/vectrex/system/vectrex_emu/overlays"; ln -s /saves/uvmc2 "$R/opt/vectrex/system/vectrex_emu/uvmc2"; chown -R 0:0 "$R/opt/vectrex"; in_root chown -R vectrex:vectrex /opt/vectrex/system
-	install -m 644 "$F/vxbox.service" "$R/etc/systemd/system/vxbox.service"; in_root systemctl enable vxbox.service >/dev/null 2>&1; in_root systemctl set-default multi-user.target >/dev/null 2>&1
-	install -m 755 "$F/vxoverlay" "$R/etc/initramfs-tools/scripts/init-bottom/vxoverlay"; grep -qx overlay "$R/etc/initramfs-tools/modules" || echo overlay >> "$R/etc/initramfs-tools/modules"; echo MODULES=most > "$R/etc/initramfs-tools/conf.d/vectrex"
+	install -m 755 "$F/vxgrow" "$R/opt/vectrex/vxgrow"; install -m 644 "$F/vxbox.service" "$F/vxgrow.service" "$R/etc/systemd/system/"; in_root systemctl enable vxbox.service vxgrow.service >/dev/null 2>&1; in_root systemctl set-default multi-user.target >/dev/null 2>&1
+	install -m 755 "$F/vxoverlay" "$R/etc/initramfs-tools/scripts/init-bottom/vxoverlay"; grep -qx overlay "$R/etc/initramfs-tools/modules" || echo overlay >> "$R/etc/initramfs-tools/modules"
 	mkdir -p "$R/etc/systemd/journald.conf.d" "$R/etc/systemd/system.conf.d"; printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=16M\n' > "$R/etc/systemd/journald.conf.d/vectrex.conf"
 	printf '[Manager]\nRuntimeWatchdogSec=15\nRebootWatchdogSec=30\nDefaultTimeoutStopSec=5s\n' > "$R/etc/systemd/system.conf.d/vectrex.conf"   # (the Pi's own watchdog: a system that stands still starts again)
 	echo vectrex > "$R/etc/hostname"; sed -i 's/127.0.1.1.*/127.0.1.1\tvectrex/' "$R/etc/hosts"; : > "$R/etc/machine-id"; rm -f "$R"/etc/ssh/ssh_host_*
@@ -51,14 +62,14 @@ C
 	rm -f "$B"/meta-data "$B"/network-config "$B"/user-data "$B"/kernel8.img "$B"/initramfs8 "$B"/bcm2710* "$B"/bcm2711* "$B"/start*.elf "$B"/fixup*.dat "$B"/bootcode.bin; ls "$B"
 }
 image() {
-	unmounts; rm -f "$OUT"; local RS=$(( $(du -sm "$R" | cut -f1) * 115 / 100 + 200 ))
-	truncate -s $(( 4 + 256 + RS + 128 + 1024 + 4 ))M "$OUT"
-	printf 'label: dos\nlabel-id: 0x56455852\nunit: sectors\nstart=8192, size=%d, type=c, bootable\nsize=%d, type=83\nsize=%d, type=83\nsize=%d, type=c\n' $((256*2048)) $((RS*2048)) $((128*2048)) $((1024*2048)) | sfdisk -q "$OUT"
-	L=$(losetup -Pf --show "$OUT"); mkfs.vfat -F 32 -n bootfs "${L}p1" >/dev/null; mkfs.ext4 -q -L vxsystem -m 0 "${L}p2"; mkfs.ext4 -q -L vxsaves -m 1 "${L}p3"; mkfs.vfat -F 32 -n VECTREX "${L}p4" >/dev/null
+	unmounts; rm -f "$OUT"; local RS=$(( $(du -sm "$R" | cut -f1) * 108 / 100 + 60 ))
+	truncate -s $(( 4 + 96 + RS + 96 + 64 ))M "$OUT"
+	printf 'label: dos\nlabel-id: 0x56455852\nunit: sectors\nstart=8192, size=%d, type=c, bootable\nsize=%d, type=83\nsize=%d, type=83\nsize=%d, type=c\n' $((96*2048)) $((RS*2048)) $((96*2048)) $((64*2048)) | sfdisk -q "$OUT"
+	L=$(losetup -Pf --show "$OUT"); mkfs.vfat -F 32 -n bootfs "${L}p1" >/dev/null; mkfs.ext4 -q -L vxsystem -m 0 -O ^has_journal "${L}p2"; mkfs.ext4 -q -L vxsaves -m 1 "${L}p3"; mkfs.vfat -F 32 -n VECTREX "${L}p4" >/dev/null
 	mkdir -p "$W/m"; mount "${L}p2" "$W/m"; cp -a "$R/." "$W/m/"; umount "$W/m"
 	mount "${L}p1" "$W/m"; cp -r "$B/." "$W/m/"; echo "console=tty3 root=PARTUUID=56455852-02 rootfstype=ext4 ro fsck.mode=skip rootwait quiet loglevel=0 logo.nologo vt.global_cursor_default=0" > "$W/m/cmdline.txt"; umount "$W/m"
 	mount "${L}p3" "$W/m"; cp -r "$F/uvmc2" "$W/m/uvmc2"; [ ! -d "$F/first_saves" ] || cp -r "$F/first_saves/." "$W/m/"; chown -R "$(stat -c %u:%g "$R/home/vectrex")" "$W/m"; umount "$W/m"
 	mount "${L}p4" "$W/m"; mkdir "$W/m/roms" "$W/m/overlays"; cp "$F"/roms/* "$W/m/roms/"; cp "$F"/overlays/* "$W/m/overlays/"; : > "$W/m/roms/Mine Storm.bin"; for t in settings.txt README.txt; do sed 's/\r*$/\r/' "$F/$t" > "$W/m/$t"; done; umount "$W/m"
 	rmdir "$W/m"; e2fsck -fn "${L}p2" | tail -1; losetup -d "$L"; ls -l "$OUT"
 }
-for s in "$@"; do case $s in root|packages|setup|image) echo "== $s"; $s;; all) root; packages; setup; image;; *) echo "stages: root packages setup image all"; exit 2;; esac; done
+for s in "$@"; do case $s in root|packages|trim|setup|image) echo "== $s"; $s;; all) root; packages; trim; setup; image;; *) echo "stages: root packages trim setup image all"; exit 2;; esac; done

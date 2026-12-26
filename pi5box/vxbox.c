@@ -23,6 +23,7 @@
 #include <dlfcn.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/syscall.h>
 #include "libretro.h"
 
 /* ---- SDL2 */
@@ -41,7 +42,8 @@ extern SDL_Joystick *SDL_JoystickOpen (int); extern void SDL_JoystickClose (SDL_
 extern int16_t SDL_JoystickGetAxis (SDL_Joystick *, int); extern uint8_t SDL_JoystickGetButton (SDL_Joystick *, int), SDL_JoystickGetHat (SDL_Joystick *, int); extern const char *SDL_JoystickName (SDL_Joystick *);
 extern uint32_t SDL_OpenAudioDevice (const char *, int, const SDL_AudioSpec *, SDL_AudioSpec *, int); extern void SDL_PauseAudioDevice (uint32_t, int); extern void SDL_CloseAudioDevice (uint32_t);
 extern int SDL_QueueAudio (uint32_t, const void *, uint32_t); extern uint32_t SDL_GetQueuedAudioSize (uint32_t); extern int SDL_GetAudioDeviceStatus (uint32_t);
-enum { K_VIDEO = 0x20, K_AUDIO = 0x10, K_PAD = 0x2000, K_JOY = 0x200, W_FULL = 0x1001, W_GL = 2, E_QUIT = 0x100, E_KEYDOWN = 0x300, E_KEYUP = 0x301, E_JOYADD = 0x605, E_JOYGONE = 0x606, E_AUDIOADD = 0x1100, E_AUDIOGONE = 0x1101 };
+extern int SDL_GetNumDisplayModes (int), SDL_GetDisplayMode (int, int, SDL_DisplayMode *), SDL_GetDesktopDisplayMode (int, SDL_DisplayMode *), SDL_SetWindowDisplayMode (SDL_Window *, const SDL_DisplayMode *);
+enum { K_VIDEO = 0x20, K_AUDIO = 0x10, K_PAD = 0x2000, K_JOY = 0x200, W_FULL = 0x1, W_GL = 2, E_QUIT = 0x100, E_KEYDOWN = 0x300, E_KEYUP = 0x301, E_JOYADD = 0x605, E_JOYGONE = 0x606, E_AUDIOADD = 0x1100, E_AUDIOGONE = 0x1101 };
 
 /* ---- OpenGL ES 3, what is needed to put the core's picture on the screen */
 typedef unsigned GLuint; typedef unsigned GLenum; typedef int GLint;
@@ -77,6 +79,7 @@ static void kread (const char *fn, kv *v, int *n, int max)
 	fclose (f);
 }
 static const char *mine (const char *k, const char *d) { kv *o = kfind (set, nset, k); return o ? o->val : d; }
+static void preset (const char *k, const char *v) { if (kfind (set, nset, k) || nset >= 200) return; kv *o = &set[nset++]; snprintf (o->key, sizeof o->key, "%s", k); snprintf (o->val, sizeof o->val, "%s", v); }   /* (where the file says nothing) */
 /* (a value as the file has it - "off", "270", "75%" - against the core's own list: the same, else the one that starts with it) */
 static int has_val (const char *list, const char *v, char *out, size_t n)
 {
@@ -204,6 +207,15 @@ static size_t audio_batch (const int16_t *d, size_t n)
 }
 static void audio_one (int16_t l, int16_t r) { const int16_t d[2] = { l, r }; audio_batch (d, 1); }
 
+/* ---- the mouse pointer's calls never reach the graphics driver: SDL shows and moves one by itself, and the Pi's driver (vc4, kernel 6.18.50)
+ *  can crash on that while the screen is starting - the picture then stands until the power is off. libdrm calls this ioctl, not libc's */
+__attribute__ ((visibility ("default"))) int ioctl (int fd, unsigned long rq, ...)
+{
+	va_list v; va_start (v, rq); void *a = va_arg (v, void *); va_end (v);
+	if ((rq & 0xFFFF) == 0x64A3 || (rq & 0xFFFF) == 0x64BB) return 0;   /* (DRM_IOCTL_MODE_CURSOR, CURSOR2) */
+	return (int) syscall (SYS_ioctl, fd, rq, a);
+}
+
 /* ---- controllers: SDL's game controllers; anything else (arcade encoders, home-made boards) as a plain joystick: axes 0 / 1 or the hat, buttons in order */
 static struct { SDL_GameController *c; SDL_Joystick *j; int32_t id; } pad[8]; static int swap_ab; static unsigned char keys[512];
 static void pad_add (int ix)
@@ -248,6 +260,20 @@ static unsigned rkey (int sc, int sym)
 	switch (sc) { case 73: return RETROK_INSERT; case 74: return RETROK_HOME; case 75: return RETROK_PAGEUP; case 77: return RETROK_END; case 78: return RETROK_PAGEDOWN; case 79: return RETROK_RIGHT; case 80: return RETROK_LEFT;
 	case 81: return RETROK_DOWN; case 82: return RETROK_UP; case 224: return RETROK_LCTRL; case 225: return RETROK_LSHIFT; case 226: return RETROK_LALT; case 228: return RETROK_RCTRL; case 229: return RETROK_RSHIFT; case 230: return RETROK_RALT; default: return 0; }
 }
+/* ---- the screen's mode. "screen = auto": the size the screen names as its own (one over 1920 x 1200: its largest of the same shape up to
+ *  that - the screen enlarges it, the lines cost less), at the rate nearest the game's 60 a second. Or WIDTHxHEIGHT, WIDTHxHEIGHT@RATE */
+static int mode_pick (SDL_DisplayMode *o)
+{
+	SDL_DisplayMode d, m; if (SDL_GetDesktopDisplayMode (0, &d)) return 0; const int n = SDL_GetNumDisplayModes (0); int ww = 0, wh = 0, wr = 0, have_m = 0; double best = 1e9;
+	const char *want = mine ("screen", "auto"); if (sscanf (want, "%dx%d@%d", &ww, &wh, &wr) < 2) ww = wh = wr = 0;
+	for (int pass = ww ? 0 : 1; pass < 2 && !have_m; pass++) {
+		if (pass == 1) { if (ww) say ("settings: screen = %s: this screen has no such mode", want); ww = d.w; wh = d.h; wr = 0;
+			const int big = d.w > d.h ? d.w : d.h, small = d.w > d.h ? d.h : d.w;
+			if (big > 1920 || small > 1200) { long a = 0; for (int i = 0; i < n; i++) if (!SDL_GetDisplayMode (0, i, &m)) { const int b = m.w > m.h ? m.w : m.h, c = m.w > m.h ? m.h : m.w;
+				if (b <= 1920 && c <= 1200 && fabs ((double) m.w / m.h / ((double) d.w / d.h) - 1) < 0.02 && (long) m.w * m.h > a) { a = (long) m.w * m.h; ww = m.w; wh = m.h; } } } }
+		for (int i = 0; i < n; i++) if (!SDL_GetDisplayMode (0, i, &m) && m.w == ww && m.h == wh) { const double q = fabs (m.refresh_rate - (wr ? wr : 60)); if (q < best) { best = q; *o = m; have_m = 1; } } }
+	say ("the screen's own: %d x %d, %d Hz; %d modes%s", d.w, d.h, d.refresh_rate, n, have_m ? "" : ", none chosen"); return have_m;
+}
 static void poll_nothing (void) { }
 static void events (void)
 {
@@ -275,11 +301,17 @@ int main (int argc, char **argv)
 	if (SDL_Init (K_PAD | K_JOY)) say ("the controllers: %s", SDL_GetError ());
 	{ char f[1200]; snprintf (f, sizeof f, "%s/gamecontrollerdb.txt", sys_dir); if (!access (f, R_OK)) say ("controller list: %d entries", SDL_GameControllerAddMappingsFromRW (SDL_RWFromFile (f, "rb"), 1)); }
 	SDL_GL_SetAttribute (21, 4); SDL_GL_SetAttribute (17, 3); SDL_GL_SetAttribute (18, 0); SDL_GL_SetAttribute (5, 1); SDL_GL_SetAttribute (6, 0);   /* (OpenGL ES 3.0, two pictures, no depth) */
-	win = SDL_CreateWindow ("Vectrex_EMU", 0, 0, 640, 480, W_FULL | W_GL); if (!win) { say ("the window: %s", SDL_GetError ()); return 1; }
+	SDL_DisplayMode pm = { 0 }; const int pmk = mode_pick (&pm);
+	win = SDL_CreateWindow ("Vectrex_EMU", 0, 0, pmk ? pm.w : 640, pmk ? pm.h : 480, (pmk ? W_FULL : 0x1001) | W_GL); if (!win) { say ("the window: %s", SDL_GetError ()); return 1; }
+	if (pmk) SDL_SetWindowDisplayMode (win, &pm);
 	if (!SDL_GL_CreateContext (win)) { say ("OpenGL ES 3: %s", SDL_GetError ()); return 1; }
 	SDL_ShowCursor (0); const int vs = !SDL_GL_SetSwapInterval (1); SDL_GL_GetDrawableSize (win, &sw, &shh); SDL_DisplayMode dm = { 0 }; SDL_GetCurrentDisplayMode (0, &dm); double hz = dm.refresh_rate > 0 ? dm.refresh_rate : 60;
 	say ("screen: %d x %d, %.0f Hz (%s, %s)%s", sw, shh, hz, SDL_GetCurrentVideoDriver (), (const char *) glGetString (0x1F01), vs ? "" : ", no vertical sync");
 	glClearColor (0, 0, 0, 1); glClear (0x4000); SDL_GL_SwapWindow (win);
+	/* (what the file leaves out: the picture upright on the screen, no drawn case, the keyboard on; a picture the Pi 5 draws 60 times a second - larger
+	 *  screens get it enlarged: at 1080 lines it made 45. Turned a quarter, the screen's height is the picture's short side) */
+	preset ("rotate", "off"); preset ("case", "off"); preset ("keys", "on");
+	{ const char *ro = mine ("rotate", "off"); const int odd = !strncmp (ro, "90", 2) || !strncmp (ro, "270", 3), cap = odd ? 600 : 800; if (!strcasecmp (mine ("size", "auto"), "auto") && shh > cap) { char z[20]; snprintf (z, sizeof z, "%d px", cap); kv *o = kfind (set, nset, "size"); if (o) snprintf (o->val, sizeof o->val, "%s", z); else preset ("size", z); say ("the picture: %d lines, enlarged", cap); } }
 	p_retro_set_environment (env); p_retro_set_video_refresh (video); p_retro_set_audio_sample (audio_one); p_retro_set_audio_sample_batch (audio_batch); p_retro_set_input_poll (poll_nothing); p_retro_set_input_state (input_state); p_retro_init ();
 	struct retro_game_info gi = { first_game (argv[5]), NULL, 0, NULL }; if (!p_retro_load_game (&gi)) { say ("%s: not loaded", gi.path); if (!strcmp (gi.path, argv[5])) return 1; gi.path = argv[5]; if (!p_retro_load_game (&gi)) return 1; }
 	p_retro_get_system_av_info (&av); if (!hw_on) { say ("the core draws without the GPU: not here"); return 1; }

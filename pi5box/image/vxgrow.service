@@ -1,0 +1,15 @@
+[Unit]
+Description=The games part made as large as the card (first start)
+DefaultDependencies=no
+RequiresMountsFor=/saves
+After=saves.mount systemd-udevd.service
+Before=games.mount local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/vectrex/vxgrow
+TimeoutStartSec=300
+
+[Install]
+WantedBy=games.mount

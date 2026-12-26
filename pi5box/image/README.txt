@@ -6,6 +6,8 @@ This part of the card is yours, it opens on any PC:
   overlays\     the overlays (.art), named like the games
   settings.txt  the settings, each explained there
 
+At the first start it grows to the size of the card; games copied here before that stay.
+
 The box only reads it. The system is write protected: switch the power off whenever you like.
 High scores and saved games are kept on a part of their own.
 

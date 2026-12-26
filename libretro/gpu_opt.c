@@ -195,6 +195,13 @@ static void opt_check (void)
 {
 	if (opt_quiet > 0) opt_quiet--;
 	if (opt_profile || !gpu_ok || !ph_ok || stereo || opt_busy || vx_nobuild) { if (opt_profile) opt_row_ok = 0; return; }
+	/* (a Raspberry Pi 5 - V3D 7: its case known, measured 2026-12-26 at 480 x 613 and 768 x 981 - measuring it took a minute at the first
+	 *  start. The tube's geometry and the dither cost it nothing; the light on the overlay and the plastic glow twice the picture's time.
+	 *  A picture over a million pixels: every second refresh drawn. VX_PIROW=0: measured as elsewhere) */
+	{ static int pi = -1; if (pi < 0) { const char *z = getenv ("VX_PIROW"); pi = strstr (opt_gpu (), "V3D 7") != NULL && !(z && !atoi (z)); }
+	  if (pi) { static const prow P = { 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0.5f }; const int big = (long) FW * FH > 1000000L;
+		if (!opt_row_ok || memcmp (&opt_row, &P, offsetof (prow, half)) || opt_row.half != big) { opt_row = P; opt_row.half = big; opt_row_ok = 1; fx_apply (); }
+		opt_pending = 0; return; } }
 	const long px = (long) FW * FH; char key[400]; opt_keyof (key, sizeof key, opt_rate);
 	if (!strcmp (key, opt_key_seen) && px <= opt_px_seen && !(opt_pending && opt_quiet)) return;
 	snprintf (opt_key_seen, sizeof opt_key_seen, "%s", key); snprintf (opt_key, sizeof opt_key, "%s", key); opt_px_seen = px;

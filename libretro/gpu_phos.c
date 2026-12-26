@@ -37,6 +37,11 @@ static GLuint ph_F[2], ph_G1[2], ph_G2[2];   /* (ph_P: gpu_gl.c) */
  * (ph_ex_mode: Smooth motion is drawing in-betweens; set by libretro_vx.c each refresh, taken here) */
 static int ph_ex_mode, ph_ex_n, ph_rlm; static GLuint ph_E;
 static int ph_model (void) { static int rm = -2; if (rm == -2) { const char *z = getenv ("VX_RELIT"); rm = z ? atoi (z) : 1; } return rm; }   /* (the afterglow fitted to the owner's photos, 2026-11-27; VX_RELIT=0: the model before - a test) */
+static int ph_hd, ph_hw, ph_hh;   /* (the glass's glow's image: 1 / ph_hd of the light's - ph_halo_div) */
+/* (the empty border round a piece's square, and how far its light is drawn: on a Raspberry Pi's GPU no border and 3 sigma + 0.5 px (the
+ *  glass's glow: 3 sigma - 0 from there on beside a line) for 1 px and 3.5 sigma + 1 px - on a small screen, the lines' sigma ~0.5 px, most
+ *  of what was drawn was that border. VX_PREACH=k,px,border: tests) */
+static float ph_rk = 3.5f, ph_rc = 1.0f, ph_mg = 1.0f, ph_hrc = 1.0f; static char ph_mgs[64] = "#define MG 1.0\n";
 static GLuint ph_beam, ph_sat, ph_L, ph_H; static float *ph_hbuf; static size_t ph_hbufn;   /* (the beam on the phosphor: the light image, the glass's glow) */
 static GLuint ph_beamc; static float *ph_cbuf; static size_t ph_cbufn; static int ph_chain = -1;   /* (the pieces as chains: PH_FS_CH) */
 static int ph_pw, ph_ph, ph_fw, ph_fh; static float ph_ps_made = -1; static int ph_lh_made = -1, ph_hdr_made = -1;
@@ -102,7 +107,7 @@ static const char *PH_VS_CAP =                  /* (a piece: its box, in picture
 	"uniform vec2 sz;\n"
 	"flat out vec4 vab, vc0, vc1, vrc; flat out float vk, vx, va;\n"
 	"void main() { int k = gl_VertexID; vec2 q = vec2((k == 1 || k == 2 || k == 4) ? 1.0 : 0.0, (k == 2 || k == 4 || k == 5) ? 1.0 : 0.0);\n"
-	"  vec2 lo = min(box.xy, box.zw) - vec2(rc.x + 1.0), hi = max(box.xy, box.zw) + vec2(rc.x + 1.0);\n"
+	"  vec2 lo = min(box.xy, box.zw) - vec2(rc.x + MG), hi = max(box.xy, box.zw) + vec2(rc.x + MG);\n"
 	"  vec2 p = mix(lo, hi, q); vab = ab; vc0 = c0; vc1 = c1; vrc = rc; vk = kx.x; vx = kx.y; va = kx.z;\n"
 	"  gl_Position = vec4(p / sz * 2.0 - 1.0, 0.0, 1.0); }\n";
 static const char *PH_FS_CAP =                  /* (splat_band: the spot's Gaussian round the segment, the joints' cuts) */
@@ -145,7 +150,7 @@ static const char *PH_VS_CH =
 	"uniform vec2 sz;\n"
 	"flat out vec4 v0, v1, v2, v3, v4, v5;\n"
 	"void main() { int k = gl_VertexID; vec2 q = vec2((k == 1 || k == 2 || k == 4) ? 1.0 : 0.0, (k == 2 || k == 4 || k == 5) ? 1.0 : 0.0);\n"
-	"  vec2 lo = min(min(min(c0.xy, c0.zw), min(c1.xy, c1.zw)), c2.xy) - vec2(c5.x + 1.0), hi = max(max(max(c0.xy, c0.zw), max(c1.xy, c1.zw)), c2.xy) + vec2(c5.x + 1.0);\n"
+	"  vec2 lo = min(min(min(c0.xy, c0.zw), min(c1.xy, c1.zw)), c2.xy) - vec2(c5.x + MG), hi = max(max(max(c0.xy, c0.zw), max(c1.xy, c1.zw)), c2.xy) + vec2(c5.x + MG);\n"
 	"  vec2 p = mix(lo, hi, q); v0 = c0; v1 = c1; v2 = c2; v3 = c3; v4 = c4; v5 = c5;\n"
 	"  gl_Position = vec4(p / sz * 2.0 - 1.0, 0.0, 1.0); }\n";
 static const char *PH_FS_CH =
@@ -153,7 +158,7 @@ static const char *PH_FS_CH =
 	"float Phi(float x) { float z = abs(x) * 0.70710678, t = 1.0 / (1.0 + 0.3275911 * z);\n"
 	"  float e = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-z * z);\n"
 	"  return 0.5 + 0.5 * (x < 0.0 ? -e : e); }\n"
-	"void main() { vec2 p = gl_FragCoord.xy; float sg = v2.w, R = v5.x; int n = int(v2.z); vec2 e2 = vec2(R + 1.0);\n"
+	"void main() { vec2 p = gl_FragCoord.xy; float sg = v2.w, R = v5.x; int n = int(v2.z); vec2 e2 = vec2(R + MG);\n"
 	"  vec2 P[5] = vec2[5](v0.xy, v0.zw, v1.xy, v1.zw, v2.xy); float s = 0.0, sa = 0.0; bool hit = false;\n"
 	"  for (int i = 0; i < 4; i++) { if (i >= n) break;\n"
 	"    vec2 a = P[i], b = P[i + 1];\n"
@@ -182,6 +187,9 @@ static const char *PH_FS_SAT =
 	 *  line's own light; tq.x the light of a bright line (a slow $7F line: the colour as before from there up), tq.w the
 	 *  faintest measured ($40, fast: 0.058 of it) - tdim there. tm 2 (the one in use): the bright lines' skirts in the glow's
 	 *  tint as before, fading as the line gets fainter; tm 1: the skirt always the core's colour; tm 3: e as grey (a test)) */
+	"  if (tm == 4 && ll <= 0.0) { fragc = vec4(pow(k * l, vec3(1.0 / 2.2)) * thalo, 0.0); return; }\n"   /* (the glass's glow alone, most of a
+	                                              picture: no line's own light here - r and rid below 0, the halo's colour, whatever the
+	                                              reads round the pixel give; 2026-12-26, the Raspberry Pi 5) */
 	"  if (tm != 0) { ivec2 ip = ivec2(gl_FragCoord.xy); float e = 0.0;\n"   /* (the line's own light: the most within +-4 px across - a skirt has its core's) */
 	"    for (int i = -4; i <= 4; i += 2) { e = max(e, dot(texelFetch(lt, ip + ivec2(i, 0), 0).rgb, vec3(1.0 / 3.0))); e = max(e, dot(texelFetch(lt, ip + ivec2(0, i), 0).rgb, vec3(1.0 / 3.0))); }\n"
 	"    if (tm == 3) { fragc = vec4(vec3(pow(clamp(e * tq.x, 0.0, 1.0), 1.0 / 2.2)), age); return; }\n"
@@ -348,8 +356,8 @@ static GLuint ph_progx (const char *vsrc, const char *pre, const char *fsrc)   /
 {
 	const char *hdr = gpu_es ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n" : "#version 330 core\n";   /* (sampler2D highp: lowp by
 	                                              default in ES - Apple's GPUs then read the glow's faint half-floats in coarse steps, banded) */
-	const char *vs[2] = { hdr, vsrc }, *fs[4] = { hdr, g_bl, pre ? pre : "", fsrc };
-	GLuint v = gpu_shader (GL_VERTEX_SHADER, vs, 2), f = gpu_shader (GL_FRAGMENT_SHADER, fs, 4);
+	const char *vs[3] = { hdr, ph_mgs, vsrc }, *fs[4] = { hdr, g_bl, pre ? pre : "", fsrc };
+	GLuint v = gpu_shader (GL_VERTEX_SHADER, vs, 3), f = gpu_shader (GL_FRAGMENT_SHADER, fs, 4);
 	if (!v || !f) return 0;
 	GLuint p = glCreateProgram_ (); glAttachShader_ (p, v); glAttachShader_ (p, f); glLinkProgram_ (p);
 	glDeleteShader_ (v); glDeleteShader_ (f);
@@ -375,6 +383,7 @@ static void ph_bind (GLuint prog, const char *name, int unit, GLuint tex);
 static int ph_gw, ph_gh; static GLuint ph_S, ph_B[2], ph_ovm, ph_ova;
 #include "gpu_ovfx.c"
 /* (gpu_reset's end: the functions, the programs) */
+static int ph_v3d (void);
 static void ph_reset (void)
 {
 	int ok = 1; ph_updf = ph_compf = 0; ph_fltry = 0; memset (ph_uc, 0, sizeof ph_uc); ph_ok = 0; ph_w = ph_h = 0; ph_ovgen = -1; ph_made = 0; memset (ph_F, 0, sizeof ph_F); memset (ph_G1, 0, sizeof ph_G1); memset (ph_G2, 0, sizeof ph_G2); memset (ph_B, 0, sizeof ph_B); ph_S = ph_P = 0; ph_L = ph_H = ph_E = 0;   /* (a new context: the old names mean nothing in it) */
@@ -385,7 +394,9 @@ static void ph_reset (void)
 	GLLOAD (glClear); GLLOAD (glUniform1fv); GLLOAD (glUniform2fv); GLLOAD (glUniform4fv); GLLOAD (glReadPixels); GLLOAD (glDeleteFramebuffers); GLLOAD (glFinish);
 	glInvalidateFramebuffer_ = (pf_glInvalidateFramebuffer) hwr.get_proc_address ("glInvalidateFramebuffer");   /* (optional: GL 4.3 / ES 3) */
 	if (!ok) { fprintf (stderr, "[vectrex_emu] GPU: no instancing / framebuffers - the light on the CPU\n"); return; }
-	ph_cap = ph_prog (PH_VS_CAP, PH_FS_CAP); ph_beam = ph_prog (PH_VS_CAP, PH_FS_BEAM); ph_beamc = ph_prog (PH_VS_CH, PH_FS_CH); ph_sat = ph_prog (GPU_VS, PH_FS_SAT); ph_upd = ph_progx (GPU_VS, PH_FL_OFF, PH_FS_UPD); ph_down = ph_prog (GPU_VS, PH_FS_DOWN);
+	{ const char *z = getenv ("VX_PREACH"); if (ph_v3d ()) { ph_rk = 3.0f; ph_rc = 0.5f; ph_mg = 0.0f; ph_hrc = 0.0f; }
+	  if (z && sscanf (z, "%f,%f,%f", &ph_rk, &ph_rc, &ph_mg) == 3) ph_hrc = ph_mg; snprintf (ph_mgs, sizeof ph_mgs, "#define MG %.3f\n", ph_mg); }
+	ph_cap = ph_progx (PH_VS_CAP, ph_mgs, PH_FS_CAP); ph_beam = ph_progx (PH_VS_CAP, ph_mgs, PH_FS_BEAM); ph_beamc = ph_progx (PH_VS_CH, ph_mgs, PH_FS_CH); ph_sat = ph_prog (GPU_VS, PH_FS_SAT); ph_upd = ph_progx (GPU_VS, PH_FL_OFF, PH_FS_UPD); ph_down = ph_prog (GPU_VS, PH_FS_DOWN);
 	ph_blur = ph_prog (GPU_VS, PH_FS_BLUR); ph_down2 = ph_prog (GPU_VS, PH_FS_DOWN2); ph_blurl = ph_prog (GPU_VS, PH_FS_BLURL); ph_out = ph_prog (GPU_VS, PH_FS_OUT); ph_comp = ph_progx (GPU_VS, PH_FL_OFF, PH_FS_COMP); ph_ui = ph_prog (GPU_VS, PH_FS_UI); ph_uit = 0; ph_uigen = -1;
 	if (!ph_cap || !ph_upd || !ph_down || !ph_blur || !ph_out || !ph_comp) return;
 	glGenBuffers_ (1, &ph_vbo); glGenVertexArrays_ (1, &ph_vao); glGenFramebuffers_ (1, &ph_fbo);
@@ -466,6 +477,12 @@ static void ph_bind (GLuint prog, const char *name, int unit, GLuint tex)
 #define PU1F(p, n, v) glUniform1f_ (ph_ul (p, n), (v))
 #define PU1I(p, n, v) glUniform1i_ (ph_ul (p, n), (v))
 /* (the images at the picture's size: new, dark) */
+/* (a Raspberry Pi's GPU: V3D, VideoCore) */
+static int ph_v3d (void)
+{
+	const char *(GLAPIENTRY *gs) (GLenum) = (const char *(GLAPIENTRY *) (GLenum)) hwr.get_proc_address ("glGetString");
+	const char *r = gs ? gs (0x1F01) : NULL; return r && (strstr (r, "V3D") || strstr (r, "VideoCore"));
+}
 static void ph_size (void)
 {
 	ph_fb_flush ();
@@ -484,7 +501,14 @@ static void ph_size (void)
 		ph_G2[k] = ph_tex (ph_pw, ph_ph, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR, NULL);
 		ph_B[k] = ph_tex (ph_gw, ph_gh, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR, NULL); }
 	ph_S = ph_tex (FW, FH, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, NULL);
-	if (ph_beam && ph_sat) { ph_L = ph_tex (ph_fw, ph_fh, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, NULL); ph_H = ph_tex (ph_gw, ph_gh, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR, NULL); }
+	/* (the glass's glow: its image the glow's size - on a Raspberry Pi (VideoCore) as small as its smoothness allows, its sigma there
+	 *  still 0.9 px: at most 3 of 255 steps from the picture before, and 25 ms for 43 a picture at 768 x 981 on a Pi 5 - it was drawn
+	 *  9 pictures of it over each other a refresh. 2026-12-26. VX_HALODIV: a fixed one - tests) */
+	{ static int hd = -1; if (hd < 0) { const char *z = getenv ("VX_HALODIV"); hd = z ? atoi (z) : 0; }
+	  ph_hd = gd;
+	  if (hd > 0) ph_hd = hd; else if (ph_v3d ()) { const int m = (int) (BT_HALO_S * (134.0 * FH / SHEET_H) / 0.9); if (m > ph_hd) ph_hd = m > 16 ? 16 : m; }
+	  ph_hw = FW / ph_hd; ph_hh = FH / ph_hd; if (ph_hw < 2) ph_hw = 2; if (ph_hh < 2) ph_hh = 2; }
+	if (ph_beam && ph_sat) { ph_L = ph_tex (ph_fw, ph_fh, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, NULL); ph_H = ph_tex (ph_hw, ph_hh, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR, NULL); }
 	ph_P = (vx_hdr_peak > 1.0f || vx_hdr_lift > 1.5f) ? ph_tex (FW, FH, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR, NULL)   /* (HDR: room above white) */
 	                          : ph_tex (FW, FH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, NULL); ph_hdr_made = vx_hdr_peak > 1.0f || vx_hdr_lift > 1.5f;
 	ph_made = 1; ph_w = FW; ph_h = FH;
@@ -544,7 +568,7 @@ static int ph_chains (const float *in, int n, float *out, double *sq)
 	int m = 0;
 	for (int k = 0; k < n; ) {
 		const float *o = in + (size_t) k * 24; float *c = out + (size_t) m++ * 24;
-		const float R = o[16], sg = o[20], e2 = 2 * (R + 1.0f);
+		const float R = o[16], sg = o[20], e2 = 2 * (R + ph_mg);
 		/* (grey - r = g = b, every piece but the 3D Imager's colours: its light W, the channels 1 - may join others grey; else alone, the
 		 *  channels as shares of its brightest) */
 		const int grey = o[17] == o[18] && o[18] == o[19]; const float W = grey ? o[17] : CMX (o[17], CMX (o[18], o[19]));
@@ -589,6 +613,33 @@ static void ph_pieces (GLuint prog, const float *b, int n, float w, float h, int
 	glBindBuffer_ (GL_ARRAY_BUFFER, 0);
 	if (ph_stat && ch) { ph_cst[slot] += m; ph_cst[slot + 1] += sq / (w * h); }
 }
+/* (a small screen, 2026-12-26: the light's pieces that follow each other within a pixel or so - Vectrexians' round shapes, ~14000 pieces
+ *  a picture, most of them a fraction of a pixel long at 480 x 613 - as one piece with their light together, from the first's start to
+ *  the last's end. Only pieces of the same spot, in grey, moving, and only while every point between them stays within ph_mdev px of
+ *  the one piece, their light's middle within that of its middle, and it is at most ph_mlen px long: less than such a screen can show. b: 24 floats each, in place; returns how many.
+ *  A Raspberry Pi's GPU only; VX_MERGE=0: none, =px,px: the two limits - tests) */
+static float ph_mlen = -1, ph_mdev = 0.1f;
+static int ph_merge (float *b, int n)
+{
+	int m = 0;
+	for (int k = 0; k < n; ) {
+		const float *f = b + (size_t) k * 24; float o[24]; memcpy (o, f, sizeof o); int j = 1;
+		if (o[17] == o[18] && o[18] == o[19] && (o[0] != o[2] || o[1] != o[3])) {
+			float w = o[17], wa = o[17] * o[22], px[16], py[16], cx = w * 0.5f * (o[2] - o[0]), cy = w * 0.5f * (o[3] - o[1]); px[0] = o[2]; py[0] = o[3];
+			while (j < 16 && k + j < n) { const float *q = f + (size_t) j * 24;
+				if (q[0] != px[j - 1] || q[1] != py[j - 1] || q[16] != o[16] || q[20] != o[20] || q[17] != q[18] || q[18] != q[19] || (q[0] == q[2] && q[1] == q[3])) break;
+				const float dx = q[2] - o[0], dy = q[3] - o[1], L2 = dx * dx + dy * dy; if (L2 > ph_mlen * ph_mlen || L2 < 1e-6f) break;
+				int ok = 1; for (int i = 0; i < j && ok; i++) { const float ex = px[i] - o[0], ey = py[i] - o[1]; float t = (ex * dx + ey * dy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+					const float gx = ex - t * dx, gy = ey - t * dy; ok = gx * gx + gy * gy <= ph_mdev * ph_mdev; }
+				if (!ok) break;
+				const float nw = w + q[17], nx = cx + q[17] * (0.5f * (q[0] + q[2]) - o[0]), ny = cy + q[17] * (0.5f * (q[1] + q[3]) - o[1]);
+				const float mx = nx - 0.5f * dx * nw, my = ny - 0.5f * dy * nw; if (mx * mx + my * my > ph_mdev * ph_mdev * nw * nw) break;
+				cx = nx; cy = ny; px[j] = q[2]; py[j] = q[3]; w += q[17]; wa += q[17] * q[22]; j++; }
+			if (j > 1) { o[2] = px[j - 1]; o[3] = py[j - 1]; o[17] = o[18] = o[19] = w; o[22] = w > 0 ? wa / w : o[22];
+				o[4] = o[0]; o[5] = o[1]; o[6] = o[2]; o[7] = o[3]; } }
+		memcpy (b + (size_t) m++ * 24, o, sizeof o); k += j; }
+	return m;
+}
 static int ph_frame (int npl, double dt, int glow, int after, int shot)
 {
 	const int beam = bt_gpu && ph_beam && ph_sat; if (beam) glow = 0;   /* (the beam on the phosphor: the glass's glow is in the light itself) */
@@ -609,11 +660,15 @@ static int ph_frame (int npl, double dt, int glow, int after, int shot)
 		o[12] = q->n1x; o[13] = q->n1y; o[14] = q->c1 + q->n1x * ox; o[15] = (q->cut & 2) ? 1.0f : 0.0f;
 		o[16] = q->R; o[17] = q->r; o[18] = q->g; o[19] = q->b; o[20] = q->k2; o[21] = q->hx; o[22] = beam ? q->ag : 0; o[23] = 0;
 		if (beam) { if (ls != 1.0f) { for (int i = 0; i < 8; i++) o[i] *= ls; float sw = q->k2 * ls; if (sw < 0.5f) { const float f = (sw / 0.5f) * (sw / 0.5f); o[17] *= f; o[18] *= f; o[19] *= f; sw = 0.5f; }
-			o[20] = sw; o[16] = 3.5f * sw + 1.0f; } o[21] = 0; continue; }
+			o[20] = sw; } o[16] = ph_rk * o[20] + ph_rc; o[21] = 0; continue; }
 		if (ls != 1.0f) { for (int i = 0; i < 8; i++) o[i] *= ls; o[10] *= ls; o[14] *= ls;
 			float sw = sqrtf (0.5f / q->k2) * ls; if (sw < 0.5f) { o[17] *= sw / 0.5f; o[18] *= sw / 0.5f; o[19] *= sw / 0.5f; o[21] *= sw / 0.5f; sw = 0.5f; }
 			o[16] = sw * 3.0f; o[20] = 0.5f / (sw * sw); } }
 	glDisable_ (GL_DEPTH_TEST); glDisable_ (GL_SCISSOR_TEST); glDisable_ (GL_CULL_FACE); glDisable_ (GL_STENCIL_TEST);
+	/* (a small screen's: the pieces joined - each pass's own) */
+	int pn[2] = { npl, ex_n };
+	if (ph_mlen < 0) { ph_mlen = ph_v3d () ? 1.0f : 0.0f; const char *z = getenv ("VX_MERGE"); if (z) { ph_mlen = 0; sscanf (z, "%f,%f", &ph_mlen, &ph_mdev); } }
+	if (beam && ph_mlen > 0) { pn[0] = ph_merge (ph_buf, npl); if (ex_n) pn[1] = ph_merge (ph_buf + (size_t) npl * 24, ex_n); }
 	/* the fresh light */
 	if (beam && !ph_L) { ph_made = 0; ph_size (); if (!ph_ok) return 0; }
 	const GLuint capp = beam ? ph_beam : ph_cap;
@@ -622,15 +677,15 @@ static int ph_frame (int npl, double dt, int glow, int after, int shot)
 	ph_target (beam ? ph_L : dstF, 0, 0, ph_fw, ph_fh); glClearColor_ (0, 0, 0, 0); glClear_ (GL_COLOR_BUFFER_BIT);
 	if (pc) {
 		glEnable_ (GL_BLEND); glBlendFunc_ (GL_ONE, GL_ONE);
-		ph_pieces (capp, ph_buf + (size_t) p0 * 24, pc, (float) ph_fw, (float) ph_fh, 0, NULL, pass ? 6 : 0);
-		if (ph_stat) ph_stat_add (ph_buf + (size_t) p0 * 24, pc, pass ? 6 : 0, (float) ph_fw * ph_fh);
+		ph_pieces (capp, ph_buf + (size_t) p0 * 24, pn[pass], (float) ph_fw, (float) ph_fh, 0, NULL, pass ? 6 : 0);
+		if (ph_stat) ph_stat_add (ph_buf + (size_t) p0 * 24, pn[pass], pass ? 6 : 0, (float) ph_fw * ph_fh);
 		glDisable_ (GL_BLEND);
 	}
 	if (!pass) PHQ (1);
 	if (beam) {
 		/* the glass's glow: every piece once more, wide and faint (BT_HALO_F of its light, sigma BT_HALO_S units) - into an image the
 		 * glow's size (so smooth a light needs no more; at the picture's size it was most of the lines' cost), read into the light below */
-		const float hx = (float) ph_gw / FW, hy = (float) ph_gh / FH, hm = 0.5f * (hx + hy), hf = (float) (BT_HALO_F / (1.0 - BT_HALO_F));
+		const float hx = (float) ph_hw / FW, hy = (float) ph_hh / FH, hm = 0.5f * (hx + hy), hf = (float) (BT_HALO_F / (1.0 - BT_HALO_F));
 		/* (Bright widens the spot, its peak kept (build_lines): the piece's light x BL_WIDTH^2 - the glass's glow is the light of the spot as
 		 *  measured, as the PC's (vecrender.py _build_np: the glow's piece from the light before the widening). It came 1.7 x the PC's) */
 		const double bw = look_width (); const float bwk = vx_bright > 0.0f ? (float) (1.0 / (bw * bw)) : 1.0f;
@@ -644,22 +699,22 @@ static int ph_frame (int npl, double dt, int glow, int after, int shot)
 			if (q) { dx = q->bx - q->ax; dy = q->by - q->ay; len = sqrtf (dx * dx + dy * dy); if (len > 1e-3f) { dx /= len; dy /= len; }
 				f = (q->k2 / q->hx) * (q->k2 / q->hx) * hf * bwk;
 				join = mh && q->to == mt && q->hx == ms && fabsf (q->ax - mb[0]) < 0.75f && fabsf (q->ay - mb[1]) < 0.75f && ml + len < 0.4f * ms
-				       && ((len <= 1e-3f && ml <= 1e-3f) || (len > 1e-3f && ml > 1e-3f && dx * md[0] + dy * md[1] > 0.995f)); }   /* (a spot's glow fades out from it, a line's is a Gaussian: spots with spots, moving pieces with moving ones) */
+				       && ((len <= 1e-3f && ml <= 1e-3f) || (len > 1e-3f && ml > 1e-3f && (ph_mlen > 0 || dx * md[0] + dy * md[1] > 0.995f))); }   /* (a spot's glow fades out from it, a line's is a Gaussian: spots with spots, moving pieces with moving ones) */
 			if (join) { if (len > 1e-3f) { if (ml <= 1e-3f) { md[0] = dx; md[1] = dy; } mb[0] = q->bx; mb[1] = q->by; ml += len; }
 				mc[0] += q->r * f; mc[1] += q->g * f; mc[2] += q->b * f; continue; }
 			if (mh) { float *o = ph_hbuf + (size_t) nh_++ * 24; const float ox = (float) (mt * EW);
 				float sh = ms * hm; const float c = sh < 0.5f ? (sh / 0.5f) * (sh / 0.5f) : 1.0f; if (sh < 0.5f) sh = 0.5f;
 				o[0] = o[4] = (ma[0] + ox) * hx; o[1] = o[5] = ma[1] * hy; o[2] = o[6] = (mb[0] + ox) * hx; o[3] = o[7] = mb[1] * hy;
 				for (int i = 8; i < 16; i++) o[i] = 0;
-				o[16] = 3.5f * sh + 1.0f; o[17] = mc[0] * c; o[18] = mc[1] * c; o[19] = mc[2] * c; o[20] = sh; o[21] = o[22] = o[23] = 0; mh = 0; }
+				o[16] = ph_rk * sh + ph_hrc; o[17] = mc[0] * c; o[18] = mc[1] * c; o[19] = mc[2] * c; o[20] = sh; o[21] = o[22] = o[23] = 0; mh = 0; }
 			if (q) { mh = 1; mt = q->to; ms = q->hx; ma[0] = q->ax; ma[1] = q->ay; mb[0] = q->bx; mb[1] = q->by; ml = len; md[0] = dx; md[1] = dy;
 				mc[0] = q->r * f; mc[1] = q->g * f; mc[2] = q->b * f; } }
-		if (ph_stat) ph_stat_add (ph_hbuf, nh_, pass ? 9 : 3, (float) ph_gw * ph_gh);
-		ph_target (ph_H, 0, 0, ph_gw, ph_gh); glClearColor_ (0, 0, 0, 0); glClear_ (GL_COLOR_BUFFER_BIT);
+		if (ph_stat) ph_stat_add (ph_hbuf, nh_, pass ? 9 : 3, (float) ph_hw * ph_hh);
+		ph_target (ph_H, 0, 0, ph_hw, ph_hh); glClearColor_ (0, 0, 0, 0); glClear_ (GL_COLOR_BUFFER_BIT);
 		if (nh_) {
 			glEnable_ (GL_BLEND); glBlendFunc_ (GL_ONE, GL_ONE);
 			static float hs[2] = { BT_HALO_A, BT_HALO_N }; static int rd; if (!rd) { rd = 1; const char *z = getenv ("VX_HALOSHAPE"); if (z) sscanf (z, "%f,%f", &hs[0], &hs[1]); }
-			ph_pieces (ph_beam, ph_hbuf, nh_, (float) ph_gw, (float) ph_gh, 1, hs, pass ? 9 : 3);
+			ph_pieces (ph_beam, ph_hbuf, nh_, (float) ph_hw, (float) ph_hh, 1, hs, pass ? 9 : 3);
 			glDisable_ (GL_BLEND); }
 		if (!pass) PHQ (2);
 		/* the light as the screen's values: the exposure, the tube's white (BT_TINT, moved with the White balance) */
@@ -783,7 +838,7 @@ static int ph_frame (int npl, double dt, int glow, int after, int shot)
 done:
 	PHQ (6); if (ph_prof == 2 && ph_qc) ph_tqp = 1;
 	if (ph_stat && ++ph_sn % 300 == 0) { const double k = 1.0 / 300; fprintf (stderr, "phstat %dx%d (light %dx%d, glass glow %dx%d): pieces %.0f, quads %.3f pictures, lit %.3f | glass glow pieces %.0f, quads %.3f, lit %.3f | afterglow pieces %.0f, quads %.3f, lit %.3f | its glass glow %.0f, %.3f, %.3f\n",
-		FW, FH, ph_fw, ph_fh, ph_gw, ph_gh, ph_st[0] * k, ph_st[1] * k, ph_st[2] * k, ph_st[3] * k, ph_st[4] * k, ph_st[5] * k, ph_st[6] * k, ph_st[7] * k, ph_st[8] * k, ph_st[9] * k, ph_st[10] * k, ph_st[11] * k);
+		FW, FH, ph_fw, ph_fh, ph_hw, ph_hh, ph_st[0] * k, ph_st[1] * k, ph_st[2] * k, ph_st[3] * k, ph_st[4] * k, ph_st[5] * k, ph_st[6] * k, ph_st[7] * k, ph_st[8] * k, ph_st[9] * k, ph_st[10] * k, ph_st[11] * k);
 		if (ph_cst[0] + ph_cst[3] > 0) fprintf (stderr, "phstat chains: light %.0f, their squares %.3f pictures | glass glow %.0f, %.3f | afterglow %.0f, %.3f | its glass glow %.0f, %.3f\n", ph_cst[0] * k, ph_cst[1] * k, ph_cst[3] * k, ph_cst[4] * k, ph_cst[6] * k, ph_cst[7] * k, ph_cst[9] * k, ph_cst[10] * k);
 		memset (ph_st, 0, sizeof ph_st); memset (ph_cst, 0, sizeof ph_cst); }
 	PHT (3);

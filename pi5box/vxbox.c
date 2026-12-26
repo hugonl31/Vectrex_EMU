@@ -317,9 +317,11 @@ int main (int argc, char **argv)
 	p_retro_get_system_av_info (&av); if (!hw_on) { say ("the core draws without the GPU: not here"); return 1; }
 	core_fb ((int) av.geometry.max_width, (int) av.geometry.max_height); hw.context_reset (); audio_open (); sd ("READY=1");
 	say ("ready after %.2f s: %u x %u, %.1f Hz", now () - t_start, av.geometry.base_width, av.geometry.base_height, av.timing.fps);
-	const long nmax = getenv ("VXBOX_FRAMES") ? atol (getenv ("VXBOX_FRAMES")) : 0; const char *shot = getenv ("VXBOX_SHOT"); long n = 0, runs = 0, late = 0, sn = 0; double acc = 0, last = 0, stat = now (), beat = 0, run_t = 0, run_max = 0; const double t_loop = now ();
+	const long nmax = getenv ("VXBOX_FRAMES") ? atol (getenv ("VXBOX_FRAMES")) : 0; const char *shot = getenv ("VXBOX_SHOT"); const int pads = getenv ("VXBOX_PADS") != NULL; long n = 0, runs = 0, late = 0, sn = 0; double acc = 0, last = 0, stat = now (), beat = 0, run_t = 0, run_max = 0; const double t_loop = now ();
 	while (!quit) {
-		events (); const double t = now (), fps = av.timing.fps > 0 ? av.timing.fps : 60; double dt = last ? t - last : 1 / fps; last = t; if (dt > 1.5 / hz && n > 60) late++; if (dt > 0.1) dt = 0.1;
+		events (); if (pads) for (unsigned u = 0; u < 2; u++) { static int was[2]; const int m = (uint16_t) input_state (u, RETRO_DEVICE_JOYPAD, 0, 256), x = input_state (u, RETRO_DEVICE_ANALOG, 0, 0), y = input_state (u, RETRO_DEVICE_ANALOG, 0, 1), k = m | (x > 9000) << 16 | (x < -9000) << 17 | (y < -9000) << 18 | (y > 9000) << 19;
+			if (k != was[u]) { static const char *const N[20] = { "B", "Y", "SELECT", "START", "up", "down", "left", "right", "A", "X", "L", "R", "L2", "R2", "L3", "R3", "stick-right", "stick-left", "stick-up", "stick-down" }; char l[200] = ""; was[u] = k; for (int i = 0; i < 20; i++) if (k >> i & 1) { strcat (l, " "); strcat (l, N[i]); } say ("player %u:%s", u + 1, l[0] ? l : " -"); } }
+		const double t = now (), fps = av.timing.fps > 0 ? av.timing.fps : 60; double dt = last ? t - last : 1 / fps; last = t; if (dt > 1.5 / hz && n > 60) late++; if (dt > 0.1) dt = 0.1;
 		/* (the screen within 2 % of the emulator's rate: one run a refresh, the sound's rate follows - else by the clock) */
 		int k = 1; if (fabs (hz / fps - 1) > 0.02 || !vs) { acc += dt * fps; k = (int) acc; acc -= k; } else { acc += dt * fps - 1; if (acc > 1.5) { k = 2; acc -= 1; } else if (acc < -1.5) acc = 0; }   /* (a refresh missed: the game catches up) */
 		if (k > 4) k = 4;

@@ -42,6 +42,7 @@ setup() {
 	mkdir -p "$R/opt/vectrex/system/vectrex_emu" "$R/games/roms" "$R/saves"; : > "$R/games/roms/Mine Storm.bin"; in_root chown vectrex:vectrex /saves   # (under the mounts: a damaged games or saves part - the box still starts, Mine Storm built in)
 	install -m 755 "$F/vxbox" "$F/vectrex_emu_libretro.so" "$R/opt/vectrex/"; cp -a "$F/system/." "$R/opt/vectrex/system/vectrex_emu/"; rm -rf "$R/opt/vectrex/system/vectrex_emu/overlays" "$R/opt/vectrex/system/vectrex_emu/uvmc2"
 	for t in settings_epoch power_off; do ln -sfn /saves/vectrex_emu_$t.txt "$R/opt/vectrex/system/vectrex_emu_$t.txt"; done   # (the core's notes beside its system folder: kept)
+	install -m 644 "$F/gamecontrollerdb.txt" "$F/gamecontrollerdb-licences.txt" "$R/opt/vectrex/system/"
 	ln -s /games/overlays "$R/opt/vectrex/system/vectrex_emu/overlays"; ln -s /saves/uvmc2 "$R/opt/vectrex/system/vectrex_emu/uvmc2"; chown -R 0:0 "$R/opt/vectrex"; in_root chown -R vectrex:vectrex /opt/vectrex/system
 	install -m 755 "$F/vxgrow" "$R/opt/vectrex/vxgrow"; install -m 644 "$F/vxbox.service" "$F/vxgrow.service" "$R/etc/systemd/system/"; in_root systemctl enable vxbox.service vxgrow.service >/dev/null 2>&1; in_root systemctl set-default multi-user.target >/dev/null 2>&1
 	install -m 755 "$F/vxoverlay" "$R/etc/initramfs-tools/scripts/init-bottom/vxoverlay"; grep -qx overlay "$R/etc/initramfs-tools/modules" || echo overlay >> "$R/etc/initramfs-tools/modules"

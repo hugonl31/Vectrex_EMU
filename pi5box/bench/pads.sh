@@ -1,0 +1,4 @@
+cd ~; gcc -O1 -w -o vp vp.c || exit 1; sudo modprobe uinput; sudo sh -c 'cat edid/s800.bin > $(ls -d /sys/kernel/debug/dri/*/HDMI-A-1 | head -1)/edid_override; echo on > /sys/class/drm/card1-HDMI-A-1/status'; sleep 0.4; : > /tmp/e.txt; cp gamecontrollerdb.txt vxsys/
+VXBOX_PADS=1 SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=dummy VXBOX_FRAMES=1500 timeout 40 ~/vx209/libretro/vxbox ~/vx209/libretro/c8.so ~/vxsys /tmp/es /tmp/e.txt "$HOME/vx209/roms/Mine Storm.bin" > /tmp/pads.log 2>&1 &
+sleep 2; for d in "$@"; do sudo ./vp $d; done; wait; grep -vE "pictures/s|Picture|settings|GPU|cycles|overlay /" /tmp/pads.log | cut -c1-120 | paste -sd'|' | sed 's/|player 1: -//g; s/|controller/\ncontroller/g; s/|joystick/\njoystick/g'
+sudo sh -c 'printf reset > $(ls -d /sys/kernel/debug/dri/*/HDMI-A-1 | head -1)/edid_override; echo detect > /sys/class/drm/card1-HDMI-A-1/status'

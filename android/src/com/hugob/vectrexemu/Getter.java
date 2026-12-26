@@ -713,14 +713,31 @@ final class Base {
 		return !ver (m).equals (m.prefs.getString ("base.ver", ""));   /* (once a version: tried, it is not tried again until the next one) */
 	}
 	static String ver (Main m) { try { android.content.pm.PackageInfo pi = m.getPackageManager ().getPackageInfo (m.getPackageName (), 0); return pi.versionName + "/" + pi.lastUpdateTime; } catch (Exception e) { return "?"; } }
+	static void named (File d, String nm, List<File> out, int depth)
+	{
+		File[] fs = d.listFiles (); if (fs == null || depth > 4) return;
+		for (File f : fs) { if (f.isDirectory ()) named (f, nm, out, depth + 1); else if (f.getName ().equals (nm)) out.add (f); }
+	}
 	static void install (Main m)
 	{
-		int n = 0, bad = 0; StringBuilder rl = new StringBuilder ();
+		int n = 0, bad = 0, there = 0; StringBuilder rl = new StringBuilder (), sm = new StringBuilder (); final File roms = new File (m.ext (), "roms");
+		final String was = "\n" + m.prefs.getString ("base.sums", "");   /* (the included games as put there last: name, tab, SHA-1) */
 		try (ZipInputStream z = new ZipInputStream (new java.io.BufferedInputStream (m.getAssets ().open ("base.zip")))) { ZipEntry e; byte[] b = new byte[1 << 16];
-			while ((e = z.getNextEntry ()) != null) { if (e.isDirectory () || e.getName ().contains ("..")) continue; if (e.getName ().startsWith ("roms/")) rl.append (e.getName ().substring (5)).append ('\n'); File out = new File (m.ext (), e.getName ()); out.getParentFile ().mkdirs ();
+			while ((e = z.getNextEntry ()) != null) { if (e.isDirectory () || e.getName ().contains ("..")) continue; if (e.getName ().startsWith ("roms/")) rl.append (e.getName ().substring (5)).append ('\n'); File out = new File (m.ext (), e.getName ());
+				if (e.getName ().startsWith ("roms/")) {   /* (an included game the player moved into a folder of roms: stays there, the new one in its place - not a second time
+				                                            * in roms; another file of that name is the player's own: left alone; as the iOS app) */
+					java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream (); int r; while ((r = z.read (b)) > 0) bo.write (b, 0, r);
+					final byte[] d = bo.toByteArray (); final String nm = out.getName (), h = Getter.sha ("SHA-1", d, d.length); sm.append (nm).append ('\t').append (h).append ('\n'); boolean moved = false;
+					List<File> same = new ArrayList<> (); if (!out.exists ()) named (roms, nm, same, 0);
+					for (File f : same) try { byte[] o = java.nio.file.Files.readAllBytes (f.toPath ()); String oh = Getter.sha ("SHA-1", o, o.length);
+						if (oh.equals (h)) moved = true; else if (was.contains ("\n" + nm + "\t" + oh + "\n")) { java.nio.file.Files.write (f.toPath (), d); moved = true; n++; } } catch (Exception x) { Main.log ("base: " + f + " - " + x); }
+					if (moved) { there++; continue; }
+					out.getParentFile ().mkdirs (); try (OutputStream o = new FileOutputStream (out)) { o.write (d); n++; } catch (Exception x) { bad++; if (bad <= 3) Main.log ("base: " + e.getName () + " - " + x); }
+					continue; }
+				out.getParentFile ().mkdirs ();
 				try (OutputStream o = new FileOutputStream (out)) { int r; while ((r = z.read (b)) > 0) o.write (b, 0, r); n++; }
 				catch (Exception x) { bad++; if (bad <= 3) Main.log ("base: " + e.getName () + " - " + x); } } }   /* (one that cannot be written - left; the rest goes on) */
 		catch (Exception e) { Main.log ("base: " + e); }
-		m.prefs.edit ().putString ("base.ver", ver (m)).putString ("base.roms", rl.toString ()).apply ();   /* (base.roms: the games that come with the app - Getter.put) */ Main.log ("base: " + n + " files unpacked" + (bad > 0 ? ", " + bad + " could not be written" : ""));
+		m.prefs.edit ().putString ("base.ver", ver (m)).putString ("base.roms", rl.toString ()).putString ("base.sums", sm.toString ()).apply ();   /* (base.roms: the games that come with the app - Getter.put) */ Main.log ("base: " + n + " files unpacked" + (there > 0 ? ", " + there + " games where the player moved them" : "") + (bad > 0 ? ", " + bad + " could not be written" : ""));
 	}
 }

@@ -4,6 +4,14 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.0.9
+- Apps, games list: each folder you make in roms is a tab
+- Apps, games list: tab names are whole on narrow phones
+- Apps: 8BitDo FlipPad - the picture fits above it
+- Apps: Screen size - set it live, kept for each controller
+- iPhone, iPad: Even sound is off by default again
+- Online play: works with 2.0.8 too
+
 ## v2.0.8
 - Last Human (UVMC2): GAME OVER and the other texts are whole
 - Last Human v1.5.2: the level label is clear of the time bar

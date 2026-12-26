@@ -949,8 +949,11 @@ static UIImage *vxs_raspberry (UIColor *col, CGFloat h)
 	if (!_tabs.count || _chipw.count != _tabs.count) return; const UIEdgeInsets s = self.view.safeAreaInsets; const CGFloat room = self.view.bounds.size.width - s.left - s.right - 32;
 	CGFloat w[_tabs.count], sum = 6 * (CGFloat) (_tabs.count - 1); const NSUInteger n = _tabs.count;
 	for (NSUInteger i = 0; i < n; i++) { NSString *nm = [_tabs[i] hasPrefix:@"/"] ? [_tabs[i] substringFromIndex:1] : _tabs[i];
-		w[i] = fmin (200, ceil ([nm sizeWithAttributes:@{ NSFontAttributeName: VF (14, UIFontWeightSemibold) }].width) + 12); sum += w[i]; }
-	const CGFloat more = sum <= room ? floor ((room - sum) / n) : 10;   /* (they fit: the width shared out; else some air, and the row scrolls) */
+		w[i] = fmin (140, ceil ([nm sizeWithAttributes:@{ NSFontAttributeName: VF (14, UIFontWeightSemibold) }].width) + 10); sum += w[i]; }
+	CGFloat more = sum <= room ? floor ((room - sum) / n) : 12;   /* (they fit: the width shared out; else some air, and the row scrolls) */
+	if (sum > room) for (int k = 0; k < 14; k++) {   /* (the row's end cuts a tab in its middle: one sees there are more) */
+		const CGFloat m = 12 + (k & 1 ? -1 : 1) * ((k + 1) / 2); CGFloat x = 0; NSUInteger i = 0; while (i < n && x + w[i] + m <= room) { x += w[i] + m + 6; i++; }
+		const CGFloat in = i < n ? (room - x) / (w[i] + m) : 0; if (in > 0.3 && in < 0.75) { more = m; break; } }
 	for (NSUInteger i = 0; i < n; i++) if (fabs (_chipw[i].constant - (w[i] + more)) > 0.5) _chipw[i].constant = w[i] + more;
 }
 - (void) reload { [_cv.collectionViewLayout invalidateLayout]; [_cv reloadData]; }

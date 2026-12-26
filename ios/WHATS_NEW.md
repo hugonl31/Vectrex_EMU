@@ -3,6 +3,14 @@
 Only what concerns the iPhone and iPad app (tools/asc_submit.py takes the section of the version submitted; WHATS_NEW.md
 is the PC program's update message).
 
+## v2.0.9
+- Games list: each folder you make in the roms folder is a tab with its name
+- Games list: the names of the tabs are no longer cut off
+- 8BitDo FlipPad: the picture fits above it and the top menu can hide itself
+- Screen size (Settings > App): change it over the running game, by touch or with the controller; kept for each controller
+- Included games you moved into a folder stay there at an update
+- Even sound is off by default again; it is in Settings > Audio
+
 ## v2.0.8
 - Fixed: version 2.0.7 did not start on iOS 27; your games and saves are kept
 - Controls: tap a function, then press the button for it on your controller

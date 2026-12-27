@@ -566,3 +566,65 @@ VXB_API int vxb_fill(const double *P, float *V, float *T, float *C, float *TT, f
     }
     return (int)g_npc;
 }
+
+/* each piece's light against its own line's peak there (libretro gpu_phos.c ph_own, the same rule; 2026-12-27), 4 floats a piece - one a
+   vertex - into Z: the line's peak is the light it lays down over a spot's width, sqrt(2 pi) sigma, along it round the piece's middle - a
+   long piece's own, for the short pieces of a round shape or a line's ends their neighbours' with it; a resting beam: all its pieces at
+   that place. A short dash with a resting spot at its ends (raster text) is one core. T, C: vxb_fill's arrays; hsg, px: a wider spot is
+   the glass's glow (0). Returns 0 when a piece has a colour (the 3D Imager): the colour by the light around it, as before */
+VXB_API int vxb_own(int n, const float *T, const float *C, double hsg, float *Z)
+{
+    static float *own; static int ownn; int k, d, j;
+#define OA(i) (T + (size_t)(i) * 16)
+#define OW(i) (C[(size_t)(i) * 16])
+#define OS(i) (C[(size_t)(i) * 16 + 3] * 16.0f)
+#define OL(o) sqrtf(((o)[2] - (o)[0]) * ((o)[2] - (o)[0]) + ((o)[3] - (o)[1]) * ((o)[3] - (o)[1]))
+#define GLOW(i) (OS(i) > (float)hsg)
+    for (k = 0; k < n; k++) { const float *c = C + (size_t)k * 16; if (c[0] != c[1] || c[1] != c[2]) return 0; }
+    if (n > ownn) { float *p = (float *)realloc(own, 2 * ((size_t)n + 4096) * sizeof(float)); if (!p) return 0; own = p; ownn = n + 4096; }
+    { float *z = own, *sh = own + ownn;
+    for (k = 0; k < n; k++) {
+        const float *o = OA(k); const float sg = OS(k), L = OL(o), W = OW(k); float e, hw;
+        z[k] = 0; sh[k] = 1.0f;
+        if (!(W > 0) || GLOW(k)) continue;
+        if (L < 1e-3f) {
+            e = W;
+            for (d = -1; d <= 1; d += 2) for (j = k + d; j >= 0 && j < n && !GLOW(j); j += d) {
+                const float *q = OA(j); if (OL(q) >= 1e-3f || fabsf(q[0] - o[0]) > 0.05f || fabsf(q[1] - o[1]) > 0.05f) break;
+                e += OW(j); }
+            z[k] = W / (1.177f * e); continue; }
+        hw = 1.2533f * sg; e = L > 2 * hw ? W * 2 * hw / L : W;
+        if (L < 2 * hw) for (d = -1; d <= 1; d += 2) {
+            float left = hw - 0.5f * L, x = d > 0 ? o[2] : o[0], y = d > 0 ? o[3] : o[1];
+            for (j = k + d; j >= 0 && j < n && left > 0; j += d) {
+                const float *q = OA(j); float l;
+                if (fabsf((d > 0 ? q[0] : q[2]) - x) > 0.02f || fabsf((d > 0 ? q[1] : q[3]) - y) > 0.02f || OS(j) != sg) break;
+                l = OL(q); if (l < 1e-3f) continue;
+                e += l > left ? OW(j) * left / l : OW(j); left -= l; x = d > 0 ? q[2] : q[0]; y = d > 0 ? q[3] : q[1]; } }
+        z[k] = W / (1.041f * e); }
+    for (k = 0; k < n; k++) {
+        const float *o = OA(k); const float sg = OS(k), mx = 0.5f * (o[0] + o[2]), my = 0.5f * (o[1] + o[3]), L = OL(o), r2 = 6.25f * sg * sg;
+        int dot; float pk;
+        if (!(z[k] > 0) || L > 5 * sg) continue;
+        dot = L < 1e-3f; pk = OW(k) / z[k];
+        for (d = -1; d <= 1; d += 2) { int same = 1, c = 0;
+            for (j = k + d; j >= 0 && j < n && c < 8; j += d, c++) {
+                const float *q = OA(j); float dx, dy, l2, t, ex, ey, e2, x, pq, w; int qd;
+                if (!(z[j] > 0)) continue;
+                dx = q[2] - q[0]; dy = q[3] - q[1]; l2 = dx * dx + dy * dy; qd = l2 < 1e-6f;
+                t = qd ? 0 : ((mx - q[0]) * dx + (my - q[1]) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+                ex = q[0] + t * dx - mx; ey = q[1] + t * dy - my; e2 = ex * ex + ey * ey;
+                if (e2 > r2) break;
+                if (dot && qd && same && e2 < 0.005f) continue;
+                same = 0;
+                if (!dot && !qd) continue;                          /* (moving pieces of one line: in its peak already) */
+                x = e2 / (1.8387f * sg * sg); pq = OW(j) / z[j]; w = expf(-x * sqrtf(sqrtf(x))); if (!qd && (t <= 0 || t >= 1)) w *= 0.5f;
+                sh[k] += (pq < pk ? pq / pk : 1.0f) * w; if (!qd) break; } } }
+    for (k = 0; k < n; k++) Z[4 * k] = Z[4 * k + 1] = Z[4 * k + 2] = Z[4 * k + 3] = z[k] / sh[k]; }
+    return 1;
+#undef OA
+#undef OW
+#undef OS
+#undef OL
+#undef GLOW
+}

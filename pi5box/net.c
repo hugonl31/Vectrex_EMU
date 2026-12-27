@@ -130,7 +130,7 @@ static void net_leave (void) { if (on_play) say ("online: leaving after game fra
 static void net_tick (void)
 {
 	static double last, state_t, watch_t; const double t = now (); name_tick ();
-	if (t - state_t > (menu_on ? 0.4 : 3)) { state_t = t; net_read (); if (menu_on && menu_tab == 1 && t - watch_t > 2) { watch_t = t; net_cmd ("watch"); } }
+	if (t - state_t > (menu_on ? 0.4 : 3)) { state_t = t; net_read (); if (menu_on && menu_tab == T_NET && t - watch_t > 2) { watch_t = t; net_cmd ("watch"); } }
 	if (!net_core || !net_used || t - last < 0.15) return; last = t; snprintf (nst, sizeof nst, "%s", N.status ());
 	static int asked, hot_started, said_lost, said_desync, said_pause, gap, seen_rg, seen_reset; static double hot_said; int just = 0;
 	#define V(k) j_num (j_get (nst, k), 0)
@@ -195,7 +195,7 @@ static void type_tick (int p, int go)             /* (p: the buttons pressed now
 
 /* ---- the two tabs' lines */
 enum { A_NONE, A_WIFI, A_SCAN, A_NET, A_FORGET, A_COUNTRY, A_SFTP, A_NAME, A_HOST, A_CODE, A_ADDR, A_ROOM, A_LAN, A_LOOK, A_LEAVE, A_CHAT, A_PORT };
-typedef struct { char l[40], v[28], to[40]; int act, arg, cs; } mrow; static mrow R[90]; static int nR, r_sel[3], r_top;
+typedef struct { char l[40], v[28], to[40]; int act, arg, cs; } mrow; static mrow R[90]; static int nR, r_sel[T_N], r_top;
 static mrow *row (int act, int arg, const char *l, const char *f, ...) { static mrow none; if (nR >= 90) return &none; mrow *r = &R[nR++]; memset (r, 0, sizeof *r); r->act = act; r->arg = arg; snprintf (r->l, sizeof r->l, "%s", l); va_list a; va_start (a, f); vsnprintf (r->v, sizeof r->v, f, a); va_end (a); return r; }
 static void rows_network (void)
 {
@@ -207,7 +207,7 @@ static void rows_network (void)
 		else if (ns.join[0] && strcmp (ns.join, "ok")) row (0, 0, " CONNECTING", "%s", !strcmp (ns.join, "wrong") ? "wrong password" : !strcmp (ns.join, "failed") ? "did not work" : "...");
 		for (int i = 0; i < nnw; i++) { const int here = !strcmp (nw[i].hex, ns.ssid); const int usable = strcmp (nw[i].kind, "eap") && strcmp (nw[i].kind, "wep"); mrow *r = row (usable ? A_NET : 0, i, "", "%s%d%%", here ? "here " : !usable ? "no " : nw[i].known ? "known " : !strcmp (nw[i].kind, "open") ? "open " : "", nw[i].sig); snprintf (r->l, sizeof r->l, " %.20s", nw[i].name); r->cs = 1; }
 		row (A_SCAN, 0, nnw ? "SEARCH AGAIN" : "SEARCHING...", ""); if (ns.ssid[0]) row (A_FORGET, 0, "FORGET THIS NETWORK", ""); row (A_COUNTRY, 0, "WI-FI COUNTRY", "%s", ns.country[0] ? ns.country : "auto"); }
-	row (A_SFTP, 0, "ADD GAMES (SFTP)", "%s", ns.sftp == 2 ? "always" : ns.sftp == 1 ? "on" : ns.sftp < 0 ? "did not start" : "off");
+	row (A_SFTP, 0, "ADD GAMES (SFTP)", "%s", ns.sftp == 2 ? "always" : ns.sftp == 1 ? "on" : ns.sftp < 0 ? "failed" : "off");
 	if (ns.sftp > 0) { row (0, 0, " SERVER", "%s", net_ip (0, ip, sizeof ip) ? ip : "no network"); if (ns.port[0] && strcmp (ns.port, "22")) row (0, 0, " PORT", "%s", ns.port); row (0, 0, " USER", "%s", ns.user)->cs = 1; row (0, 0, " PASSWORD", "%s", ns.pass)->cs = 1; }
 }
 static void rows_online (void)
@@ -231,11 +231,13 @@ static void rows_online (void)
 static int r_step (int s, int d) { for (int i = 0; i < nR; i++) { s = (s + d + nR) % nR; if (R[s].act) return s; } return s; }
 static void rows_make (void)                      /* (the line chosen stays the one chosen, also when others come and go) */
 {
-	int *s = &r_sel[menu_tab]; static int tab = -1; mrow was = { 0 }; if (tab == menu_tab && *s < nR) was = R[*s]; tab = menu_tab; nR = 0; if (menu_tab == 1) rows_network (); else rows_online ();
+	int *s = &r_sel[menu_tab]; static int tab = -1; mrow was = { 0 }; if (tab == menu_tab && *s < nR) was = R[*s]; tab = menu_tab; nR = 0; if (menu_tab == T_NET) rows_network (); else rows_online ();
 	if (was.act) for (int i = 0; i < nR; i++) if (R[i].act == was.act && (was.act == A_NET || was.act == A_LAN || was.act == A_ROOM ? !strcmp (R[i].l, was.l) && !strcmp (R[i].to, was.to) : R[i].arg == was.arg)) { *s = i; break; }
 	if (*s >= nR) *s = nR ? nR - 1 : 0; if (nR && !R[*s].act) *s = r_step (*s, 1);
 }
-static void tab_enter (void) { if (menu_tab == 1) { net_read (); net_cmd ("watch"); if (ns.wifi == 1) net_cmd ("scan"); } if (menu_tab == 2 && net_core) { net_used = 1; N.lan (1); if (!N.playing () && !on_play && host_mode < 0) N.room (); } }
+static void tab_enter (void) { if (menu_tab == T_NET) { net_read (); net_cmd ("watch"); if (ns.wifi == 1) net_cmd ("scan"); } if (menu_tab == T_ONLINE && net_core) { net_used = 1; N.lan (1); if (!N.playing () && !on_play && host_mode < 0) N.room (); } }
+static int can_off (void) { return ns.there; }   /* (the system's side does it) */
+static void switch_off (void) { if (net_core && net_used) net_leave (); net_cmd ("poweroff"); }
 static void tabs_left (void) { ty.on = 0; if (net_core && net_used) N.lan (0); }
 static char t_net[68], t_kind[8]; static int t_act, t_arg; static char t_to[40]; static void row_do (int act, int arg, const char *to);
 static void d_pass (const char *s) { char h[140]; const size_t n = strlen (s); if (n < 8 || n > 63) { toast ("A WI-FI PASSWORD HAS 8 TO 63 LETTERS"); return; } hex_of (s, h, sizeof h); net_cmd ("join %s %s %s", t_net, t_kind, h); snprintf (ns.join, sizeof ns.join, "connecting"); }

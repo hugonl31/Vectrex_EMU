@@ -142,6 +142,7 @@ static void core_fb (int w, int h)
 	glClearColor (0, 0, 0, 1); glClear (0x4000); glBindFramebuffer (0x8D40, 0);
 }
 static void corelog (enum retro_log_level l, const char *f, ...) { va_list a; (void) l; va_start (a, f); vfprintf (stderr, f, a); va_end (a); }
+static void menu_note (const char *k, const char *v);
 static bool env (unsigned cmd, void *data)
 {
 	switch (cmd) {
@@ -162,7 +163,7 @@ static bool env (unsigned cmd, void *data)
 	case RETRO_ENVIRONMENT_GET_VARIABLE: { struct retro_variable *v = data; kv *o = kfind (opt, nopt, v->key); v->value = o ? o->val : NULL; return o != NULL; }
 	case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool *) data = opt_dirty; opt_dirty = 0; return true;
 	case 70: { const struct retro_variable *v = data; if (!v || !v->key) return true; kv *o = kfind (opt, nopt, v->key); if (!o || !v->value) return false;
-		snprintf (o->val, sizeof o->val, "%s", v->value); kv *w = kfind (own, nown, v->key); if (!w && nown < 100) { w = &own[nown++]; snprintf (w->key, sizeof w->key, "%s", v->key); }
+		snprintf (o->val, sizeof o->val, "%s", v->value); menu_note (v->key, v->value); kv *w = kfind (own, nown, v->key); if (!w && nown < 100) { w = &own[nown++]; snprintf (w->key, sizeof w->key, "%s", v->key); }
 		if (w && strcmp (w->val, v->value)) { snprintf (w->val, sizeof w->val, "%s", v->value); own_save (); } return true; }
 	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback *) data)->log = corelog; return true;
 	case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: av = *(const struct retro_system_av_info *) data; if (hw_on) core_fb ((int) av.geometry.max_width, (int) av.geometry.max_height); return true;
@@ -277,6 +278,7 @@ static char games_dir[1100];
 #include "cards.c"
 #include "net.c"
 static int typing (void) { return ty.on; }
+static void tv_send (int id) { if (id < 0) return; tv_out = 1u << id; tv_n = 5; tv_held = 1; }   /* (a RetroPad button pressed for the core) */
 static void menu_paused (int on) { if (net_core && on_play) N.pause (on); }   /* (online: both wait while one is in the menu) */
 static void tv_tick (void)                        /* (once a refresh; player 1's controller) */
 {
@@ -291,7 +293,7 @@ static void tv_tick (void)                        /* (once a refresh; player 1's
 	b = (pad_btn (k, 1) != 0) + (pad_btn (k, 9) != 0) + (pad_btn (k, 0) != 0) + (pad_btn (k, 8) != 0);
 	if (pad[k].c) { x = SDL_GameControllerGetAxis (pad[k].c, 0); y = SDL_GameControllerGetAxis (pad[k].c, 1); } else if (SDL_JoystickNumAxes (pad[k].j) > 1) { x = SDL_JoystickGetAxis (pad[k].j, 0); y = SDL_JoystickGetAxis (pad[k].j, 1); }
 	if (pad_btn (k, 4)) y = -32767; if (pad_btn (k, 5)) y = 32767; if (pad_btn (k, 6)) x = -32767; if (pad_btn (k, 7)) x = 32767;
-	if (tv_held) { if (!b) tv_held = 0; return; }
+	{ static double let; if (tv_held) { if (b) let = 0; else { if (!let) let = now (); if ((abs (x) < 16384 && abs (y) < 16384) || now () - let > 1) { tv_held = 0; let = 0; } } return; } }   /* (the stick let go too, else the games list moves on by itself; one that never rests: a second) */
 	int d = 0; if (tv_on && b == 4) { if (abs (y) >= abs (x)) d = y < -16384 ? 1 : y > 16384 ? 2 : 0; else d = x > 16384 ? 3 : x < -16384 ? 4 : 0; }
 	/* (the four buttons alone, held from the start on: the safe picture settings and the menu, from a start of its own) */
 	{ static double t0; static int n4; const double t = now (); if (!t0) t0 = t;   /* (down already as the controller appears, the stick in the middle, let go never) */
@@ -300,7 +302,7 @@ static void tv_tick (void)                        /* (once a refresh; player 1's
 	if (!d || done || now () - since < 1) return;
 	if (d == 4) { done = 1; menu_open (); return; }
 	const int id = d == 1 ? core_btn ("vectrex_emu_btn_browser", 14) : d == 2 ? core_btn ("vectrex_emu_btn_reset", 10) : 3; done = 1; if (id < 0) return;
-	tv_out = 1u << id; tv_n = 5; tv_held = 1; say ("TV mode shortcut: %s", d == 1 ? "the games" : d == 2 ? "RESET" : "the overlay");
+	tv_send (id); say ("TV mode shortcut: %s", d == 1 ? "the games" : d == 2 ? "RESET" : "the overlay");
 }
 static int16_t input_state (unsigned port, unsigned device, unsigned index, unsigned id)
 {
@@ -353,7 +355,7 @@ int main (int argc, char **argv)
 	if (argc < 6) { say ("vxbox CORE.so SYSTEM_DIR SAVE_DIR SETTINGS.txt GAME.bin"); return 2; }
 	sys_dir = argv[2]; save_dir = argv[3]; const double t_start = now (); struct sigaction sa = { .sa_handler = on_sig }; sigaction (SIGTERM, &sa, NULL); sigaction (SIGINT, &sa, NULL);
 	kread (argv[4], set, &nset, 200); snprintf (own_file, sizeof own_file, "%s/options.txt", save_dir); kread (own_file, own, &nown, 100);
-	menu_load (); menu_values (); swap_ab = !strcasecmp (mine ("controllers_swap", "off"), "on");
+	menu_load (); menu_values ();
 	void *so = dlopen (argv[1], RTLD_NOW | RTLD_LOCAL); if (!so) { say ("%s", dlerror ()); return 1; }
 	#define X(n) p_##n = (__typeof__ (p_##n)) dlsym (so, #n); if (!p_##n) { say ("the core has no %s", #n); return 1; }
 	CORE (X)

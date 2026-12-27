@@ -27,10 +27,16 @@ CONTROLLERS
     up      the games list (hold button 4 on a UVMC2 game for more)
     right   the overlay on / off
     down    the reset button
-    left    the setup menu: the picture, the network, online play  (F10 on a keyboard)
-  In the setup menu: the stick chooses and changes, 4 is OK, 1 is back, 2 and 3 go through the tabs.
+    left    the setup menu  (F10 on a keyboard)
 
-NETWORK (the setup menu's second tab; the box needs none to play)
+THE SETUP MENU - the stick chooses and changes, 4 is OK, 1 is back, 2 and 3 go through the tabs
+  Screen     rotation, the picture's size and place, how fast it runs
+  Look       lines, afterglow, the overlay's colour and artwork, room light. A change shows on the free picture
+  Vectrex    volume, buzz, the small speaker's sound, swapped buttons, the game to start with, skip the intro,
+             the games list, the reset button, switch off
+  Network and Online: below
+
+NETWORK (a tab of the setup menu; the box needs none to play)
   Cable      plugged in is enough: its address is shown there.
   Wi-Fi      switch it on, choose your network, enter the password: with a USB keyboard, or letter by letter with
              the stick (4 takes the letter, 1 deletes, 2 other letters, 3 done). From then on it connects by itself.
@@ -40,18 +46,19 @@ NETWORK (the setup menu's second tab; the box needs none to play)
              (SFTP, port 22). You see this drive in the folder games. New games are in the list at once.
              Switch it off again, or disconnect, before you cut the power.
 
-ONLINE PLAY (the third tab) - with another box, the phone and tablet apps or a PC, in your home or over the internet
+ONLINE PLAY (the last tab) - with another box, the phone and tablet apps or a PC, in your home or over the internet
   Host       start a game, then: on this network, over the internet with a code, or in the public game room. Play on:
              the game starts for both when the other player joins.
   Join       pick a game from the list, or enter the host's code. You need the same game in your folder roms.
 
 THE PICTURE DOES NOT FIT, OR IS TURNED
-  The setup menu: "Rotation", "Picture size", "Move left / right", "Move up / down" - for a case that covers the edge.
+  The setup menu, Screen: "Rotation", "Picture size", "Move left / right", "Move up / down" - for a case that covers the edge.
   Nothing to be seen: hold all four buttons while it starts - safe picture settings and the setup menu.
   Screens on HDMI or the Pi's DSI socket are found by themselves. One that needs a line of its own: config.txt on bootfs.
 
 GOOD TO KNOW
-  Switch the power off whenever you like: the system is write protected. The Pi's power button shuts it down too.
+  Switch the power off whenever you like: the system is write protected. The Pi's power button and the
+  setup menu (Vectrex, "Switch off") shut it down too.
   High scores and saved games are kept on a part of their own, not on this drive.
   The first UVMC2 or PiTrex game takes longer to start: its SD card is made once from the folder.
   The games list's "PiTrex: get it" works once the box has a network; or copy the files into pitrex yourself.

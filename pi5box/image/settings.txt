@@ -5,6 +5,8 @@
 # ---- the start
 # the game to start with: a name from the roms folder, or: last (the one played last)
 start = Mine Storm
+# without the Vectrex's start screen: on | off
+#skip_intro = off
 
 # ---- the picture
 # the screen: auto (its own size, 60 pictures a second where it can), or a size and rate: 1280x720@60
@@ -13,17 +15,27 @@ screen = auto
 rotate = off
 # the plastic overlay: on | off
 overlay = on
+# its colour in the lines, its artwork: 0x - 2x; the room's light on it: off | 0.5x - 2x
+#ov_tint = 1x
+#ov_print = 1x
+#room = 1x
 # the drawn Vectrex case around the picture: off for a built one
 case = off
 # the lines: Bright | Medium | Vectrex (as the real tube: slow lines and dots stand out)
 #tube_look = Bright
+# the afterglow: how long (off, 0.1x - 1.2x; 1.1x as a real Vectrex), how bright (0.5x - 3x)
+#afterglow = 1.1x
+#trail_bright = 1x
 
 # ---- the sound
 volume = 100
 # the sound card: auto (USB or a sound board, else HDMI), or its name
 sound = auto
-# the Vectrex's own hum: on | off
+# the Vectrex's own buzz: on | off, and how loud: 0x - 2x
 buzz = on
+#buzz_vol = 1x
+# all sound as through the Vectrex's small speaker: on | off
+#speaker = on
 
 # ---- the controllers
 # a keyboard: arrows the stick, A W S D the buttons 1 - 4, L the games, O overlay, P pause, Ctrl+R reset

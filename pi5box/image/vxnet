@@ -1,6 +1,6 @@
 #!/bin/bash
 # vxnet (vxnet.service) - the network's side of the box, with the rights vxbox has not: Wi-Fi (wpa_supplicant) and the games drive over SFTP.
-# vxbox writes a line to DIR/cmd (wifi on|off, scan, join HEXNAME psk|sae|open|known HEXPASSWORD|-, forget HEXNAME, country XX|auto, sftp off|now|always, watch)
+# vxbox writes a line to DIR/cmd (wifi on|off, scan, join HEXNAME psk|sae|open|known HEXPASSWORD|-, forget HEXNAME, country XX|auto, sftp off|now|always, watch, poweroff)
 # and reads DIR/state. Kept in SAVES/net, readable for root only: the networks joined, the SFTP password (made here, each box its own), its host key.
 # The cable needs nothing of this: systemd-networkd asks for an address by itself (20-cable.network), for Wi-Fi too once it is joined.
 # Addresses are the menu's business. (tests: VXNET_DIR, VXNET_SAVES, VXNET_GAMES, VXNET_WLAN, VXNET_PORT, VXNET_USER)
@@ -110,11 +110,13 @@ trap 'sftp_off; [ -z "$wpid" ] || kill "$wpid"; exit 0' TERM INT
 here= pass=; wlan; [ "$(cat "$S/wifi_on" 2>/dev/null)" != on ] || wifi_on; [ "$(cat "$S/sftp" 2>/dev/null)" != always ] || { mode=always; sftp_on; }; state; say "ready${W:+, Wi-Fi: $W}"
 while :; do
 	w=5; [ "$watch" -gt "$SECONDS" ] || [ -n "$pend" ] && w=1
-	if read -r -t $w c a b d <&3; then case $c in
+	set -o posix; read -r -t $w c a b d <&3; got=$?; set +o posix   # (posix: told to stop, it does at once, not after the wait)
+	if [ $got = 0 ]; then case $c in
 		watch) [ "$watch" -gt "$SECONDS" ] || scan_was=; watch=$(( SECONDS + 6 )); [ -n "$W" ] || wlan;; scan) [ -z "$wpid" ] || { cli scan >/dev/null; scan_t=$SECONDS; };;
 		wifi) case $a in on) keep wifi_on on; watch=$(( SECONDS + 6 )); wifi_on;; off) keep wifi_on off; wifi_off; here=;; esac;;
 		join) join "$a" "$b" "${d:--}";; forget) [[ $a =~ ^[0-9a-f]+$ ]] && { keep wifi "$(grep -v "^$a " "$S/wifi" 2>/dev/null)"$'\n'; pend= joined=; again; scan_was=; };;
 		country) [[ $a =~ ^([A-Z][A-Z]|auto)$ ]] && { country=${a/auto/}; keep country "$country"; [ -z "$wpid" ] || cli set country "${country:-00}" >/dev/null; };;
-		sftp) case $a in off) mode=off; keep sftp off; sftp_off; fail=;; now) mode=now; keep sftp off; sftp_on;; always) mode=always; keep sftp always; sftp_on;; esac;; esac; fi
+		sftp) case $a in off) mode=off; keep sftp off; sftp_off; fail=;; now) mode=now; keep sftp off; sftp_on;; always) mode=always; keep sftp always; sftp_on;; esac;;
+		poweroff) say "switched off from the menu"; sftp_off; sync; ${VXNET_OFF:-systemctl --no-block poweroff};; esac; fi
 	wifi_tick; sftp_tick; names; state
 done

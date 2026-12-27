@@ -1192,7 +1192,8 @@ keyboard or mouse needed. It is made for built-in use too, such as a small case 
 shrinks and moves to fit, and you can switch the power off whenever you like.
 
 <p align="center">
-<img src="docs/images/page/pi5_setup_menu.jpg" width="340" alt="The setup menu of the Raspberry Pi 5 card over Mine Storm: rotation, picture size, position, overlay, lines, volume; tabs for the network and online play"><br>
+<img src="docs/images/page/pi5_setup_menu.jpg" width="340" alt="The setup menu of the Raspberry Pi 5 card over Mine Storm, the tab Look: lines, afterglow, overlay colour and artwork, room light">
+<img src="docs/images/page/pi5_setup_menu_vectrex.jpg" width="340" alt="The tab Vectrex: volume, buzz, small speaker sound, swapped buttons, the game to start with, games list, reset, switch off"><br>
 <em>The setup menu, worked with a stick and four buttons.</em>
 </p>
 
@@ -1230,7 +1231,14 @@ shrinks and moves to fit, and you can switch the power off whenever you like.
 In every menu button 4 is OK and button 1 is back. Common USB controllers are recognised, and so is a Vectrex's own controller
 on the [Vectrex_USB](https://github.com/hugonl31/Vectrex_USB) adapter.
 
-**The picture is turned, too large or off the screen?** Setup menu: *Rotation*, *Picture size*, *Move*. If you see nothing, hold all
+**The setup menu** has five tabs, buttons 2 and 3 go through them:
+
+* **Screen:** rotation, the picture's size and place, how fast it runs.
+* **Look:** line style, afterglow, the overlay's colour and artwork, room light.
+* **Vectrex:** volume, buzz, the small speaker's sound, swapped buttons, the game to start with, skip the intro, games list, reset, switch off.
+* **Network** and **Online:** see below.
+
+**The picture is turned, too large or off the screen?** Setup menu, Screen: *Rotation*, *Picture size*, *Move*. If you see nothing, hold all
 four buttons while it starts: safe picture settings and the setup menu.
 
 **Network and online play** (both optional): a cable works when plugged in; Wi-Fi is set up in the NETWORK tab. The ONLINE tab plays

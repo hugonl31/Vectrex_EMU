@@ -105,10 +105,10 @@ static const char *PH_VS_CAP =                  /* (a piece: its box, in picture
 	"layout(location = 0) in vec4 ab; layout(location = 1) in vec4 box; layout(location = 2) in vec4 c0;\n"
 	"layout(location = 3) in vec4 c1; layout(location = 4) in vec4 rc; layout(location = 5) in vec4 kx;\n"
 	"uniform vec2 sz;\n"
-	"flat out vec4 vab, vc0, vc1, vrc; flat out float vk, vx, va;\n"
+	"flat out vec4 vab, vc0, vc1, vrc; flat out float vk, vx, va, vz;\n"
 	"void main() { int k = gl_VertexID; vec2 q = vec2((k == 1 || k == 2 || k == 4) ? 1.0 : 0.0, (k == 2 || k == 4 || k == 5) ? 1.0 : 0.0);\n"
 	"  vec2 lo = min(box.xy, box.zw) - vec2(rc.x + MG), hi = max(box.xy, box.zw) + vec2(rc.x + MG);\n"
-	"  vec2 p = mix(lo, hi, q); vab = ab; vc0 = c0; vc1 = c1; vrc = rc; vk = kx.x; vx = kx.y; va = kx.z;\n"
+	"  vec2 p = mix(lo, hi, q); vab = ab; vc0 = c0; vc1 = c1; vrc = rc; vk = kx.x; vx = kx.y; va = kx.z; vz = kx.w;\n"
 	"  gl_Position = vec4(p / sz * 2.0 - 1.0, 0.0, 1.0); }\n";
 static const char *PH_FS_CAP =                  /* (splat_band: the spot's Gaussian round the segment, the joints' cuts) */
 	"flat in vec4 vab, vc0, vc1, vrc; flat in float vk, vx, va; out vec4 fragc;\n"
@@ -123,19 +123,30 @@ static const char *PH_FS_CAP =                  /* (splat_band: the spot's Gauss
  * the sides than a Gaussian, exp(-(d / a)^2.6) (the owner's photo of Vectorblade's logo), along the piece the Gaussian's
  * integral: pieces of one line add up to an even line, ends are soft. The glass's glow (halo 1): a line's a plain Gaussian,
  * a spot's fading out from the spot. vrc.yzw: the peak of the piece's light as a spot's (light / (2 pi sigma^2)), vk: sigma, px */
+/* (2026-12-27, the vectors' colour where lines meet - the owner on his 32" screen: blue where a faint line crosses a bright one or two run
+ *  close by. PH_FS_SAT judged a pixel's place in its line by the brightest light within 4 px - another line's, there: the faint line's core
+ *  was "far down a profile". Now each piece brings its own line's peak along (ph_own: o[23], its light / that peak), and the light image
+ *  carries the sum of every piece's place in its own line - 1 on a line's crest, and between two close lines their halves together. A
+ *  picture in grey only (own 1): red the light, green that sum. The 3D Imager's colours need the three channels: judged as before.
+ *  A thin line's crest between two pixels' middles: against the nearest pixel's light (PL_NEAR), as its brightest pixel was before.
+ *  A spot counts a little narrower than its light, its profile ^ SPK: raster text is rows of spots that touch - their halves together
+ *  made it all white, without the blue edge it had) */
+#define PL_NEAR "const float SPK = 1.5;\n" "float near2(float w2, float sg) { float x = w2 / (1.8387 * sg * sg); return 1.0 - x * (0.5165 + 0.3185 * x); }\n" \
+	"float near1(vec2 t, float v, float sg) { if (sg > 1.6) return 1.0; float m = max(abs(t.x), abs(t.y)), w = v - m * floor(v / m + 0.5); return near2(w * w, sg); }\n" \
+	"float near0(vec2 a, float sg) { if (sg > 1.6) return 1.0; vec2 e = a - floor(a) - 0.5; return max(near2(dot(e, e), sg), 0.3); }\n"   /* (exp(-(w / a)^2.6) within 0.012, w <= half a pixel, sigma >= 0.5) */
 static const char *PH_FS_BEAM =
-	"flat in vec4 vab, vc0, vc1, vrc; flat in float vk, vx, va; out vec4 fragc; uniform int halo; uniform vec2 hsh;\n"   /* (hsh: the glass's glow beside a line - x > 0: x (1 - v / 3 sigma)^y, brighter
+	"flat in vec4 vab, vc0, vc1, vrc; flat in float vk, vx, va, vz; out vec4 fragc; uniform int halo, own; uniform vec2 hsh;\n" PL_NEAR   /* (hsh: the glass's glow beside a line - x > 0: x (1 - v / 3 sigma)^y, brighter
 	                                              at the line and down to black at the same reach as the Gaussian's; 0: the Gaussian) */
 	"float Phi(float x) { float z = abs(x) * 0.70710678, t = 1.0 / (1.0 + 0.3275911 * z);\n"
 	"  float e = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-z * z);\n"
 	"  return 0.5 + 0.5 * (x < 0.0 ? -e : e); }\n"
-	"void main() { vec2 p = gl_FragCoord.xy, a = vab.xy, ba = vab.zw - vab.xy, q = p - a; float L = length(ba), sg = vk, g;\n"
-	"  if (L < 1e-3) { float r = length(q); if (r >= vrc.x) discard;\n"
-	"    g = halo != 0 ? 4.0 * exp(-r / (0.5 * sg)) : 1.177 * exp(-pow(r / (1.356 * sg), 2.6)); }\n"
+	"void main() { vec2 p = gl_FragCoord.xy, a = vab.xy, ba = vab.zw - vab.xy, q = p - a; float L = length(ba), sg = vk, g, nr = 1.0;\n"
+	"  if (L < 1e-3) { float r = length(q), x = pow(r / (1.356 * sg), 2.6); if (r >= vrc.x) discard; if (own != 0) nr = near0(a, sg) * exp((SPK - 1.0) * x);\n"
+	"    g = halo != 0 ? 4.0 * exp(-r / (0.5 * sg)) : 1.177 * exp(-x); }\n"
 	"  else { vec2 t = ba / L; float u = dot(q, t), v = abs(q.x * t.y - q.y * t.x);\n"
-	"    if (v >= vrc.x || u <= -vrc.x || u >= L + vrc.x) discard;\n"
+	"    if (v >= vrc.x || u <= -vrc.x || u >= L + vrc.x) discard; if (own != 0) nr = near1(t, v, sg);\n"
 	"    g = 2.5066283 * sg / L * (Phi(u / sg) - Phi((u - L) / sg)) * (halo != 0 ? (hsh.x > 0.0 ? hsh.x * pow(max(1.0 - v / (3.0 * sg), 0.0), hsh.y) : exp(-0.5 * v * v / (sg * sg))) : 1.041 * exp(-pow(v / (1.356 * sg), 2.6))); }\n"
-	"  vec3 c = vrc.yzw * g; fragc = vec4(c, dot(c, vec3(1.0 / 3.0)) * va); }\n";   /* (alpha: the light x its age, s - PH_FS_SAT: the age) */
+	"  vec3 c = vrc.yzw * g; fragc = own != 0 ? vec4(c.x, vz * g / nr, 0.0, c.x * va) : vec4(c, dot(c, vec3(1.0 / 3.0)) * va); }\n";   /* (alpha: the light x its age, s - PH_FS_SAT: the age) */
 /* (2026-11-26: the same pieces drawn up to four in a row as one - a chain. A game that draws its shapes round (Vectrexians' formations,
  *  ~14000 pieces a picture against Last Human's ~1700) gives pieces a fraction of a pixel long, each with its own square of 2 R + 2
  *  px: every pixel near a line was drawn 15 - 20 times over, the glass's glow's ~5000 pieces 36 pictures of its image. A chain is
@@ -147,38 +158,41 @@ static const char *PH_FS_BEAM =
 static const char *PH_VS_CH =
 	"layout(location = 0) in vec4 c0; layout(location = 1) in vec4 c1; layout(location = 2) in vec4 c2;\n"
 	"layout(location = 3) in vec4 c3; layout(location = 4) in vec4 c4; layout(location = 5) in vec4 c5;\n"
-	"uniform vec2 sz;\n"
+	"uniform vec2 sz, rkc; uniform int own;\n"   /* (own: c5 the pieces' own peaks - z -, R rkc.x sigma + rkc.y) */
 	"flat out vec4 v0, v1, v2, v3, v4, v5;\n"
-	"void main() { int k = gl_VertexID; vec2 q = vec2((k == 1 || k == 2 || k == 4) ? 1.0 : 0.0, (k == 2 || k == 4 || k == 5) ? 1.0 : 0.0);\n"
-	"  vec2 lo = min(min(min(c0.xy, c0.zw), min(c1.xy, c1.zw)), c2.xy) - vec2(c5.x + MG), hi = max(max(max(c0.xy, c0.zw), max(c1.xy, c1.zw)), c2.xy) + vec2(c5.x + MG);\n"
+	"void main() { float R = own != 0 ? rkc.x * c2.w + rkc.y : c5.x; int k = gl_VertexID; vec2 q = vec2((k == 1 || k == 2 || k == 4) ? 1.0 : 0.0, (k == 2 || k == 4 || k == 5) ? 1.0 : 0.0);\n"
+	"  vec2 lo = min(min(min(c0.xy, c0.zw), min(c1.xy, c1.zw)), c2.xy) - vec2(R + MG), hi = max(max(max(c0.xy, c0.zw), max(c1.xy, c1.zw)), c2.xy) + vec2(R + MG);\n"
 	"  vec2 p = mix(lo, hi, q); v0 = c0; v1 = c1; v2 = c2; v3 = c3; v4 = c4; v5 = c5;\n"
 	"  gl_Position = vec4(p / sz * 2.0 - 1.0, 0.0, 1.0); }\n";
 static const char *PH_FS_CH =
-	"flat in vec4 v0, v1, v2, v3, v4, v5; out vec4 fragc; uniform int halo; uniform vec2 hsh;\n"
+	"flat in vec4 v0, v1, v2, v3, v4, v5; out vec4 fragc; uniform int halo, own; uniform vec2 hsh, rkc;\n" PL_NEAR
 	"float Phi(float x) { float z = abs(x) * 0.70710678, t = 1.0 / (1.0 + 0.3275911 * z);\n"
 	"  float e = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-z * z);\n"
 	"  return 0.5 + 0.5 * (x < 0.0 ? -e : e); }\n"
-	"void main() { vec2 p = gl_FragCoord.xy; float sg = v2.w, R = v5.x; int n = int(v2.z); vec2 e2 = vec2(R + MG);\n"
-	"  vec2 P[5] = vec2[5](v0.xy, v0.zw, v1.xy, v1.zw, v2.xy); float s = 0.0, sa = 0.0; bool hit = false;\n"
+	"void main() { vec2 p = gl_FragCoord.xy; float sg = v2.w, R = own != 0 ? rkc.x * sg + rkc.y : v5.x; int n = int(v2.z); vec2 e2 = vec2(R + MG);\n"
+	"  vec2 P[5] = vec2[5](v0.xy, v0.zw, v1.xy, v1.zw, v2.xy); float s = 0.0, sa = 0.0, so = 0.0; bool hit = false;\n"
 	"  for (int i = 0; i < 4; i++) { if (i >= n) break;\n"
 	"    vec2 a = P[i], b = P[i + 1];\n"
 	"    if (any(lessThan(p, min(a, b) - e2)) || any(greaterThan(p, max(a, b) + e2))) continue;\n"   /* (outside the piece's own square: not drawn by it before either) */
-	"    vec2 ba = b - a, q = p - a; float L = length(ba), g;\n"
-	"    if (L < 1e-3) { float r = length(q); if (r >= R) continue;\n"
-	"      g = halo != 0 ? 4.0 * exp(-r / (0.5 * sg)) : 1.177 * exp(-pow(r / (1.356 * sg), 2.6)); }\n"
+	"    vec2 ba = b - a, q = p - a; float L = length(ba), g, nr = 1.0;\n"
+	"    if (L < 1e-3) { float r = length(q), x = pow(r / (1.356 * sg), 2.6); if (r >= R) continue; if (own != 0) nr = near0(a, sg) * exp((SPK - 1.0) * x);\n"
+	"      g = halo != 0 ? 4.0 * exp(-r / (0.5 * sg)) : 1.177 * exp(-x); }\n"
 	"    else { vec2 t = ba / L; float u = dot(q, t), v = abs(q.x * t.y - q.y * t.x);\n"
-	"      if (v >= R || u <= -R || u >= L + R) continue;\n"
+	"      if (v >= R || u <= -R || u >= L + R) continue; if (own != 0) nr = near1(t, v, sg);\n"
 	"      if (halo != 0 && hsh.x > 0.0 && v >= 3.0 * sg) continue;\n"   /* (the glass's glow beside a line: 0 from 3 sigma out - nothing to add) */
 	"      g = 2.5066283 * sg / L * (Phi(u / sg) - Phi((u - L) / sg)) * (halo != 0 ? (hsh.x > 0.0 ? hsh.x * pow(max(1.0 - v / (3.0 * sg), 0.0), hsh.y) : exp(-0.5 * v * v / (sg * sg))) : 1.041 * exp(-pow(v / (1.356 * sg), 2.6))); }\n"
 	"    float w = i == 0 ? v3.x : i == 1 ? v3.y : i == 2 ? v3.z : v3.w, ag = i == 0 ? v4.x : i == 1 ? v4.y : i == 2 ? v4.z : v4.w;\n"
-	"    float c = w * g; s += c; sa += c * ag; hit = true; }\n"
+	"    float c = w * g; s += c; sa += c * ag; if (own != 0) so += (i == 0 ? v5.x : i == 1 ? v5.y : i == 2 ? v5.z : v5.w) * g / nr; hit = true; }\n"
 	"  if (!hit) discard;\n"
-	"  fragc = vec4(v5.yzw * s, dot(v5.yzw, vec3(1.0 / 3.0)) * sa); }\n";
+	"  fragc = own != 0 ? vec4(s, so, 0.0, sa) : vec4(v5.yzw * s, dot(v5.yzw, vec3(1.0 / 3.0)) * sa); }\n";
 /* (the light as the screen's values - vecrender.py SAT_SHADER: (the exposure x the light)^(1 / 2.2) in the tube's own white; the
  *  glass's glow read from its smaller image) */
 static const char *PH_FS_SAT =
-	"uniform sampler2D lt, ht; uniform float k, gs, hk; uniform vec3 tint, tintg; uniform vec2 sz; uniform int tm; uniform vec4 tq; uniform vec3 tdim, tcore, thalo; uniform vec2 thr; out vec4 fragc;\n"
-	"void main() { vec3 h = max(txb(ht, gl_FragCoord.xy / sz).rgb, 0.0) * hk; vec3 l = max(texelFetch(lt, ivec2(gl_FragCoord.xy), 0).rgb, 0.0) + h;\n"
+	"uniform sampler2D lt, ht; uniform float k, gs, hk; uniform vec3 tint, tintg; uniform vec2 sz; uniform int tm, own; uniform float olift; uniform vec4 tq; uniform vec3 tdim, tcore, thalo; uniform vec2 thr; out vec4 fragc;\n"
+	"void main() { vec3 h = max(txb(ht, gl_FragCoord.xy / sz).rgb, 0.0) * hk;\n"
+	"  if (own != 0) { vec4 c = max(texelFetch(lt, ivec2(gl_FragCoord.xy), 0), 0.0); vec3 v = pow(k * (vec3(c.r) + h), vec3(1.0 / 2.2));\n"   /* (its own line's profile: PH_FS_BEAM) */
+	"    fragc = vec4(v * mix(thalo, tcore, mix(olift, 1.0, smoothstep(thr.x, thr.y, c.g))), c.r > 0.0 ? c.a / c.r : 0.0); return; }\n"
+	"  vec3 l = max(texelFetch(lt, ivec2(gl_FragCoord.xy), 0).rgb, 0.0) + h;\n"
 	"  if (tm != 3 && l == vec3(0.0)) { fragc = vec4(0.0); return; }\n"   /* (no light here, nor the glass's glow: black, as below gives it - without its
 	                                              ~20 reads round the pixel (2026-11-26). tm 3 shows its neighbours' light: not there) */
 	"  vec4 lr = texelFetch(lt, ivec2(gl_FragCoord.xy), 0); float ll = dot(max(lr.rgb, 0.0), vec3(1.0 / 3.0)); float age = ll > 0.0 ? max(lr.a, 0.0) / ll : 0.0;\n"
@@ -561,6 +575,7 @@ static void ph_stat_add (const float *b, int n, int slot, float sc)   /* (pieces
 /* (the pieces - 24 floats each, as ph_frame lays them out - as chains for PH_FS_CH: up to four that follow each other (each starts where
  *  the last ended), with the same spot (sigma, R) and channels, joined while the chain's square stays at most 0.6 x their own squares
  *  together - a long piece's square alone is mostly its own, it stays alone. Returns the chains; sq: their squares' area, px) */
+static int ph_own_on;   /* (this pass in PH_FS_BEAM's own-profile way) */
 static int ph_chains (const float *in, int n, float *out, double *sq)
 {
 	#define CMN(a, b) ((a) < (b) ? (a) : (b))
@@ -573,7 +588,7 @@ static int ph_chains (const float *in, int n, float *out, double *sq)
 		 *  channels as shares of its brightest) */
 		const int grey = o[17] == o[18] && o[18] == o[19]; const float W = grey ? o[17] : CMX (o[17], CMX (o[18], o[19]));
 		float mk[3] = { 1, 1, 1 }; if (!grey) for (int i = 0; i < 3; i++) mk[i] = W > 0 ? o[17 + i] / W : 0.0f;
-		float px[5] = { o[0], o[2] }, py[5] = { o[1], o[3] }, w[4] = { W }, ag[4] = { o[22] };
+		float px[5] = { o[0], o[2] }, py[5] = { o[1], o[3] }, w[4] = { W }, ag[4] = { o[22] }, zz[4] = { o[23] };
 		float lx = CMN (o[0], o[2]), hx = CMX (o[0], o[2]), ly = CMN (o[1], o[3]), hy = CMX (o[1], o[3]);
 		float own = (hx - lx + e2) * (hy - ly + e2); int j = 1;
 		while (grey && j < 4 && k + j < n) {
@@ -582,14 +597,14 @@ static int ph_chains (const float *in, int n, float *out, double *sq)
 			const float nlx = CMN (lx, q[2]), nhx = CMX (hx, q[2]), nly = CMN (ly, q[3]), nhy = CMX (hy, q[3]);
 			const float qo = ((q[2] > q[0] ? q[2] - q[0] : q[0] - q[2]) + e2) * ((q[3] > q[1] ? q[3] - q[1] : q[1] - q[3]) + e2);
 			if ((nhx - nlx + e2) * (nhy - nly + e2) > 0.6f * (own + qo)) break;
-			px[j + 1] = q[2]; py[j + 1] = q[3]; w[j] = q[17]; ag[j] = q[22]; own += qo; lx = nlx; hx = nhx; ly = nly; hy = nhy; j++;
+			px[j + 1] = q[2]; py[j + 1] = q[3]; w[j] = q[17]; ag[j] = q[22]; zz[j] = q[23]; own += qo; lx = nlx; hx = nhx; ly = nly; hy = nhy; j++;
 		}
 		for (int i = j + 1; i < 5; i++) { px[i] = px[j]; py[i] = py[j]; }
 		for (int i = j; i < 4; i++) w[i] = ag[i] = 0;
 		c[0] = px[0]; c[1] = py[0]; c[2] = px[1]; c[3] = py[1]; c[4] = px[2]; c[5] = py[2]; c[6] = px[3]; c[7] = py[3];
 		c[8] = px[4]; c[9] = py[4]; c[10] = (float) j; c[11] = sg;
 		for (int i = 0; i < 4; i++) { c[12 + i] = w[i]; c[16 + i] = ag[i]; }
-		c[20] = R; c[21] = mk[0]; c[22] = mk[1]; c[23] = mk[2];
+		if (ph_own_on) for (int i = 0; i < 4; i++) c[20 + i] = zz[i]; else { c[20] = R; c[21] = mk[0]; c[22] = mk[1]; c[23] = mk[2]; }
 		if (sq) *sq += (double) (hx - lx + e2) * (hy - ly + e2);
 		k += j;
 	}
@@ -606,7 +621,7 @@ static void ph_pieces (GLuint prog, const float *b, int n, float w, float h, int
 	if (ch) { if ((size_t) n * 24 > ph_cbufn) { free (ph_cbuf); ph_cbufn = (size_t) n * 24 + 4096; ph_cbuf = malloc (ph_cbufn * sizeof (float)); }
 		m = ph_chains (b, n, ph_cbuf, ph_stat ? &sq : NULL); b = ph_cbuf; prog = ph_beamc; }
 	glUseProgram_ (prog); glUniform2f_ (ph_ul (prog, "sz"), w, h);
-	if (prog != ph_cap) { PU1I (prog, "halo", halo); if (halo) glUniform2f_ (ph_ul (prog, "hsh"), hs[0], hs[1]); }
+	if (prog != ph_cap) { PU1I (prog, "own", ph_own_on); if (ch) glUniform2f_ (ph_ul (prog, "rkc"), ph_rk, ph_rc); PU1I (prog, "halo", halo); if (halo) glUniform2f_ (ph_ul (prog, "hsh"), hs[0], hs[1]); }
 	glBindVertexArray_ (ph_vao); glBindBuffer_ (GL_ARRAY_BUFFER, ph_vbo);
 	glBufferData_ (GL_ARRAY_BUFFER, (ptrdiff_t) ((size_t) m * 24 * sizeof (float)), b, GL_STREAM_DRAW);
 	PHREP (glDrawArraysInstanced_ (GL_TRIANGLES, 0, 6, m));
@@ -625,7 +640,7 @@ static int ph_merge (float *b, int n)
 	for (int k = 0; k < n; ) {
 		const float *f = b + (size_t) k * 24; float o[24]; memcpy (o, f, sizeof o); int j = 1;
 		if (o[17] == o[18] && o[18] == o[19] && (o[0] != o[2] || o[1] != o[3])) {
-			float w = o[17], wa = o[17] * o[22], px[16], py[16], cx = w * 0.5f * (o[2] - o[0]), cy = w * 0.5f * (o[3] - o[1]); px[0] = o[2]; py[0] = o[3];
+			float w = o[17], wa = o[17] * o[22], z = o[23], px[16], py[16], cx = w * 0.5f * (o[2] - o[0]), cy = w * 0.5f * (o[3] - o[1]); px[0] = o[2]; py[0] = o[3];
 			while (j < 16 && k + j < n) { const float *q = f + (size_t) j * 24;
 				if (q[0] != px[j - 1] || q[1] != py[j - 1] || q[16] != o[16] || q[20] != o[20] || q[17] != q[18] || q[18] != q[19] || (q[0] == q[2] && q[1] == q[3])) break;
 				const float dx = q[2] - o[0], dy = q[3] - o[1], L2 = dx * dx + dy * dy; if (L2 > ph_mlen * ph_mlen || L2 < 1e-6f) break;
@@ -634,12 +649,51 @@ static int ph_merge (float *b, int n)
 				if (!ok) break;
 				const float nw = w + q[17], nx = cx + q[17] * (0.5f * (q[0] + q[2]) - o[0]), ny = cy + q[17] * (0.5f * (q[1] + q[3]) - o[1]);
 				const float mx = nx - 0.5f * dx * nw, my = ny - 0.5f * dy * nw; if (mx * mx + my * my > ph_mdev * ph_mdev * nw * nw) break;
-				cx = nx; cy = ny; px[j] = q[2]; py[j] = q[3]; w += q[17]; wa += q[17] * q[22]; j++; }
-			if (j > 1) { o[2] = px[j - 1]; o[3] = py[j - 1]; o[17] = o[18] = o[19] = w; o[22] = w > 0 ? wa / w : o[22];
+				cx = nx; cy = ny; px[j] = q[2]; py[j] = q[3]; w += q[17]; wa += q[17] * q[22]; z += q[23]; j++; }
+			if (j > 1) { o[2] = px[j - 1]; o[3] = py[j - 1]; o[17] = o[18] = o[19] = w; o[22] = w > 0 ? wa / w : o[22]; o[23] = z;
 				o[4] = o[0]; o[5] = o[1]; o[6] = o[2]; o[7] = o[3]; } }
 		memcpy (b + (size_t) m++ * 24, o, sizeof o); k += j; }
 	return m;
 }
+/* (each piece's light against its own line's peak there - PH_FS_BEAM's own way -, into o[23]: the line's peak the light it lays down over
+ *  a spot's width, sqrt(2 pi) sigma, along it round the piece's middle - a long piece's own, for the short pieces of a round shape or a
+ *  line's ends their neighbours' with it. Pieces that follow each other, each from where the last ended; a resting beam: all of its
+ *  pieces at that place. Returns 0 when a piece has a colour (the 3D Imager): the picture as before) */
+static int ph_own (float *b, int n)
+{
+	for (int k = 0; k < n; k++) { const float *o = b + (size_t) k * 24; if (o[17] != o[18] || o[18] != o[19]) return 0; }
+	#define PO(i) (b + (size_t) (i) * 24)
+	#define PLEN(o) sqrtf (((o)[2] - (o)[0]) * ((o)[2] - (o)[0]) + ((o)[3] - (o)[1]) * ((o)[3] - (o)[1]))
+	for (int k = 0; k < n; k++) { float *o = PO (k); const float sg = o[20], L = PLEN (o), W = o[17]; o[23] = 0; if (!(W > 0)) continue;
+		if (L < 1e-3f) { float e = W;
+			for (int d = -1; d <= 1; d += 2) for (int j = k + d; j >= 0 && j < n; j += d) { const float *q = PO (j); if (PLEN (q) >= 1e-3f || fabsf (q[0] - o[0]) > 0.05f || fabsf (q[1] - o[1]) > 0.05f) break; e += q[17]; }
+			o[23] = W / (1.177f * e); continue; }
+		const float hw = 1.2533f * sg; float e = L > 2 * hw ? W * 2 * hw / L : W;
+		if (L < 2 * hw) for (int d = -1; d <= 1; d += 2) { float left = hw - 0.5f * L, x = d > 0 ? o[2] : o[0], y = d > 0 ? o[3] : o[1];
+			for (int j = k + d; j >= 0 && j < n && left > 0; j += d) { const float *q = PO (j); if (fabsf ((d > 0 ? q[0] : q[2]) - x) > 0.02f || fabsf ((d > 0 ? q[1] : q[3]) - y) > 0.02f || q[20] != sg) break;
+				const float l = PLEN (q); if (l < 1e-3f) continue; e += l > left ? q[17] * left / l : q[17]; left -= l; x = d > 0 ? q[2] : q[0]; y = d > 0 ? q[3] : q[1]; } }
+		o[23] = W / (1.041f * e); }
+	/* (a short dash with a resting spot at its ends - the raster text of Last Human, Mine Storm - is one core, not three on top of each
+	 *  other: each counts by its share of what the others of its stroke lay down at its middle. A brighter neighbour as one alike: a
+	 *  faint line beside its bright corner spot keeps its white core) */
+	static float *sh; static int shn; if (n > shn) { free (sh); shn = n + 1024; sh = malloc (shn * sizeof (float)); } if (!sh) return 1;
+	for (int k = 0; k < n; k++) { const float *o = PO (k); const float sg = o[20], mx = 0.5f * (o[0] + o[2]), my = 0.5f * (o[1] + o[3]), L = PLEN (o), r2 = 6.25f * sg * sg; sh[k] = 1.0f;
+		if (!(o[17] > 0) || L > 5 * sg) continue; const int dot = L < 1e-3f; const float pk = o[17] / o[23];
+		for (int d = -1; d <= 1; d += 2) { int same = 1; for (int j = k + d, c = 0; j >= 0 && j < n && c < 8; j += d, c++) { const float *q = PO (j); if (!(q[17] > 0)) continue;
+			const float dx = q[2] - q[0], dy = q[3] - q[1], l2 = dx * dx + dy * dy; const int qd = l2 < 1e-6f; float t = qd ? 0 : ((mx - q[0]) * dx + (my - q[1]) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+			const float ex = q[0] + t * dx - mx, ey = q[1] + t * dy - my, e2 = ex * ex + ey * ey; if (e2 > r2) break; if (dot && qd && same && e2 < 0.005f) continue; same = 0;
+			if (!dot && !qd) continue;   /* (moving pieces of one line: in its peak already) */
+			const float x = e2 / (1.8387f * sg * sg), pq = q[17] / q[23]; float w = expf (-x * sqrtf (sqrtf (x))); if (!qd && (t <= 0 || t >= 1)) w *= 0.5f;   /* (a line's end: half its light) */
+			sh[k] += (pq < pk ? pq / pk : 1.0f) * w; if (!qd) break; } } }
+	for (int k = 0; k < n; k++) PO (k)[23] /= sh[k];
+	#undef PO
+	#undef PLEN
+	return 1;
+}
+/* (a small picture: the blue edge a little whiter, evenly - the rule before took the pixel beside a thin line's crest for its crest on
+ *  screens under ~1300 px across, so its blue was fainter there; measured on Spike, Mine Storm III, Veccy Road and Berzerk, 480 - 1600 px
+ *  across, blue less red over the lit pixels: as before at each size) */
+static float ph_olift (void) { const float x = 1.0f - ph_fh / 1720.0f; return x > 0 ? 0.78f * x : 0.0f; }
 static int ph_frame (int npl, double dt, int glow, int after, int shot)
 {
 	const int beam = bt_gpu && ph_beam && ph_sat; if (beam) glow = 0;   /* (the beam on the phosphor: the glass's glow is in the light itself) */
@@ -668,6 +722,8 @@ static int ph_frame (int npl, double dt, int glow, int after, int shot)
 	/* (a small screen's: the pieces joined - each pass's own) */
 	int pn[2] = { npl, ex_n };
 	if (ph_mlen < 0) { ph_mlen = ph_v3d () ? 1.0f : 0.0f; const char *z = getenv ("VX_MERGE"); if (z) { ph_mlen = 0; sscanf (z, "%f,%f", &ph_mlen, &ph_mdev); } }
+	int own[2] = { 0, 0 }; { static int on = -1; if (on < 0) on = !(getenv ("VX_OWN") && !atoi (getenv ("VX_OWN")));   /* (VX_OWN=0: the colour as before 2026-12-27) */
+	  if (beam && on && vx_tint_mode == 4 && !getenv ("VX_TINTMODE")) { own[0] = ph_own (ph_buf, npl); if (ex_n) own[1] = ph_own (ph_buf + (size_t) npl * 24, ex_n); } }
 	if (beam && ph_mlen > 0) { pn[0] = ph_merge (ph_buf, npl); if (ex_n) pn[1] = ph_merge (ph_buf + (size_t) npl * 24, ex_n); }
 	/* the fresh light */
 	if (beam && !ph_L) { ph_made = 0; ph_size (); if (!ph_ok) return 0; }
@@ -677,7 +733,7 @@ static int ph_frame (int npl, double dt, int glow, int after, int shot)
 	ph_target (beam ? ph_L : dstF, 0, 0, ph_fw, ph_fh); glClearColor_ (0, 0, 0, 0); glClear_ (GL_COLOR_BUFFER_BIT);
 	if (pc) {
 		glEnable_ (GL_BLEND); glBlendFunc_ (GL_ONE, GL_ONE);
-		ph_pieces (capp, ph_buf + (size_t) p0 * 24, pn[pass], (float) ph_fw, (float) ph_fh, 0, NULL, pass ? 6 : 0);
+		ph_own_on = own[pass]; ph_pieces (capp, ph_buf + (size_t) p0 * 24, pn[pass], (float) ph_fw, (float) ph_fh, 0, NULL, pass ? 6 : 0); ph_own_on = 0;
 		if (ph_stat) ph_stat_add (ph_buf + (size_t) p0 * 24, pn[pass], pass ? 6 : 0, (float) ph_fw * ph_fh);
 		glDisable_ (GL_BLEND);
 	}
@@ -721,7 +777,8 @@ static int ph_frame (int npl, double dt, int glow, int after, int shot)
 		{ float tg[3], t0[3], tn[3], mx = 0; static const float BT_TINT[3] = { 0.65f, 0.86f, 1.0f };
 		  white_gain (opt_white, tg); white_gain (12000.0, t0);
 		  for (int k = 0; k < 3; k++) { tn[k] = BT_TINT[k] * tg[k] / t0[k]; if (tn[k] > mx) mx = tn[k]; }
-		  glBindVertexArray_ (g_vao); ph_target (dstF, 0, 0, ph_fw, ph_fh); glUseProgram_ (ph_sat);
+		  glBindVertexArray_ (g_vao); ph_target (dstF, 0, 0, ph_fw, ph_fh); glUseProgram_ (ph_sat); PU1I (ph_sat, "own", own[pass]);
+		  { static float ol = -2; if (ol == -2) { const char *z = getenv ("VX_OWNLIFT"); ol = z ? (float) atof (z) : -1; } PU1F (ph_sat, "olift", ol >= 0 ? ol : ph_olift ()); }
 		  ph_bind (ph_sat, "lt", 0, ph_L); ph_bind (ph_sat, "ht", 1, ph_H);
 		  PU1F (ph_sat, "k", (float) (BT_EXPO * BT_SPOT / pow (OV_LINE_GAIN, 2.2) * pow (look_gain (), 2.2)));
 		  PU1F (ph_sat, "hk", (float) pow (look_gain (), -2.2));   /* (Medium, Bright: the glass's glow as the Vectrex look's - only the lines lifted, the owner 2026-11-27) */   /* (Bright, Medium: the tube's light lifted here - all that comes of it with it) */   /* (the PC's screen value / OV_LINE_GAIN: the scale the phosphor and the sheet work in) */

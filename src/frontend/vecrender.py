@@ -461,9 +461,10 @@ void main() {                          // (8 x 8 pixels, weighted 1 3 3 1 per pa
 FRESH_COV = b"""
 uniform sampler2D tex;
 uniform float ck;                       // (beam trace: the frame holds light, not screen values - x this first; else 1)
+uniform float own;                      // (1: red the light, green the lines' own profiles, blue the glass's glow - CAPSULE_SHADER)
 void main() {
     vec4 c = texture2D(tex, gl_TexCoord[0].st);
-    gl_FragColor = vec4(0.25 * clamp(ck * max(c.r, max(c.g, c.b)) / 0.5, 0.0, 1.0), 0.0, 0.0, 0.0);   // (a faint edge counts for
+    gl_FragColor = vec4(0.25 * clamp(ck * (own > 0.5 ? c.r + c.b : max(c.r, max(c.g, c.b))) / 0.5, 0.0, 1.0), 0.0, 0.0, 0.0);   // (a faint edge counts for
                                         //  little: counted whole, a bright line where another frame's faint edge lay was
                                         //  halved - gaps in a moving shape, the rotor test cart, 2026-10-29)   // (quarters: an 8-bit buffer counts to 4
 }
@@ -505,6 +506,9 @@ void main() {
 CAPSULE_SHADER = b"""
 uniform vec2 fcs;                          // (Basic: the lines drawn at the phosphor's size - window px per pixel here)
 uniform float premul;
+uniform float own;                         // (1: a picture in grey - red the light, green the sum of each piece's place in its own line's
+                                           //  profile, gl_TexCoord[4].x its light against that line's peak (vxbuild.c vxb_own), blue the glass's glow:
+                                           //  SAT_SHADER's colour by the line itself, not by the brightest light near it; libretro gpu_phos.c PH_FS_BEAM)
 uniform float timed, age0, dtw, gain, beam, hsg;   // (hsg: a spot wider than this, px, is the glass's glow - a plain Gaussian)
 uniform vec3 wb;
 uniform vec3 wbc;
@@ -517,11 +521,13 @@ float Phi(float x) {                        // the normal distribution (erf: Abr
     float e = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-z * z);
     return 0.5 + 0.5 * (x < 0.0 ? -e : e);
 }
+float near2(float w2, float sg) { float x = w2 / (1.8387 * sg * sg); return max(1.0 - x * (0.5165 + 0.3185 * x), 0.3); }   // (exp(-(w / a)^2.6) nearly:
+                                           //  a thin line's crest between two pixels' middles - against the pixel nearest to it)
 void main() {
     vec4 s = gl_TexCoord[0];
     vec2 p = gl_FragCoord.xy * fcs, a = s.xy, ba = s.zw - s.xy;
     float sg = gl_Color.a * 16.0;
-    float g;
+    float g, nr = 1.0; bool glow = false;
     float sw = sqrt(sg * sg + max(fcs.x * fcs.x - 1.0, 0.0) / 12.0);   // (larger pixels: the spot as wide as one of them
                                                                          //  - point samples of a thin line broke it up -
                                                                          //  its light the same: below)
@@ -536,15 +542,19 @@ void main() {
         // the spot's profile: flatter on top and steeper at the sides than a Gaussian - exp(-(d / a)^2.6), the same width at half
         // height and the same light (the owner's photo of Vectorblade's logo: a line 0.70 / 1.00 / 1.30 / 1.70 units wide at 75 / 50 /
         // 25 / 10 % of its peak; a Gaussian of that half width 0.64 / 1.00 / 1.41 / 1.82)
-        if (sg > hsg) {                     // (the glass's glow: no flat top, no edge - it fades out; the spot's profile on it was a disc that stopped)
+        if (sg > hsg) { glow = true;        // (the glass's glow: no flat top, no edge - it fades out; the spot's profile on it was a disc that stopped)
             if (L < 1e-3) g = 4.0 * exp(-length(q) / (0.5 * sg));   // (a spot's glow: brightest at the spot, fading steadily - the same light as the Gaussian's; that one stood round a dot as an even disc with a rim, the screen's last step to black)
             else { vec2 t = ba / L; float u = dot(q, t), v = q.x * t.y - q.y * t.x;
                 // (beside a line: 3 x as bright at the line as the Gaussian and down to black at the same reach, 3 sigma - the owner,
                 //  2026-11-22: BT_HALO_A, BT_HALO_N; the core: gpu_phos.c PH_FS_BEAM hsh)
                 g = 2.5066283 * sg / L * 3.0 * pow(max(1.0 - abs(v) / (3.0 * sg), 0.0), 3.0) * (Phi(u / sg) - Phi((u - L) / sg)); }
-        } else if (L < 1e-3) g = 1.177 * exp(-pow(length(q) / (1.356 * sg), 2.6));
-        else {
+        } else if (L < 1e-3) { float x = pow(length(q) / (1.356 * sg), 2.6); g = 1.177 * exp(-x);
+            if (own > 0.5) { if (sg < 1.6 * fcs.x) { vec2 e = (fract(a / fcs) - 0.5) * fcs; nr = near2(dot(e, e), sg); }
+                nr *= exp(0.5 * x); }       // (a spot counts a little narrower than its light - its profile ^ 1.5: raster text, rows of
+                                            //  spots that touch, keeps its blue edge)
+        } else {
             vec2 t = ba / L; float u = dot(q, t), v = q.x * t.y - q.y * t.x;
+            if (own > 0.5 && sg < 1.6 * fcs.x) { float m = max(abs(t.x) * fcs.y, abs(t.y) * fcs.x), w = v - m * floor(v / m + 0.5); nr = near2(w * w, sg); }
             g = 2.5066283 * sg / L * 1.041 * exp(-pow(abs(v) / (1.356 * sg), 2.6)) * (Phi(u / sg) - Phi((u - L) / sg));
         }
     } else {
@@ -556,8 +566,10 @@ void main() {
         float age = timed > 1.5 ? age0 : age0 - gl_TexCoord[1].x;   // (imm: all lines at age0 - Smooth motion's game-frame lines)
         if (age < 0.0 || age >= dtw) discard;          // (not drawn yet / already lit earlier)
         gl_FragColor = vec4(gl_Color.rgb * g * gain, exp(-age));      // (alpha: freshness, e^-age)
+        if (own > 0.5) gl_FragColor.rgb = glow ? vec3(0.0, 0.0, gl_FragColor.r) : vec3(gl_FragColor.r, gl_TexCoord[4].x * g / nr, 0.0);
         return;
     }
+    if (own > 0.5) { gl_FragColor = vec4(glow ? vec3(0.0, 0.0, gl_Color.r * g) : vec3(gl_Color.r * g, gl_TexCoord[4].x * g / nr, 0.0), g); return; }
     gl_FragColor = premul > 0.5 ? vec4(cold(gl_Color.rgb * g, wb), g) : vec4(cold(gl_Color.rgb, wb), g);   // (wb: crisp lines)
 }
 """
@@ -919,6 +931,10 @@ def _vxb_get():
             if os.environ.get('VX_BUILD_THREADS'): lib.vxb_threads(int(os.environ['VX_BUILD_THREADS']))
         except AttributeError:
             pass
+        try:                                    # (the pieces' light against their own lines' peaks: the vectors' colour where lines meet)
+            lib.vxb_own.argtypes = [ci, vp, vp, ctypes.c_double, vp]; lib.vxb_own.restype = ci; lib.own_ok = os.environ.get('VX_OWN', '1') != '0'
+        except AttributeError:
+            lib.own_ok = False
         try:                                    # (Smooth motion's work, native/vxsmooth.c: vectrex_emu.py sm_frame_c, sm_merge)
             cd = ctypes.c_double
             lib.vxs_frame.argtypes = [vp, ci, vp, ci, ci, cd, cd, cd, cd, ctypes.POINTER(cd), vp, ci, vp, ci, vp, vp, vp, vp, cd, cd, cd]
@@ -1004,6 +1020,7 @@ uniform int tm;                         // (1: the vectors' colour by their prof
 uniform vec2 px;                        // (a texel)
 uniform vec3 tcore, thalo;
 uniform vec2 thr;
+uniform float own, olift;               // (own 1: green the lines' own profiles - CAPSULE_SHADER; olift: a small picture's edge a little whiter)
 vec3 cold(vec3 c, vec3 wb) {               // the glow's tint in the faint light, the tube's white in the bright core (BT_GLOW)
     float m = max(c.r, max(c.g, c.b)) * gs;
     return c * mix(wb, wbc, smoothstep(0.35, 0.9, m));
@@ -1012,6 +1029,10 @@ float lum(vec2 uv) { return dot(max(texture2D(tex, uv).rgb, vec3(0.0)), vec3(1.0
 void main() {
     vec4 c = texture2D(tex, gl_TexCoord[0].st);
     vec3 l = max(c.rgb, vec3(0.0));          // (the pieces' light, added up: the phosphor's law is in each piece - bt2_light)
+    if (tm == 1 && own > 0.5) {              // (the place in its own line's profile, as the piece itself says it: another line near or across it
+        gl_FragColor = vec4(pow(vec3(k * (l.r + l.b)), vec3(1.0 / 2.2)) * mix(thalo, tcore, mix(olift, 1.0, smoothstep(thr.x, thr.y, l.g))), c.a);
+        return;                              //  changes nothing - no blue where lines meet; 2026-12-27, the owner's 32" screen)
+    }
     if (tm == 1) {                           // (every vector the same at every brightness: a white core, a blue halo where
         vec2 uv = gl_TexCoord[0].st;         //  its light falls off - by the pixel's place in its own line's profile)
         float lc = dot(l, vec3(1.0 / 3.0)), e = 0.0;
@@ -2442,7 +2463,7 @@ class GLBloomRenderer(GLRenderer):
         self.u_dir = GetUniform(self.prog, b'dir')
         try:
             self.covprog = program(FRESH_COV, 'fresh coverage'); self.avgprog = program(FRESH_NORM, 'fresh average')
-            self.u_c = GetUniform(self.covprog, b'tex'); self.u_ck = GetUniform(self.covprog, b'ck'); self.u_n = (GetUniform(self.avgprog, b'tex'), GetUniform(self.avgprog, b'cnt'))
+            self.u_c = GetUniform(self.covprog, b'tex'); self.u_ck = GetUniform(self.covprog, b'ck'); self.u_cown = GetUniform(self.covprog, b'own'); self.u_n = (GetUniform(self.avgprog, b'tex'), GetUniform(self.avgprog, b'cnt'))
         except Exception:   # noqa: (without them: added up, as before; names of their own - cprog is the capsules')
             self.covprog = None
         try:
@@ -2452,9 +2473,9 @@ class GLBloomRenderer(GLRenderer):
             self.downprog = None
         self.cprog = program(CAPSULE_SHADER, 'capsule')
         self.u_premul = GetUniform(self.cprog, b'premul')
-        self.u_t = {k: GetUniform(self.cprog, k.encode()) for k in ('timed', 'age0', 'dtw', 'gain', 'beam', 'hsg', 'wb', 'wbc', 'fcs')}
+        self.u_t = {k: GetUniform(self.cprog, k.encode()) for k in ('timed', 'age0', 'dtw', 'gain', 'beam', 'hsg', 'wb', 'wbc', 'fcs', 'own')}
         self.satprog = program(SAT_SHADER, 'beam trace phosphor')
-        self.u_sat = {k: GetUniform(self.satprog, k.encode()) for k in ('tex', 'k', 'wb', 'wbc', 'gs', 'tm', 'px', 'tcore', 'thalo', 'thr')}
+        self.u_sat = {k: GetUniform(self.satprog, k.encode()) for k in ('tex', 'k', 'wb', 'wbc', 'gs', 'tm', 'px', 'tcore', 'thalo', 'thr', 'own', 'olift')}
         self.ClientActiveTexture = proc('glClientActiveTexture', None, u)
         self.MultiTexCoord4f = proc('glMultiTexCoord4f', None, u, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float)
         self.ActiveTexture = proc('glActiveTexture', None, u)
@@ -3161,7 +3182,25 @@ class GLBloomRenderer(GLRenderer):
         the beam energy per pixel (needs the cycle count per line; without it: a medium beam)"""
         self._draw_built(self._build(lines, gain))
 
-    def _draw_built(self, b, age0=None, dtw=0.0, imm=False):
+    def _hsg(self):
+        """a spot wider than this, window px, is the glass's glow"""
+        return 0.5 * BT_HALO_S * 160.0 * (self.map[0] if hasattr(self, 'map') else 1.0) / BT_UNITS
+
+    @staticmethod
+    def _own_all(bs):
+        """these built pictures can be drawn with the lines' own profiles (CAPSULE_SHADER's own): all of them, or none"""
+        bs = [b for b in bs if b]
+        return bool(bs) and all(len(b) > 9 and b[9] is not None for b in bs)
+
+    def _olift(self):
+        """SAT_SHADER's olift, as the core's ph_olift (its picture 1720 px high: 6.08 px a unit)"""
+        z = os.environ.get('VX_OWNLIFT')
+        if z: return float(z)
+        fw = getattr(self, 'fsize', self.size)[0]
+        x = 1.0 - 160.0 * self.map[0] / BT_UNITS * fw / max(1.0, float(self.size[0])) / 6.08
+        return 0.78 * x if x > 0 else 0.0
+
+    def _draw_built(self, b, age0=None, dtw=0.0, imm=False, own=False):
         """draw built capsules; with age0 (s since the batch's start): the fresh light of the lines
         drawn in the last dtw seconds, with their life left (imm: all lines, as drawn now)"""
         if not b:
@@ -3187,6 +3226,8 @@ class GLBloomRenderer(GLRenderer):
             for unit in (0x84C2, 0x84C3):
                 self.ClientActiveTexture(unit); gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
             self.MultiTexCoord4f(0x84C2, 0.0, 0.0, 0.0, 0.0); self.MultiTexCoord4f(0x84C3, 0.0, 0.0, 0.0, 0.0)
+        if own:                                            # (unit 4: the piece's light against its own line's peak)
+            self.ClientActiveTexture(0x84C4); gl.glEnableClientState(GL_TEXTURE_COORD_ARRAY); gl.glTexCoordPointer(1, GL_FLOAT, 0, b[9])
         self.ClientActiveTexture(0x84C0)
         self.UseProgram(self.cprog)
         bt = len(b) > 6 and b[6]                           # (built for the beam trace)
@@ -3194,7 +3235,7 @@ class GLBloomRenderer(GLRenderer):
         u = self.u_t
         self.Uniform2f(u['fcs'], *getattr(self, 'fcs', (1.0, 1.0)))
         self.Uniform1f(u['beam'], 1.0 if bt else 0.0)
-        self.Uniform1f(u['hsg'], 0.5 * BT_HALO_S * 160.0 * (self.map[0] if hasattr(self, 'map') else 1.0) / BT_UNITS)
+        self.Uniform1f(u['hsg'], self._hsg()); self.Uniform1f(u['own'], 1.0 if own else 0.0)
         self.Uniform3f(u['wb'], *(self._wb() if (age0 is None and not bt) else (1.0, 1.0, 1.0)))
         self.Uniform3f(u['wbc'], *(self._wbc() if (age0 is None and not bt) else (1.0, 1.0, 1.0)))   # (crisp lines here; the
                                                                                                  #  rest: SHOW_SHADER / _sat)
@@ -3209,6 +3250,8 @@ class GLBloomRenderer(GLRenderer):
         for k in range(0, n * 4, step):
             gl.glDrawArrays(GL_QUADS, k, min(step, n * 4 - k))
         self.UseProgram(0)
+        if own:
+            self.ClientActiveTexture(0x84C4); gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
         if cuts:
             for unit in (0x84C2, 0x84C3):
                 self.ClientActiveTexture(unit); gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
@@ -3373,10 +3416,15 @@ class GLBloomRenderer(GLRenderer):
                 if lib.vxb_fill(P.ctypes.data, V.ctypes.data, T.ctypes.data, C.ctypes.data, TT.ctypes.data, T2.ctypes.data,
                                 T3.ctypes.data, ctypes.byref(tmax)) != n:
                     return None
+                Z = None                                   # (the vectors' colour: see CAPSULE_SHADER's own)
+                if lib.own_ok:
+                    Z = np.empty(4 * n, dtype=np.float32)
+                    if not lib.vxb_own(n, T.ctypes.data, C.ctypes.data, self._hsg(), Z.ctypes.data):
+                        Z = None                           # (the 3D Imager's colours: by the light around, as before)
             self._tube_open = np.zeros(n, dtype=np.int64)  # (the soft ends add up: none open)
             self.load_f = lf
             cv = lambda a: (ctypes.c_float * a.size).from_buffer(a)   # (the arrays as they are: no copy)
-            return cv(V), cv(T), cv(C), cv(TT), n, tmax.value, True, cv(T2), cv(T3)
+            return cv(V), cv(T), cv(C), cv(TT), n, tmax.value, True, cv(T2), cv(T3), (cv(Z) if Z is not None else None)
         except Exception as e:   # noqa
             _vxb_off(e)
             return None
@@ -4296,11 +4344,11 @@ class GLBloomRenderer(GLRenderer):
                 gl.glClearColor(0, 0, 0, 0); gl.glClear(GL_COLOR_BUFFER_BIT)
                 gl.glBlendFunc(GL_ONE, GL_ONE)
                 self.fcs = (w / float(fw), h / float(fh))
-                self._draw_built(bb)
+                own = self._own_all([bb]); self._draw_built(bb, own=own)
                 self.fcs = (1.0, 1.0)
                 gl.glDisable(GL_BLEND)
                 self.BindFB(GL_FRAMEBUFFER, self.out); gl.glViewport(0, 0, w, h)
-                self._sat(self.F[0], self._wb())
+                self._sat(self.F[0], self._wb(), own=own)
                 bb = None
             elif even:                                    # (even beam: the brighter light, not the sum - max
                 self.BlendEq(0x8008); self.blend_max = True   #  ignores alpha: the spot's falloff in the colour)
@@ -4327,9 +4375,10 @@ class GLBloomRenderer(GLRenderer):
             self.BindFB(GL_FRAMEBUFFER, self.HM[1]); gl.glViewport(0, 0, fw, fh)
             gl.glClearColor(0, 0, 0, 0); gl.glClear(GL_COLOR_BUFFER_BIT)
             gl.glEnable(GL_BLEND); self.BlendFuncSep(GL_ONE, GL_ONE, GL_ONE, GL_ONE); self.BlendEqSep(0x8006, 0x8008)
+            hown = self._own_all([hb for f in hand for hb in f[4][0]])
             for f in hand:
                 for hb in f[4][0]:
-                    self._draw_built(hb, T - f[1], T - f[3])
+                    self._draw_built(hb, T - f[1], T - f[3], own=hown)
             hm_rmin = min(f[4][1] for f in hand)
         self.BindFB(GL_FRAMEBUFFER, self.F[1]); gl.glViewport(0, 0, fw, fh)
         gl.glClearColor(0, 0, 0, 0); gl.glClear(GL_COLOR_BUFFER_BIT)
@@ -4346,13 +4395,15 @@ class GLBloomRenderer(GLRenderer):
         if avg:                                           # (several game frames in this display frame - 30 pictures a
             self.BindFB(GL_FRAMEBUFFER, self.Fc[1])       #  second, a 50 Hz game on a 60 Hz screen: each frame's light
             gl.glClearColor(0, 0, 0, 0); gl.glClear(GL_COLOR_BUFFER_BIT)   #  on its own, summed, then averaged per pixel -
+        immb = self._build(imm, load=False) if imm else None
+        own = self._own_all([f[0] for f in self.young] + [immb])
         for n, f in enumerate(self.young):                #  FRESH_COV / FRESH_NORM. Added up, every line drawn again
             b, t0, t1, done = f[:4]                       #  glowed twice as bright; the brighter of the two kept a line
             if avg:                                       #  that moved at both places at full strength. Within a frame
                 self.BindFB(GL_FRAMEBUFFER, self.F3[1])   #  lines still add up - the owner, 2026-10-29)
                 gl.glClearColor(0, 0, 0, 0); gl.glClear(GL_COLOR_BUFFER_BIT)
                 self.BlendEqSep(eq, 0x8008); self.BlendFuncSep(GL_ONE, GL_ONE, GL_ONE, GL_ONE)
-            self._draw_built(b, T - t0, 1e9 if flush else T - done)
+            self._draw_built(b, T - t0, 1e9 if flush else T - done, own=own)
             if avg:
                 self.UseProgram(0)
                 self.BindFB(GL_FRAMEBUFFER, self.F[1])    # (the sum; the newest freshness)
@@ -4360,7 +4411,7 @@ class GLBloomRenderer(GLRenderer):
                 self._quad(self.F3[0])
                 self.BindFB(GL_FRAMEBUFFER, self.Fc[1])   # (and who drew where)
                 self.BlendEqSep(0x8006, 0x8006)
-                self.UseProgram(self.covprog); self.Uniform1i(self.u_c, 0)
+                self.UseProgram(self.covprog); self.Uniform1i(self.u_c, 0); self.Uniform1f(self.u_cown, 1.0 if own else 0.0)
                 self.Uniform1f(self.u_ck, float(os.environ.get('VX_BT_CK', 8.0)) * BT_EXPO * BT_SPOT * BT_KMAX if (getattr(self, 'beam_trace', False) and hasattr(self, 'satprog')) else 1.0)
                 self._quad(self.F3[0]); self.UseProgram(0)
             f[3] = T
@@ -4372,7 +4423,7 @@ class GLBloomRenderer(GLRenderer):
             self.BlendEqSep(eq, 0x8008); self.BlendFuncSep(GL_ONE, GL_ONE, GL_ONE, GL_ONE)
         if imm:                                           # (imm_max: one even line, no bright joints)
             if getattr(self, 'imm_max', False): self.BlendEq(0x8008)
-            self._draw_built(self._build(imm, load=False), 0.0, 1.0, imm=True)
+            self._draw_built(immb, 0.0, 1.0, imm=True, own=own)
         self.BlendEq(0x8006)                              # (and back to adding, for everything else)
         self.young = keep
         fresh = self.F[0]
@@ -4386,13 +4437,13 @@ class GLBloomRenderer(GLRenderer):
             fresh = self.F4[0]
         if getattr(self, 'beam_trace', False) and hasattr(self, 'satprog'):   # (beam trace: the energy as light)
             self.BindFB(GL_FRAMEBUFFER, self.F2[1]); gl.glDisable(GL_BLEND)
-            self._sat(fresh); fresh = self.F2[0]
+            self._sat(fresh, own=own); fresh = self.F2[0]
         hm_tex = None
         if hm_rmin is not None:                           # (the hand-over's mask, as light - as the fresh light)
             hm_tex = self.HM[0]
             if getattr(self, 'beam_trace', False) and hasattr(self, 'satprog'):
                 self.BindFB(GL_FRAMEBUFFER, self.HM2[1]); gl.glDisable(GL_BLEND)
-                self._sat(self.HM[0]); hm_tex = self.HM2[0]
+                self._sat(self.HM[0], own=hown); hm_tex = self.HM2[0]
         # Smooth motion's afterglow (2026-11-22, as the core's gpu_phos.c ph_ex_mode): the in-between pictures move a line several
         # places a game frame, and every place it left started an afterglow - 2.4 trail lines at 120 Hz where a Vectrex has one.
         # So the afterglow starts only where the game itself drew: once a game frame the app hands in that frame's own lines
@@ -4404,12 +4455,13 @@ class GLBloomRenderer(GLRenderer):
             ex_tex = self.E[0]; exb = getattr(self, 'ex_built', None); exb2 = getattr(self, 'ex_built2', None)
             if exb or exb2:
                 gl.glEnable(GL_BLEND); self.BlendFuncSep(GL_ONE, GL_ONE, GL_ONE, GL_ONE); self.BlendEqSep(eq, 0x8008)
+                eown = self._own_all([exb, exb2])
                 for b_, a_ in ((exb, 'ex_age'), (exb2, 'ex_age2')):   # (AG_MODEL: each frame's lines at their own age - the app's)
-                    if b_: self._draw_built(b_, float(getattr(self, a_, 0.0)) if AG_MODEL else 0.0, 1.0, imm=True)
+                    if b_: self._draw_built(b_, float(getattr(self, a_, 0.0)) if AG_MODEL else 0.0, 1.0, imm=True, own=eown)
                 if AG_MODEL: self.ex_used = True             # (once a game frame: not drawn again at the next refresh)
                 self.BlendEq(0x8006); gl.glDisable(GL_BLEND)
                 if getattr(self, 'beam_trace', False) and hasattr(self, 'satprog'):
-                    self.BindFB(GL_FRAMEBUFFER, self.E2[1]); self._sat(self.E[0]); ex_tex = self.E2[0]
+                    self.BindFB(GL_FRAMEBUFFER, self.E2[1]); self._sat(self.E[0], own=eown); ex_tex = self.E2[0]
         self.fcs = (1.0, 1.0)
         # 2. the phosphor image: aged, lit again where the fresh light is brighter
         od = getattr(self, 'decay_override', None)        # (switching off: frozen, dimmed by the curve)
@@ -4512,7 +4564,7 @@ class GLBloomRenderer(GLRenderer):
         self._wb()
         return self._wb_c
 
-    def _sat(self, tex, wb=(1.0, 1.0, 1.0)):
+    def _sat(self, tex, wb=(1.0, 1.0, 1.0), own=False):
         """the beam trace's energy (tex) as light, into the bound frame buffer (SAT_SHADER; wb: crisp, the white balance)"""
         self.UseProgram(self.satprog); self.Uniform1i(self.u_sat['tex'], 0)
         ex = float(os.environ.get('VX_BT_EXPO', BT_EXPO))    # (the exposure: light -> the screen; VX_BT_EXPO: tests)
@@ -4529,6 +4581,7 @@ class GLBloomRenderer(GLRenderer):
         #  extra wide" - the one vector colour since 2026-11-26)
         on = TINT_GLOW
         self.Uniform1i(self.u_sat['tm'], 1 if on else 0)
+        self.Uniform1f(self.u_sat['own'], 1.0 if own else 0.0); self.Uniform1f(self.u_sat['olift'], self._olift() if own else 0.0)
         if on:
             w_, h_ = getattr(self, 'tex_wh', {}).get(tex, self.size)
             self.Uniform2f(self.u_sat['px'], 1.0 / max(1, w_), 1.0 / max(1, h_))

@@ -21,6 +21,8 @@ New: **an SD card image for the Raspberry Pi 5** (Vectrex_EMU_RaspberryPi5.img.x
 * The picture turns, shrinks and moves to fit a built-in screen. The power can be switched off at any time.
 * Its setup menu has the screen, the look (lines, afterglow, overlay, room light), the sound with the buzz's volume, the
   network, online play and "switch off".
+* Every button of a controller can be given another job: the Vectrex's four, pause, reset, overlay, save and load state,
+  fast forward, volume and more. Kept for each model of controller.
 * Your games go on the card's drive VECTREX, from a PC or over the network. UVMC2, PiTrex and online play work too.
 * To write it: Raspberry Pi Imager, *Use custom*, the file as it is. Win32 Disk Imager needs it unpacked first.
 * Only for the Pi 5, and tested on one so far. Not tested yet: a real Wi-Fi network, DSI screens, the power button.

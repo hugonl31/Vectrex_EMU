@@ -43,11 +43,11 @@ static void m_flush (void)
 	glDisable (0x0BE2); glBindVertexArray (0); glBindBuffer (0x8892, 0); glUseProgram (0); mvn = 0;
 }
 
-/* ---- the settings it changes: three tabs of them; the network's and the online game's are net.c's */
-enum { T_SCREEN, T_LOOK, T_VECTREX, T_NET, T_ONLINE, T_N };
-static const char *const TN[T_N] = { "SCREEN", "LOOK", "VECTREX", "NETWORK", "ONLINE" };
+/* ---- the settings it changes: three tabs of them; the buttons', the network's and the online game's are net.c's */
+enum { T_SCREEN, T_LOOK, T_VECTREX, T_BUTTONS, T_NET, T_ONLINE, T_N };
+static const char *const TN[T_N] = { "SCREEN", "LOOK", "VECTREX", "BUTTONS", "NETWORK", "ONLINE" };
 enum { M_ROT, M_SIZE, M_X, M_Y, M_SPEED, M_DEF1, M_DONE1, M_LINES, M_GLOW, M_GLOWL, M_OVL, M_TINT, M_PRINT, M_ROOM, M_DEF2, M_DONE2,
-	M_VOL, M_BUZZ, M_SPK, M_SWAP, M_START, M_INTRO, M_GAMES, M_RESET, M_OFF, M_DEF3, M_DONE3, M_N };
+	M_VOL, M_BUZZ, M_SPK, M_START, M_INTRO, M_GAMES, M_SAVE, M_LOAD, M_RESET, M_OFF, M_DEF3, M_DONE3, M_N };
 #define X2 "0x|0.25x|0.5x|0.75x|1x|1.25x|1.5x|1.75x|2x"
 /* (vals: the values one after the other, says: what the menu calls them, where that is something else; without vals a number lo .. hi. No key: an action) */
 static const struct { int tab; const char *name, *key, *def, *vals, *says; int lo, hi, step; } MI[M_N] = {
@@ -57,9 +57,9 @@ static const struct { int tab; const char *name, *key, *def, *vals, *says; int l
 	{ T_LOOK, "AFTERGLOW LIGHT", "trail_bright", "1x", "0.5x|0.75x|1x|1.25x|1.5x|2x|3x", NULL, 0, 0, 0 }, { T_LOOK, "OVERLAY", "overlay", "on", "off|on", NULL, 0, 0, 0 }, { T_LOOK, "OVERLAY COLOUR", "ov_tint", "1x", X2, NULL, 0, 0, 0 },
 	{ T_LOOK, "OVERLAY ARTWORK", "ov_print", "1x", X2, NULL, 0, 0, 0 }, { T_LOOK, "ROOM LIGHT", "room", "1x", "off|0.5x|0.75x|1x|1.25x|1.5x|1.75x|2x", NULL, 0, 0, 0 }, { T_LOOK, "THIS PAGE AS AT FIRST", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_LOOK, "DONE", NULL, NULL, NULL, NULL, 0, 0, 0 },
 	{ T_VECTREX, "VOLUME", "volume", "100", NULL, NULL, 0, 100, 5 }, { T_VECTREX, "BUZZ", "buzz_vol", "1x", X2, "off|25%|50%|75%|100%|125%|150%|175%|200%", 0, 0, 0 }, { T_VECTREX, "SMALL SPEAKER SOUND", "speaker", "on", "off|on", NULL, 0, 0, 0 },
-	{ T_VECTREX, "SWAP 1 / 2 AND 3 / 4", "controllers_swap", "off", "off|on", NULL, 0, 0, 0 }, { T_VECTREX, "START WITH", "start", "Mine Storm", "Mine Storm|last", "Mine Storm|last game", 0, 0, 0 }, { T_VECTREX, "SKIP THE INTRO", "skip_intro", "off", "off|on", NULL, 0, 0, 0 },
-	{ T_VECTREX, "THE GAMES LIST", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "RESET BUTTON", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "SWITCH OFF", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "THIS PAGE AS AT FIRST", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "DONE", NULL, NULL, NULL, NULL, 0, 0, 0 } };
-static kv mset[40], fset[200]; static int nmset, nfset; static int menu_on, menu_sel, menu_run, menu_dirty, menu_safe, menu_tab;   /* (menu_sel: -1 none yet) */ static double pic_k = 1, pic_x, pic_y; static int show_speed; static char speed_txt[64];
+	{ T_VECTREX, "START WITH", "start", "Mine Storm", "Mine Storm|last", "Mine Storm|last game", 0, 0, 0 }, { T_VECTREX, "SKIP THE INTRO", "skip_intro", "off", "off|on", NULL, 0, 0, 0 },
+	{ T_VECTREX, "THE GAMES LIST", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "SAVE STATE", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "LOAD STATE", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "RESET BUTTON", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "SWITCH OFF", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "THIS PAGE AS AT FIRST", NULL, NULL, NULL, NULL, 0, 0, 0 }, { T_VECTREX, "DONE", NULL, NULL, NULL, NULL, 0, 0, 0 } };
+static kv mset[40], fset[200]; static int nmset, nfset; static int menu_on, menu_sel, menu_run, menu_dirty, menu_safe, menu_tab;   /* (menu_sel: -1 none yet) */ static double pic_k = 1, pic_x, pic_y; static int show_speed; static char speed_txt[64]; static int mute;
 static int m_wait = 1; static double off_ask, gone_t, peek_t;   /* (m_wait: nothing counts until stick and buttons have been let go) */
 static const char *fraw (const char *k) { kv *o = kfind (fset, nfset, k); return o ? o->val : "-"; }
 /* (what settings.txt says; the buzz has two lines there: on / off, and how loud) */
@@ -71,11 +71,12 @@ static void menu_load (void)
 {
 	char f[1200]; memcpy (fset, set, sizeof set); nfset = nset; if (!strcasecmp (mine ("buzz", "on"), "off")) set_to ("buzz_vol", "0x"); set_to ("buzz", "on");   /* (off: the menu's volume 0) */
 	menu_files (f, sizeof f, "safe_start"); menu_safe = !access (f, F_OK);
-	if (menu_safe) { if (unlink (f)) { } say ("safe picture settings, the menu open"); set_to ("screen", "auto"); set_to ("size", "auto"); for (int i = M_ROT; i <= M_Y; i++) set_to (MI[i].key, MI[i].def); menu_on = 1; menu_sel = -1; return; }
+	if (menu_safe) { if (unlink (f)) { } say ("safe picture settings, the menu open"); set_to ("screen", "auto"); set_to ("size", "auto"); for (int i = M_ROT; i <= M_Y; i++) set_to (MI[i].key, MI[i].def); menu_on = 1; menu_sel = -1; return; }   /* (the controllers' buttons as at first too) */
+	bt_load ();
 	menu_files (f, sizeof f, "menu.txt"); kv t[40]; int n = 0; memset (t, 0, sizeof t); kread (f, t, &n, 40);
 	for (int i = 0; i < n; i++) { char *b = strstr (t[i].val, " | "); if (!b) continue; *b = 0; if (strcmp (b + 3, fval (t[i].key))) continue;
 		if (!strcmp (t[i].key, "buzz")) { strcpy (t[i].key, "buzz_vol"); strcpy (t[i].val, !strcasecmp (t[i].val, "off") ? "0x" : "1x"); }   /* (the first card image's: on / off) */
-		int known = 0; for (int j = 0; j < M_N; j++) known |= MI[j].key && !strcmp (MI[j].key, t[i].key);
+		int known = !strcmp (t[i].key, "controllers_swap"); for (int j = 0; j < M_N; j++) known |= MI[j].key && !strcmp (MI[j].key, t[i].key);
 		if (known) { mset[nmset++] = t[i]; set_to (t[i].key, t[i].val); } }
 }
 static void menu_save (void)
@@ -91,13 +92,13 @@ static void pic_height (void)
 	char z[20] = "auto"; if (shh > cap) snprintf (z, sizeof z, "%d px", cap); set_to ("size", z);
 }
 static void menu_values (void) { pic_k = fmin (fmax (atof (mine ("picture_size", "100")) / 100, 0.4), 1.3); pic_x = atof (mine ("picture_x", "0")) / 200; pic_y = atof (mine ("picture_y", "0")) / 200;   /* (half per cents of the screen's height) */
-	 avol = fmin (fmax (atof (mine ("volume", "100")) / 100, 0), 1); show_speed = !strcasecmp (mine ("show_speed", "off"), "on"); swap_ab = !strcasecmp (mine ("controllers_swap", "off"), "on"); m_rot = rot_of (mine ("rotate", "off")); }
+	 avol = mute ? 0 : fmin (fmax (atof (mine ("volume", "100")) / 100, 0), 1); show_speed = !strcasecmp (mine ("show_speed", "off"), "on"); m_rot = rot_of (mine ("rotate", "off")); }
 static void menu_keep (const char *k, const char *v) { set_to (k, v); kv *o = kfind (mset, nmset, k); if (!o && nmset < 40) { o = &mset[nmset++]; snprintf (o->key, sizeof o->key, "%s", k); } if (o) snprintf (o->val, sizeof o->val, "%s", v); menu_dirty = 1; }
 /* (the overlay switched with its shortcut: the menu's setting too - or the next change here would switch it back) */
 static void menu_note (const char *k, const char *v) { if (strcmp (k, "vectrex_emu_overlay") || !strcasecmp (mine ("overlay", "on"), v)) return; menu_keep ("overlay", v); menu_save (); }
 static void menu_put (int i, const char *v)
 {
-	const char *k = MI[i].key; if (!strcmp (mine (k, MI[i].def), v)) return; menu_keep (k, v); if (i == M_SWAP) tv_held = 1;   /* (the button held is another one now) */
+	const char *k = MI[i].key; if (!strcmp (mine (k, MI[i].def), v)) return; menu_keep (k, v);
 	pic_height (); opts_again (); menu_values (); menu_run = 14; if (MI[i].tab == T_LOOK) peek_t = now () + 1.6;   /* (the game a moment on: the picture as it is now) */
 }
 /* (a value's place in a list, the text of a place) */
@@ -115,12 +116,12 @@ static void menu_says (int i, char *o, size_t n)
 	const char *v = mine (MI[i].key, MI[i].def); const int at = MI[i].vals ? in_list (MI[i].vals, v) : -1; const size_t m = strlen (v);
 	if (at >= 0 && MI[i].says) of_list (MI[i].says, at, o, n); else if (m > 1 && v[m - 1] == 'x') snprintf (o, n, "%.0f%%", atof (v) * 100); else snprintf (o, n, "%.12s%s", v, i == M_SIZE || i == M_VOL ? "%" : "");
 }
-static void tab_enter (void), tabs_left (void), tab_tick (int p, int go), type_tick (int p, int go), menu_paused (int on), switch_off (void), tv_send (int id); static int typing (void), can_off (void);
+static void tab_enter (void), tabs_left (void), tab_tick (int p, int go), type_tick (int p, int go), menu_paused (int on), switch_off (void), tv_send (int id), state_save (void), state_load (void); static int typing (void), can_off (void);
 static void menu_open (void) { menu_on = 1; menu_sel = -1; menu_tab = 0; tv_held = m_wait = 1; off_ask = peek_t = 0; menu_paused (1); say ("the setup menu"); }
 static void menu_close (void) { menu_on = 0; tv_held = 1; menu_save (); tabs_left (); menu_paused (0); say ("the setup menu closed"); }
 static int m_first (int tab) { int i = 0; while (i < M_N && MI[i].tab != tab) i++; return i; }
 static int m_count (int tab) { int n = 0; for (int i = 0; i < M_N; i++) n += MI[i].tab == tab; return n; }
-static void menu_go (int d) { menu_tab = (menu_tab + d + T_N) % T_N; menu_sel = menu_tab < T_NET ? m_first (menu_tab) : 0; off_ask = peek_t = 0; tab_enter (); }
+static void menu_go (int d) { menu_tab = (menu_tab + d + T_N) % T_N; menu_sel = menu_tab < T_BUTTONS ? m_first (menu_tab) : 0; off_ask = peek_t = 0; tab_enter (); }
 /* (once a refresh while it is open: b the four buttons' bits, x y the stick) */
 static void menu_tick (int b, int x, int y)
 {
@@ -136,7 +137,7 @@ static void menu_tick (int b, int x, int y)
 	if (typing ()) { type_tick (p, go); return; }
 	if (p & 1) { menu_close (); return; }
 	if (p & 6) { menu_go (p & 2 ? -1 : 1); return; }
-	if (menu_tab >= T_NET) { tab_tick (p, go); return; }
+	if (menu_tab >= T_BUTTONS) { tab_tick (p, go); return; }
 	const int f = m_first (menu_tab), n = m_count (menu_tab);
 	if (menu_sel < 0) { if (go == 3 || go == 4) menu_go (go == 3 ? -1 : 1); else if (go || p & 8) menu_sel = go == 1 ? f + n - 1 : f; return; }   /* (nothing chosen yet: nothing to change) */
 	if (go || (p && menu_sel != M_OFF)) off_ask = 0;
@@ -144,7 +145,8 @@ static void menu_tick (int b, int x, int y)
 	if (p & 8) switch (menu_sel) {
 	case M_DONE1: case M_DONE2: case M_DONE3: menu_close (); break;
 	case M_DEF1: case M_DEF2: case M_DEF3: for (int i = f; i < f + n; i++) if (MI[i].key) menu_put (i, MI[i].def); peek_t = 0; break;
-	case M_GAMES: menu_close (); tv_send (core_btn ("vectrex_emu_btn_browser", 14)); break; case M_RESET: menu_close (); tv_send (core_btn ("vectrex_emu_btn_reset", 10)); break;
+	case M_GAMES: menu_close (); tv_send (core_btn ("vectrex_emu_btn_browser", 2)); break; case M_RESET: menu_close (); tv_send (core_btn ("vectrex_emu_btn_reset", 14)); break;
+		case M_SAVE: menu_close (); state_save (); break; case M_LOAD: menu_close (); state_load (); break;
 	case M_OFF: if (!can_off ()) break; if (!off_ask || t - off_ask > 6) { off_ask = t; break; } menu_save (); gone_t = t; say ("switching off"); switch_off (); break;
 	default: if (MI[menu_sel].vals) menu_change (menu_sel, 1); }
 }
@@ -163,11 +165,11 @@ static void menu_draw (void)
 		if (gone_t) { m_text (x + 8 * u, y + 40 * u, u, LIT, "SWITCHING OFF ..."); m_text (x + 8 * u, y + 62 * u, u, DIM, "THE POWER CAN GO ONCE THE"); m_text (x + 8 * u, y + 73 * u, u, DIM, "GREEN LIGHT IS OUT."); if (now () - gone_t > 20) m_text (x + 8 * u, y + 95 * u, u, LIT, "IT DID NOT WORK: BUTTON 1"); m_flush (); return; }
 		/* (the tab in the middle, the ones beside it at its sides with their buttons, a dot for each) */
 		if (!peek) { const char *a = TN[(menu_tab + T_N - 1) % T_N], *b = TN[menu_tab], *c = TN[(menu_tab + 1) % T_N]; const double bw = 6 * (double) strlen (b) * u, bx = x + (w - bw) / 2; char t[20]; m_rect (bx - 5 * u, y + 4 * u, bw + 9 * u, 11 * u, BAR); m_text (bx, y + 6 * u, u, LIT, b);
-			snprintf (t, sizeof t, "2 %s", a); m_text (x + 6 * u, y + 6 * u, u, DIM, t); snprintf (t, sizeof t, "%s 3", c); m_text (x + w - (5 + 6 * (double) strlen (t)) * u, y + 6 * u, u, DIM, t); for (int i = 0; i < T_N; i++) m_rect (x + w / 2 + (6 * (i - 2) - 1.5) * u, y + 17 * u, 3 * u, 2 * u, i == menu_tab ? LIT : BAR); }
-		if (typing ()) type_draw (x, y, w, u, LIT, DIM, BAR); else { if (menu_tab >= T_NET) tab_draw (x, y, w, u, LIT, DIM, BAR); else { const int f = m_first (menu_tab), n = m_count (menu_tab); for (int i = f; i < f + n; i++) { if (peek && i != menu_sel) continue; const int on = i == menu_sel, ask = i == M_OFF && off_ask && now () - off_ask < 6;
+			snprintf (t, sizeof t, "2 %s", a); m_text (x + 6 * u, y + 6 * u, u, DIM, t); snprintf (t, sizeof t, "%s 3", c); m_text (x + w - (5 + 6 * (double) strlen (t)) * u, y + 6 * u, u, DIM, t); for (int i = 0; i < T_N; i++) m_rect (x + w / 2 + (6 * (i - (T_N - 1) / 2.0) - 1.5) * u, y + 17 * u, 3 * u, 2 * u, i == menu_tab ? LIT : BAR); }
+		if (typing ()) type_draw (x, y, w, u, LIT, DIM, BAR); else { if (menu_tab >= T_BUTTONS) tab_draw (x, y, w, u, LIT, DIM, BAR); else { const int f = m_first (menu_tab), n = m_count (menu_tab); for (int i = f; i < f + n; i++) { if (peek && i != menu_sel) continue; const int on = i == menu_sel, ask = i == M_OFF && off_ask && now () - off_ask < 6;
 				const double ly = y + (peek ? 4 : 24 + 11 * (i - f)) * u; const float *c = on ? LIT : DIM; if (on) m_rect (x + 4 * u, ly - 2 * u, w - 8 * u, 11 * u, BAR); m_text (x + 8 * u, ly, u, c, i == M_OFF && !can_off () ? "SWITCH OFF: NOT HERE" : ask ? "REALLY? BUTTON 4 ONCE MORE" : MI[i].name);
 				if (MI[i].key) { char v[40], t[60]; menu_says (i, v, sizeof v); snprintf (t, sizeof t, on ? "< %s >" : "%s", v); m_text (x + w - (8 + 6 * (double) strlen (t) - (on ? 0 : -12)) * u, ly, u, c, t); } } }
-		if (!peek) { m_text (x + 8 * u, y + 161 * u, u, DIM, menu_sel < 0 && menu_tab < T_NET ? "STICK UP / DOWN: CHOOSE" : "STICK: CHOOSE AND CHANGE"); m_text (x + 8 * u, y + 172 * u, u, DIM, "4: OK  1: BACK  2 / 3: TABS"); } } }
+		if (cap.on) { m_text (x + 8 * u, y + 161 * u, u, LIT, "PRESS THE BUTTON FOR IT"); m_text (x + 8 * u, y + 172 * u, u, DIM, "STICK LEFT: NONE"); } else if (!peek) { m_text (x + 8 * u, y + 161 * u, u, DIM, menu_tab == T_BUTTONS ? "4, THEN PRESS A NEW BUTTON" : menu_sel < 0 && menu_tab < T_BUTTONS ? "STICK UP / DOWN: CHOOSE" : "STICK: CHOOSE AND CHANGE"); m_text (x + 8 * u, y + 172 * u, u, DIM, "4: OK  1: BACK  2 / 3: TABS"); } } }
 	toast_draw (W, H, PANEL, LIT);
 	m_flush ();
 }

@@ -14,6 +14,7 @@
 /* ---- short lines over the game */
 static char tst[3][160]; static double tst_t[3];
 static void toast (const char *f, ...) { memmove (tst[0], tst[1], sizeof tst - sizeof tst[0]); memmove (tst_t, tst_t + 1, 2 * sizeof *tst_t); va_list a; va_start (a, f); vsnprintf (tst[2], sizeof tst[2], f, a); va_end (a); tst_t[2] = now () + 6; say ("%s", tst[2]); }
+static void toast_back (void) { memmove (tst[1], tst[0], 2 * sizeof tst[0]); memmove (tst_t + 1, tst_t, 2 * sizeof *tst_t); tst_t[0] = 0; }   /* (the newest one away: another in its place) */
 
 /* ---- the system's side */
 static struct { char hex[68], name[36], kind[6]; int sig, known; } nw[40]; static int nnw;
@@ -193,10 +194,20 @@ static void type_tick (int p, int go)             /* (p: the buttons pressed now
 	else if (p & 8) { if (ty.y < 4) { const char c = KP[ty.page][ty.y][ty.x]; if (c != ' ') type_put (c); } else if (ty.x == 0) ty.page = ty.kind ? ty.page : (ty.page + 1) % 3; else if (ty.x == 1) type_put (' '); else if (ty.x == 2) { if (ty.b[0]) type_del (); } else type_done (); }
 }
 
-/* ---- the two tabs' lines */
-enum { A_NONE, A_WIFI, A_SCAN, A_NET, A_FORGET, A_COUNTRY, A_SFTP, A_NAME, A_HOST, A_CODE, A_ADDR, A_ROOM, A_LAN, A_LOOK, A_LEAVE, A_CHAT, A_PORT };
+/* ---- the three tabs' lines: buttons, network, online */
+enum { A_NONE, A_WIFI, A_SCAN, A_NET, A_FORGET, A_COUNTRY, A_SFTP, A_NAME, A_HOST, A_CODE, A_ADDR, A_ROOM, A_LAN, A_LOOK, A_LEAVE, A_CHAT, A_PORT, A_FN, A_PAD, A_SWAP, A_FIRST, A_DONE };
 typedef struct { char l[40], v[28], to[40]; int act, arg, cs; } mrow; static mrow R[90]; static int nR, r_sel[T_N], r_top;
 static mrow *row (int act, int arg, const char *l, const char *f, ...) { static mrow none; if (nR >= 90) return &none; mrow *r = &R[nR++]; memset (r, 0, sizeof *r); r->act = act; r->arg = arg; snprintf (r->l, sizeof r->l, "%s", l); va_list a; va_start (a, f); vsnprintf (r->v, sizeof r->v, f, a); va_end (a); return r; }
+static int b_pl; static int b_pad (void) { int k = pad_of ((unsigned) b_pl); if (k < 0) k = pad_of (b_pl = 0); return k; }   /* (which player's controller) */
+static void rows_buttons (void)
+{
+	const int k = b_pad (); char l[20]; if (k < 0) { row (0, 0, "NO CONTROLLER CONNECTED", ""); return; } snprintf (l, sizeof l, "PLAYER %d", b_pl + 1); row (pad_of (1) >= 0 ? A_PAD : 0, 0, l, "%.*s", pad_of (1) >= 0 ? 15 : 18, pad[k].name);
+	static const unsigned char O[] = { F_B1, F_B2, F_B3, F_B4, F_GAMES, F_MENU, F_RESET, F_PAUSE, F_OVL, F_EJECT, F_SAVE, F_LOAD, F_FAST, F_FASTT, F_SLOW, F_VUP, F_VDN, F_MUTE, F_SPEED, F_UP, F_DOWN, F_LEFT, F_RIGHT };
+	int have_n = 0; for (int s = 0; s < NS; s++) have_n += src_has (k, s);   /* (four buttons, a Vectrex's own: no others to give away) */
+	for (size_t i = 0; i < (have_n > 4 ? sizeof O : 4); i++) { const int f = O[i]; if (b_pl && f >= F_GAMES) continue; char v[60] = ""; for (int s = 0; s < NS; s++) if (pad[k].map[s] == f && src_has (k, s) && strlen (v) < 30) { if (v[0]) strcat (v, ", "); strcat (v, src_name (k, s)); }
+		row (A_FN, f, FN[f], "%.15s", cap.on && cap.fn == f ? "PRESS IT NOW" : v[0] ? v : "-"); }
+	row (A_SWAP, 0, "SWAP 1 / 2 AND 3 / 4", ""); row (A_FIRST, 0, "THIS PAGE AS AT FIRST", ""); row (A_DONE, 0, "DONE", "");
+}
 static void rows_network (void)
 {
 	char ip[40]; row (0, 0, "CABLE", "%s", net_ip ('e', ip, sizeof ip) ? ip : "not connected");
@@ -231,7 +242,7 @@ static void rows_online (void)
 static int r_step (int s, int d) { for (int i = 0; i < nR; i++) { s = (s + d + nR) % nR; if (R[s].act) return s; } return s; }
 static void rows_make (void)                      /* (the line chosen stays the one chosen, also when others come and go) */
 {
-	int *s = &r_sel[menu_tab]; static int tab = -1; mrow was = { 0 }; if (tab == menu_tab && *s < nR) was = R[*s]; tab = menu_tab; nR = 0; if (menu_tab == T_NET) rows_network (); else rows_online ();
+	int *s = &r_sel[menu_tab]; static int tab = -1; mrow was = { 0 }; if (tab == menu_tab && *s < nR) was = R[*s]; tab = menu_tab; nR = 0; if (menu_tab == T_BUTTONS) rows_buttons (); else if (menu_tab == T_NET) rows_network (); else rows_online ();
 	if (was.act) for (int i = 0; i < nR; i++) if (R[i].act == was.act && (was.act == A_NET || was.act == A_LAN || was.act == A_ROOM ? !strcmp (R[i].l, was.l) && !strcmp (R[i].to, was.to) : R[i].arg == was.arg)) { *s = i; break; }
 	if (*s >= nR) *s = nR ? nR - 1 : 0; if (nR && !R[*s].act) *s = r_step (*s, 1);
 }
@@ -256,27 +267,32 @@ static void row_do (int act, int arg, const char *to)
 	case A_FORGET: net_cmd ("forget %s", ns.ssid); break; case A_NAME: type_ask ("YOUR NAME (A-Z, 0-9)", 1, 10, me_name, d_name); break;
 	case A_HOST: net_host (arg); break; case A_LAN: case A_ROOM: net_join (to); break; case A_CODE: type_ask ("THE HOST'S CODE", 1, 5, "", d_code); break; case A_ADDR: type_ask ("THE HOST'S ADDRESS", 2, 21, "", d_addr); break;
 	case A_LOOK: N.room (); break; case A_LEAVE: net_leave (); break; case A_CHAT: type_ask ("CHAT", 0, 60, "", d_chat); break; case A_PORT: N.port (arg); toast ("YOU TAKE PORT %d", arg); menu_close (); break;
+	case A_FN: if (b_pad () >= 0) cap_start (b_pad (), arg); break; case A_DONE: menu_close (); break;
+	case A_SWAP: { const int k = b_pad (); if (k < 0) break; static const unsigned char W[5] = { 0, F_B2, F_B1, F_B4, F_B3 }; for (int s = 0; s < NS; s++) if (pad[k].map[s] >= F_B1 && pad[k].map[s] <= F_B4) pad[k].map[s] = W[pad[k].map[s]]; map_put (k); tv_held = 1; } break;
+	case A_FIRST: { const int k = b_pad (); if (k < 0) break; for (int i = 0; i < nmset; i++) if (!strcmp (mset[i].key, "controllers_swap")) { memmove (mset + i, mset + i + 1, (size_t) (--nmset - i) * sizeof *mset); set_to ("controllers_swap", strcmp (fraw ("controllers_swap"), "-") ? fraw ("controllers_swap") : "off"); menu_dirty = 1; break; }   /* (the first card image's swap) */
+		map_reset (k); tv_held = 1; toast ("THE BUTTONS AS AT FIRST"); } break;
 	default: break; }
 }
 static void row_turn (int act, int d)
 {
-	if (act == A_WIFI) row_do (act, 0, "");
+	if (act == A_PAD) { int n = 0; while (pad_of ((unsigned) n) >= 0) n++; if (n) b_pl = (b_pl + d + n) % n; }
+	else if (act == A_WIFI) row_do (act, 0, "");
 	else if (act == A_SFTP) { static const char *const S[3] = { "off", "now", "always" }; const int k = ns.sftp < 0 ? 1 : (ns.sftp + d + 3) % 3; net_cmd ("sftp %s", S[k]); ns.sftp = k; }
 	else if (act == A_COUNTRY) { static const char *const C[] = { "auto", "AT", "AU", "BE", "BR", "CA", "CH", "CZ", "DE", "DK", "ES", "FI", "FR", "GB", "GR", "HU", "IE", "IT", "JP", "NL", "NO", "NZ", "PL", "PT", "SE", "US", "ZA" }; const int n = sizeof C / sizeof *C; int k = 0; for (int i = 0; i < n; i++) if (!strcmp (C[i], ns.country)) k = i; k = (k + d + n) % n; snprintf (ns.country, sizeof ns.country, "%s", C[k]); net_cmd ("country %s", C[k]); }
 }
 static void tab_tick (int p, int go)
 {
 	rows_make (); int *s = &r_sel[menu_tab]; if (!nR) return; if (go == 1) *s = r_step (*s, -1); else if (go == 2) *s = r_step (*s, 1); const int a = R[*s].act; if (go > 2) row_turn (a, go == 3 ? -1 : 1);
-	if (p & 8) { if (a == A_SFTP || a == A_COUNTRY) row_turn (a, 1); else row_do (a, R[*s].arg, R[*s].to); }
+	if (p & 8) { if (a == A_SFTP || a == A_COUNTRY || a == A_PAD) row_turn (a, 1); else row_do (a, R[*s].arg, R[*s].to); }
 }
 /* (drawn inside the menu's panel: u a dot, w its width) */
 static void tab_draw (double x, double y, double w, double u, const float *lit, const float *dim, const float *bar)
 {
 	rows_make (); const int s = r_sel[menu_tab], N_ = 12; if (s < r_top) r_top = s; if (s >= r_top + N_) r_top = s - N_ + 1; if (r_top > nR - N_) r_top = nR - N_; if (r_top < 0) r_top = 0; if (s > 0 && s == r_top && !R[s - 1].act) r_top--;
 	{ int e = s; while (e + 1 < nR && !R[e + 1].act) e++; if (e >= r_top + N_) r_top = e - N_ + 1 < s ? e - N_ + 1 : s; }   /* (what belongs to the line chosen, below it, shown with it) */
-	for (int i = r_top; i < nR && i < r_top + N_; i++) { const double ly = y + (24 + 11 * (i - r_top)) * u; const float *c = i == s && R[i].act ? lit : dim; if (i == s && R[i].act) m_rect (x + 4 * u, ly - 2 * u, w - 8 * u, 11 * u, bar);
-		m_case = R[i].cs; const int turn = i == s && (R[i].act == A_WIFI || R[i].act == A_SFTP || R[i].act == A_COUNTRY); m_text (x + 8 * u, ly, u, c, R[i].l); char t[40]; snprintf (t, sizeof t, turn ? "< %s >" : "%s", R[i].v); m_text (x + w - (8 + 6 * (double) strlen (t)) * u, ly, u, c, t); m_case = 0; }
-	if (r_top > 0) m_text (x + w - 14 * u, y + 13 * u, u, lit, "^"); if (r_top + N_ < nR) m_text (x + w - 14 * u, y + 156 * u, u, lit, "V");
+	for (int i = r_top; i < nR && i < r_top + N_; i++) { const double ly = y + (24 + 11 * (i - r_top)) * u; const int kb = R[i].act == A_FN ? b_pad () : -1; const float *c = (i == s && R[i].act) || (kb >= 0 && pad_fn (kb, R[i].arg)) ? lit : dim; if (i == s && R[i].act) m_rect (x + 4 * u, ly - 2 * u, w - 8 * u, 11 * u, bar);
+		m_case = R[i].cs; const int turn = i == s && (R[i].act == A_WIFI || R[i].act == A_SFTP || R[i].act == A_COUNTRY || R[i].act == A_PAD); m_text (x + 8 * u, ly, u, c, R[i].l); char t[40]; snprintf (t, sizeof t, turn ? "< %s >" : "%s", R[i].v); m_text (x + w - (8 + 6 * (double) strlen (t)) * u, ly, u, c, t); m_case = 0; }
+	if (r_top > 0) m_text (x + w - 14 * u, y + 15 * u, u, lit, "^"); if (r_top + N_ < nR) m_text (x + w - 14 * u, y + 156 * u, u, lit, "V");
 }
 static void type_draw (double x, double y, double w, double u, const float *lit, const float *dim, const float *bar)
 {

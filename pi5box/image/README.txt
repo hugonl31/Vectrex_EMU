@@ -20,7 +20,9 @@ WHERE THINGS GO - each folder has a README.txt of its own
 
 CONTROLLERS
   Any USB controller, arcade encoder or keyboard, plugged in at any time.
-  Stick or d-pad; Y X B A = the Vectrex's buttons 1 2 3 4; SELECT: the games; START: overlay on / off.
+  Stick or d-pad; Y X B A = the Vectrex's buttons 1 2 3 4; SELECT: the games; START: overlay on / off;
+  L: the reset button; L2: pause; HOME: the setup menu.
+  Other buttons for these, and more jobs for buttons: the setup menu, tab Buttons.
   In every menu button 4 is OK and button 1 is back.
   A Vectrex's own controller (Vectrex_USB adapter), or any other with four buttons:
   hold the stick one way AND all four buttons for a second:
@@ -32,8 +34,11 @@ CONTROLLERS
 THE SETUP MENU - the stick chooses and changes, 4 is OK, 1 is back, 2 and 3 go through the tabs
   Screen     rotation, the picture's size and place, how fast it runs
   Look       lines, afterglow, the overlay's colour and artwork, room light. A change shows on the free picture
-  Vectrex    volume, buzz, the small speaker's sound, swapped buttons, the game to start with, skip the intro,
-             the games list, the reset button, switch off
+  Vectrex    volume, buzz, the small speaker's sound, the game to start with, skip the intro, the games list,
+             save and load state (one a game; not UVMC2 and PiTrex games), the reset button, switch off
+  Buttons    what each button of the controller does. Choose a line, press 4, then the button you want for it;
+             the stick to the left instead: none. There are also: save and load state, fast forward (up to twice
+             as fast), half speed, louder, quieter, sound on / off. Kept for each model of controller
   Network and Online: below
 
 NETWORK (a tab of the setup menu; the box needs none to play)
@@ -54,6 +59,7 @@ ONLINE PLAY (the last tab) - with another box, the phone and tablet apps or a PC
 THE PICTURE DOES NOT FIT, OR IS TURNED
   The setup menu, Screen: "Rotation", "Picture size", "Move left / right", "Move up / down" - for a case that covers the edge.
   Nothing to be seen: hold all four buttons while it starts - safe picture settings and the setup menu.
+  The controller's buttons are as at first then, too.
   Screens on HDMI or the Pi's DSI socket are found by themselves. One that needs a line of its own: config.txt on bootfs.
 
 GOOD TO KNOW

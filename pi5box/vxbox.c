@@ -25,6 +25,7 @@
 #include <pthread.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include "libretro.h"
 
@@ -124,7 +125,7 @@ static void own_save (void)
 
 /* ---- the core */
 #define CORE(X) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) \
-	X(retro_init) X(retro_deinit) X(retro_load_game) X(retro_unload_game) X(retro_get_system_av_info) X(retro_run)
+	X(retro_init) X(retro_deinit) X(retro_load_game) X(retro_unload_game) X(retro_get_system_av_info) X(retro_run) X(retro_serialize_size) X(retro_serialize) X(retro_unserialize)
 #define X(n) static __typeof__ (n) *p_##n;
 CORE (X)
 #undef X
@@ -238,40 +239,14 @@ __attribute__ ((visibility ("default"))) int ioctl (int fd, unsigned long rq, ..
 	return (int) syscall (SYS_ioctl, fd, rq, a);
 }
 
-/* ---- controllers: SDL's game controllers; anything else (arcade encoders, home-made boards) as a plain joystick: axes 0 / 1 or the hat, buttons in order */
-static struct { SDL_GameController *c; SDL_Joystick *j; int32_t id; } pad[8]; static int swap_ab; static unsigned char keys[512];
-static void pad_add (int ix)
-{
-	int k = 0; while (k < 8 && (pad[k].c || pad[k].j)) k++; if (k == 8) return;
-	if (SDL_IsGameController (ix)) { SDL_GameController *c = SDL_GameControllerOpen (ix); if (!c) return; const int32_t id = SDL_JoystickInstanceID (SDL_GameControllerGetJoystick (c));
-		for (int i = 0; i < 8; i++) if ((pad[i].c || pad[i].j) && pad[i].id == id) { SDL_GameControllerClose (c); return; }
-		pad[k].c = c; pad[k].id = id; say ("controller %d: %s", k + 1, SDL_GameControllerName (c)); return; }
-	SDL_Joystick *j = SDL_JoystickOpen (ix); if (!j) return; const int32_t id = SDL_JoystickInstanceID (j);
-	for (int i = 0; i < 8; i++) if ((pad[i].c || pad[i].j) && pad[i].id == id) { SDL_JoystickClose (j); return; }
-	if (SDL_JoystickNumButtons (j) < 2) { SDL_JoystickClose (j); return; }   /* (not a controller: a keyboard's or a mouse's extra keys) */
-	pad[k].j = j; pad[k].id = id; say ("joystick %d: %s", k + 1, SDL_JoystickName (j));
-}
-static void pad_gone (int32_t id) { for (int i = 0; i < 8; i++) if ((pad[i].c || pad[i].j) && pad[i].id == id) { say ("controller %d gone", i + 1); if (pad[i].c) SDL_GameControllerClose (pad[i].c); else SDL_JoystickClose (pad[i].j); pad[i].c = NULL; pad[i].j = NULL; } }
-/* (player n's: the n-th one connected) */
-static int pad_of (unsigned port) { for (int i = 0; i < 8; i++) if ((pad[i].c || pad[i].j) && !port--) return i; return -1; }
-static int16_t pad_btn (int k, unsigned id)
-{
-	/* RetroPad: B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3 (B the lower button, A the right one) */
-	static const signed char G[16] = { 0, 2, 4, 6, 11, 12, 13, 14, 1, 3, 9, 10, -4, -5, 7, 8 }, J[16] = { 2, 0, 8, 9, -1, -1, -1, -1, 3, 1, 4, 5, 6, 7, 10, 11 };
-	if (id > 15) return 0;
-	if (swap_ab) id = id == 0 ? 8 : id == 8 ? 0 : id == 1 ? 9 : id == 9 ? 1 : id;
-	if (pad[k].c) return G[id] >= 0 ? SDL_GameControllerGetButton (pad[k].c, G[id]) : SDL_GameControllerGetAxis (pad[k].c, -G[id]) > 12000;
-	SDL_Joystick *j = pad[k].j; if (J[id] >= 0) return J[id] < SDL_JoystickNumButtons (j) && SDL_JoystickGetButton (j, J[id]);
-	const int h = SDL_JoystickNumHats (j) > 0 ? SDL_JoystickGetHat (j, 0) : 0; return id == 4 ? (h & 1) != 0 : id == 5 ? (h & 4) != 0 : id == 6 ? (h & 8) != 0 : (h & 2) != 0;
-}
+#include "buttons.c"
 /* ---- a controller with four buttons (a Vectrex's own through the Vectrex_USB adapter) reaches everything: Vectrex_EMU's TV mode shortcuts - the
  *  stick one way and all four buttons for a second: up the games list, down RESET, right the overlay, left the setup menu (the PC's: port 2, automatic here).
  *  Passed on as the RetroPad button the core has for it; what was held does not reach the game until let go. "tv_shortcuts = off": none */
 static unsigned tv_out; static int tv_n, tv_held, tv_on = 1;
 static int core_btn (const char *key, int def)   /* (the RetroPad button an option of the core names) */
 {
-	static const char *const N[16] = { "B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT", "A", "X", "L", "R", "L2", "R2", "L3", "R3" };
-	kv *o = kfind (opt, nopt, key); if (!o) return def; for (int i = 0; i < 16; i++) if (!strcasecmp (o->val, N[i])) return i; return -1;
+	kv *o = kfind (opt, nopt, key); return o ? retro_id (o->val) : def;
 }
 #include "menu.c"
 static char games_dir[1100];
@@ -280,28 +255,62 @@ static char games_dir[1100];
 static int typing (void) { return ty.on; }
 static void tv_send (int id) { if (id < 0) return; tv_out = 1u << id; tv_n = 5; tv_held = 1; }   /* (a RetroPad button pressed for the core) */
 static void menu_paused (int on) { if (net_core && on_play) N.pause (on); }   /* (online: both wait while one is in the menu) */
+/* ---- the games' saved states, one a game: <saves>/states/GAME.state (its zeros at the end left out). The file is written beside the game */
+static char cur_game[1300]; static struct { unsigned char *b; size_t n; char f[1500]; } stw; static volatile int stw_on;
+static const char *game_now (void) { const char *q = net_core ? N.game () : NULL; return q && *q ? q : cur_game; }
+static void state_file (char *o, size_t n) { snprintf (o, n, "%s/states/%.200s.state", save_dir, base_of (game_now ())); }
+static void *state_run (void *u)
+{
+	(void) u; char t[1510]; snprintf (t, sizeof t, "%s.new", stw.f); FILE *f = fopen (t, "wb"); int ok = f && fwrite (stw.b, 1, stw.n, f) == stw.n; if (f) { ok &= !fflush (f) && !fsync (fileno (f)); ok &= !fclose (f); }
+	if (ok) ok = !rename (t, stw.f); if (!ok) unlink (t); free (stw.b); stw.b = NULL; stw_on = ok ? 2 : 3; return NULL;
+}
+static void state_save (void)
+{
+	if (on_play) { toast ("NOT IN AN ONLINE GAME"); return; } const size_t n = p_retro_serialize_size (); if (!n) { toast ("NO STATES FOR UVMC2 AND PITREX GAMES"); return; } if (stw_on == 1) return;
+	if (!(stw.b = malloc (n))) return; if (!p_retro_serialize (stw.b, n)) { free (stw.b); stw.b = NULL; toast ("NOT SAVED"); return; } stw.n = n; while (stw.n > 16 && !stw.b[stw.n - 1]) stw.n--;
+	char d[1200]; snprintf (d, sizeof d, "%s/states", save_dir); mkdir (d, 0755); state_file (stw.f, sizeof stw.f); stw_on = 1; pthread_t t; if (pthread_create (&t, NULL, state_run, NULL)) state_run (NULL); else pthread_detach (t);
+}
+static void state_load (void)
+{
+	if (on_play) { toast ("NOT IN AN ONLINE GAME"); return; } if (stw_on == 1) return; const size_t n = p_retro_serialize_size (); if (!n) { toast ("NO STATES FOR UVMC2 AND PITREX GAMES"); return; }
+	char f[1500]; state_file (f, sizeof f); FILE *g = fopen (f, "rb"); if (!g) { toast ("NO SAVED STATE OF THIS GAME YET"); return; } unsigned char *b = calloc (1, n); const size_t m = b ? fread (b, 1, n, g) : 0; const int more = fgetc (g) != EOF; fclose (g);
+	const int ok = m > 16 && !more && p_retro_unserialize (b, n); free (b); toast (ok ? "STATE LOADED" : "THIS STATE DOES NOT FIT ANY MORE"); say ("state: %s: %s", f, ok ? "loaded" : "not loaded");
+}
+/* ---- the box's own functions on player 1's buttons (buttons.c); the core's come to it as RetroPad buttons */
+static int ff_held, ff_on, slow_on; static double vol_t;
+static void fn_tick (void)
+{
+	static unsigned was = ~0u; const int k = pad_of (0); if (vol_t && now () > vol_t) { vol_t = 0; menu_save (); }
+	if (stw_on > 1) { toast (stw_on == 2 ? "STATE SAVED" : "NOT SAVED: NO ROOM?"); say ("state: %s: %s", stw.f, stw_on == 2 ? "saved" : "not saved"); stw_on = 0; }
+	if (k < 0) { was = ~0u; ff_held = 0; return; } unsigned m = 0; for (int s = 0; s < NS; s++) if (pad[k].map[s] >= F_MENU && pad_src (k, s)) m |= 1u << pad[k].map[s];
+	const unsigned p = m & ~was; was = m; ff_held = 0; if (cap.on || cap_let || ty.on || gone_t) return; if (p >> F_MENU & 1) { if (menu_on) menu_close (); else menu_open (); return; } if (menu_on) return;
+	ff_held = m >> F_FAST & 1; const int fast = p >> F_FASTT & 1, slow = p >> F_SLOW & 1;
+	if ((fast || slow || p >> F_FAST & 1) && on_play) toast ("NOT IN AN ONLINE GAME"); else if (fast) { ff_on = !ff_on; slow_on = 0; toast (ff_on ? "FAST FORWARD" : "NORMAL SPEED"); } else if (slow) { slow_on = !slow_on; ff_on = 0; toast (slow_on ? "HALF SPEED" : "NORMAL SPEED"); }
+	if (p >> F_SAVE & 1) state_save (); if (p >> F_LOAD & 1) state_load ();
+	if (p >> F_MUTE & 1) { mute = !mute; menu_values (); toast (mute ? "SOUND OFF" : "SOUND ON"); }
+	if (p >> F_SPEED & 1) { menu_keep ("show_speed", show_speed ? "off" : "on"); menu_values (); vol_t = now () + 2; }
+	if (p & (1u << F_VUP | 1u << F_VDN)) { int v = atoi (mine ("volume", "100")) + (p >> F_VUP & 1 ? 5 : -5); v = v < 0 ? 0 : v > 100 ? 100 : v; char q[8]; snprintf (q, sizeof q, "%d", v); mute = 0; menu_keep ("volume", q); menu_values (); vol_t = now () + 2; if (!strncmp (tst[2], "VOLUME", 6)) toast_back (); toast ("VOLUME %d%%", v); }
+}
 static void tv_tick (void)                        /* (once a refresh; player 1's controller) */
 {
 	static int dir; static double since; static int done; const int k = pad_of (0); int b = 0, x = 0, y = 0;
 	if (tv_n && !--tv_n) tv_out = 0;
 	static int f10; const int f = keys[RETROK_F10]; if (f && !f10) { if (menu_on) menu_close (); else menu_open (); } f10 = f;
 	if (menu_on) { int m = ty.on ? 0 : (keys[RETROK_PAGEUP] ? 2 : 0) | (keys[RETROK_PAGEDOWN] || keys[RETROK_TAB] ? 4 : 0) | (keys[RETROK_ESCAPE] || keys[RETROK_BACKSPACE] ? 1 : 0) | (keys[RETROK_RETURN] ? 8 : 0), mx = keys[RETROK_LEFT] ? -32767 : keys[RETROK_RIGHT] ? 32767 : 0, my = keys[RETROK_UP] ? -32767 : keys[RETROK_DOWN] ? 32767 : 0;
-		if (k >= 0) { m |= (pad_btn (k, 1) ? 1 : 0) | (pad_btn (k, 9) ? 2 : 0) | (pad_btn (k, 0) ? 4 : 0) | (pad_btn (k, 8) ? 8 : 0); if (pad[k].c) { x = SDL_GameControllerGetAxis (pad[k].c, 0); y = SDL_GameControllerGetAxis (pad[k].c, 1); } else if (SDL_JoystickNumAxes (pad[k].j) > 1) { x = SDL_JoystickGetAxis (pad[k].j, 0); y = SDL_JoystickGetAxis (pad[k].j, 1); }
-			if (pad_btn (k, 4)) y = -32767; if (pad_btn (k, 5)) y = 32767; if (pad_btn (k, 6)) x = -32767; if (pad_btn (k, 7)) x = 32767; }
+		if (k >= 0) { m |= pad_four (k); pad_dir (k, &x, &y); } if (cap_tick ()) return;
 		if (tv_held && !m) tv_held = 0; menu_tick (m, mx ? mx : x, my ? my : y); dir = 0; done = 1; return; }
 	if (k < 0) { tv_held = dir = 0; return; }
-	b = (pad_btn (k, 1) != 0) + (pad_btn (k, 9) != 0) + (pad_btn (k, 0) != 0) + (pad_btn (k, 8) != 0);
-	if (pad[k].c) { x = SDL_GameControllerGetAxis (pad[k].c, 0); y = SDL_GameControllerGetAxis (pad[k].c, 1); } else if (SDL_JoystickNumAxes (pad[k].j) > 1) { x = SDL_JoystickGetAxis (pad[k].j, 0); y = SDL_JoystickGetAxis (pad[k].j, 1); }
-	if (pad_btn (k, 4)) y = -32767; if (pad_btn (k, 5)) y = 32767; if (pad_btn (k, 6)) x = -32767; if (pad_btn (k, 7)) x = 32767;
+	{ const int q = pad_four (k); b = (q & 1) + (q >> 1 & 1) + (q >> 2 & 1) + (q >> 3 & 1); } pad_dir (k, &x, &y);
 	{ static double let; if (tv_held) { if (b) let = 0; else { if (!let) let = now (); if ((abs (x) < 16384 && abs (y) < 16384) || now () - let > 1) { tv_held = 0; let = 0; } } return; } }   /* (the stick let go too, else the games list moves on by itself; one that never rests: a second) */
 	int d = 0; if (tv_on && b == 4) { if (abs (y) >= abs (x)) d = y < -16384 ? 1 : y > 16384 ? 2 : 0; else d = x > 16384 ? 3 : x < -16384 ? 4 : 0; }
 	/* (the four buttons alone, held from the start on: the safe picture settings and the menu, from a start of its own) */
 	{ static double t0; static int n4; const double t = now (); if (!t0) t0 = t;   /* (down already as the controller appears, the stick in the middle, let go never) */
-		if (n4 >= 0 && !menu_safe) { if (b == 4 && abs (x) < 16384 && abs (y) < 16384) { if (++n4 == 45) { n4 = -1; char q[1200]; menu_files (q, sizeof q, "safe_start"); FILE *g = fopen (q, "w"); if (g) { fclose (g); say ("the four buttons held at the start: safe picture settings"); quit = 1; } } } else if (n4 || t - t0 > 0.4) n4 = -1; } }
+		int d4 = 1; for (int f = F_B1; f <= F_B4; f++) d4 &= pad_src (k, def_src (k, f));   /* (or where they were at first) */
+		if (n4 >= 0 && !menu_safe) { if ((b == 4 || d4) && abs (x) < 16384 && abs (y) < 16384) { if (++n4 == 45) { n4 = -1; char q[1200]; menu_files (q, sizeof q, "safe_start"); FILE *g = fopen (q, "w"); if (g) { fclose (g); say ("the four buttons held at the start: safe picture settings"); quit = 1; } } } else if (n4 || t - t0 > 0.4) n4 = -1; } }
 	if (d != dir) { dir = d; since = now (); done = 0; }
 	if (!d || done || now () - since < 1) return;
 	if (d == 4) { done = 1; menu_open (); return; }
-	const int id = d == 1 ? core_btn ("vectrex_emu_btn_browser", 14) : d == 2 ? core_btn ("vectrex_emu_btn_reset", 10) : 3; done = 1; if (id < 0) return;
+	const int id = d == 1 ? core_btn ("vectrex_emu_btn_browser", 2) : d == 2 ? core_btn ("vectrex_emu_btn_reset", 14) : 3; done = 1; if (id < 0) return;
 	tv_send (id); say ("TV mode shortcut: %s", d == 1 ? "the games" : d == 2 ? "RESET" : "the overlay");
 }
 static int16_t input_state (unsigned port, unsigned device, unsigned index, unsigned id)
@@ -360,7 +369,7 @@ int main (int argc, char **argv)
 	#define X(n) p_##n = (__typeof__ (p_##n)) dlsym (so, #n); if (!p_##n) { say ("the core has no %s", #n); return 1; }
 	CORE (X)
 	#undef X
-	SDL_SetHint ("SDL_VIDEO_EGL_ALLOW_TRANSPARENCY", "0"); SDL_SetHint ("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+	SDL_SetHint ("SDL_VIDEO_EGL_ALLOW_TRANSPARENCY", "0"); SDL_SetHint ("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"); SDL_SetHint ("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0");   /* (buttons by their place) */
 	/* (started before the graphics driver is there: waited for, up to 10 s; then a screen on it, up to 3 s more - one that wakes slowly) */
 	{ const double w0 = now (); int st = 0; while (st < 2 && now () - w0 < (st ? 13 : 10)) { st = 0; for (int i = 0; i < 4; i++) { char f[80]; snprintf (f, sizeof f, "/dev/dri/card%d", i); if (access (f, R_OK | W_OK)) continue;
 		static const char *const C[] = { "HDMI-A-1", "HDMI-A-2", "DSI-1", "DSI-2", "DPI-1", "Composite-1" }; for (int c = 0; c < 6; c++) { char b[20] = ""; snprintf (f, sizeof f, "/sys/class/drm/card%d-%s/status", i, C[c]); FILE *g = fopen (f, "r"); if (!g) continue; if (!st) st = 1; if (fgets (b, sizeof b, g) && !strncmp (b, "connected", 9)) st = 2; fclose (g); } }
@@ -382,7 +391,7 @@ int main (int argc, char **argv)
 	/* (what the file leaves out: the picture upright on the screen, no drawn case, the keyboard on; a picture the Pi 5 draws 60 times a second - larger
 	 *  screens get it enlarged: at 1080 lines it made 45. Turned a quarter, the screen's height is the picture's short side) */
 	preset ("rotate", "off"); preset ("case", "off"); preset ("keys", "on"); preset ("rotate_stick", "off");   /* (a screen built in turned: the controller is held as ever) */
-	tv_on = strcasecmp (mine ("tv_shortcuts", "on"), "off") != 0;
+	core_buttons (); tv_on = strcasecmp (mine ("tv_shortcuts", "on"), "off") != 0;
 	pic_height (); menu_values ();
 	{ const char *q = strrchr (argv[4], '/'); snprintf (games_dir, sizeof games_dir, "%.*s", q ? (int) (q - argv[4]) : 1, q ? argv[4] : "."); }
 	pthread_t cth; int cards_on = !pthread_create (&cth, NULL, cards_run, NULL);   /* (beside the start; waited for only when the first game has a card) */
@@ -392,7 +401,7 @@ int main (int argc, char **argv)
 	struct retro_game_info gi = { first_game (argv[5]), NULL, 0, NULL };
 	{ const char *q = strrchr (gi.path, '.'); if (cards_on) { if (q && strcasecmp (q, ".bin") && strcasecmp (q, ".vec")) pthread_join (cth, NULL); else pthread_detach (cth); } }
 	 if (!p_retro_load_game (&gi)) { say ("%s: not loaded", gi.path); if (!strcmp (gi.path, argv[5])) return 1; gi.path = argv[5]; if (!p_retro_load_game (&gi)) return 1; }
-	p_retro_get_system_av_info (&av); if (!hw_on) { say ("the core draws without the GPU: not here"); return 1; }
+	snprintf (cur_game, sizeof cur_game, "%s", gi.path); p_retro_get_system_av_info (&av); if (!hw_on) { say ("the core draws without the GPU: not here"); return 1; }
 	core_fb ((int) av.geometry.max_width, (int) av.geometry.max_height); hw.context_reset (); audio_open (); sd ("READY=1"); alive_on = 1; if (menu_on) menu_run = 40;
 	{ FILE *u = fopen ("/proc/uptime", "r"); double up = 0; if (u) { if (fscanf (u, "%lf", &up) != 1) up = 0; fclose (u); }   /* (kept: how long the start took, the kernel's part included) */
 	  char f[1200]; snprintf (f, sizeof f, "%s/start_times.txt", save_dir); if (up > 0 && up < 60 && (u = fopen (f, "a"))) { if (ftell (u) < 20000) fprintf (u, "ready %.2f s after the kernel's start, %.2f s of it this program\n", up, now () - t_start); fclose (u); } }
@@ -402,13 +411,17 @@ int main (int argc, char **argv)
 	while (!quit) {
 		events (); if (pads) for (unsigned u = 0; u < 2; u++) { static int was[2]; const int m = (uint16_t) input_state (u, RETRO_DEVICE_JOYPAD, 0, 256), x = input_state (u, RETRO_DEVICE_ANALOG, 0, 0), y = input_state (u, RETRO_DEVICE_ANALOG, 0, 1), k = m | (x > 9000) << 16 | (x < -9000) << 17 | (y < -9000) << 18 | (y > 9000) << 19;
 			if (k != was[u]) { static const char *const N[20] = { "B", "Y", "SELECT", "START", "up", "down", "left", "right", "A", "X", "L", "R", "L2", "R2", "L3", "R3", "stick-right", "stick-left", "stick-up", "stick-down" }; char l[200] = ""; was[u] = k; for (int i = 0; i < 20; i++) if (k >> i & 1) { strcat (l, " "); strcat (l, N[i]); } say ("player %u:%s", u + 1, l[0] ? l : " -"); } }
-		tv_tick (); net_test (now () - t_loop); net_tick (); const double t = now (), fps = av.timing.fps > 0 ? av.timing.fps : 60; double dt = last ? t - last : 1 / fps; last = t; if (dt > 1.5 / hz && n > 60) late++; if (dt > 2) say ("a wait of %.1f s", dt); if (dt > 0.1) dt = 0.1;
+		fn_tick (); tv_tick (); net_test (now () - t_loop); net_tick (); const double t = now (), fps = av.timing.fps > 0 ? av.timing.fps : 60; double dt = last ? t - last : 1 / fps; last = t; if (dt > 1.5 / hz && n > 60) late++; if (dt > 2) say ("a wait of %.1f s", dt); if (dt > 0.1) dt = 0.1;
 		/* (the screen within 2 % of the emulator's rate: one run a refresh, the sound's rate follows - else by the clock) */
 		int k = 1; if (fabs (hz / fps - 1) > 0.02 || !vs) { acc += dt * fps; k = (int) acc; acc -= k; } else { acc += dt * fps - 1; if (acc > 1.5) { k = 2; acc -= 1; } else if (acc < -1.5) acc = 0; }   /* (a refresh missed: the game catches up) */
 		if (k > 4) k = 4;
 		const double q = adev ? SDL_GetQueuedAudioSize (adev) / 4.0 / arate : 0; aratio = 1 + fmin (fmax ((q - 0.045) * 0.1, -0.005), 0.005);
 		if (adev) { if (q < 0.002 && n > 120) adry++; nosound = q > (nosound ? 0.06 : 0.12); } else if (t - atry > 5) audio_open ();   /* (far behind: this refresh's sound left out) */
 		if (menu_on) { k = menu_run > 0 ? 1 : 0; if (menu_run) menu_run--; nosound = 1; }
+		/* (fast forward: as many runs as fit into the refresh, up to five, silent, the last one drawn; half speed: every second refresh) */
+		else if (!on_play && (ff_held || ff_on)) { static double one = 0.005, drawn = 0.008; nosound = nodraw = 1; for (int i = 0; i < 4; i++) { const double a = now (); if (a - t + one + drawn > 0.82 / hz) break; p_retro_run (); runs++; runs_all++; const double b = now () - a; one = b > one ? b : one + (b - one) * 0.05; }
+			nodraw = 0; const double a = now (); p_retro_run (); runs++; runs_all++; const double b = now () - a; drawn = b > drawn ? b : drawn + (b - drawn) * 0.05; k = 0; }   /* (what a run takes, undrawn and drawn: the longest lately) */
+		else if (!on_play && slow_on) { static int odd; nosound = 1; if (odd ^= 1) k = 0; }
 		for (int i = 0; i < k; i++) { nodraw = i < k - 1; p_retro_run (); runs++; runs_all++; } nodraw = 0;
 		const double w = now () - t; run_t += w; rt_all += w; if (w > run_max) run_max = w;
 		present (); if (shot && n == nmax - 1) { FILE *f = fopen (shot, "wb"); unsigned char *b = malloc ((size_t) sw * shh * 4); if (f && b) { glReadPixels (0, 0, sw, shh, 0x1908, 0x1401, b); fprintf (f, "P6\n%d %d\n255\n", sw, shh); for (int y = shh - 1; y >= 0; y--) for (int x = 0; x < sw; x++) fwrite (b + ((size_t) y * sw + x) * 4, 1, 3, f); fclose (f); } free (b); }

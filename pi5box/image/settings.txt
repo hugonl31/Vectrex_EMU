@@ -43,9 +43,10 @@ keys = on
 # four buttons are enough: the stick one way and all four buttons held for a second -
 # up the games, right the overlay, down the reset button, left the setup menu. on | off
 tv_shortcuts = on
+# What the controllers' buttons do at first - each controller's own are chosen in the setup menu, tab Buttons.
 # A and B, X and Y changed over: on | off
 controllers_swap = off
-# RetroPad buttons: off | L | R | L2 | R2 | L3 | R3 (the browser also SELECT)
+# the games list, the reset button, pause: off | SELECT | L | R | L2 | R2 | L3 | R3
 btn_browser = SELECT
 btn_reset = L
 btn_pause = L2

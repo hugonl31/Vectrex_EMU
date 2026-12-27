@@ -1871,6 +1871,14 @@ static void vt_colour_make (void)
 	for (int c = 0; c < 3; c++) vt_tavg[c] = (float) (t[c] / w);
 }
 
+/* (2026-12-27, as gpu_phos.c PH_FS_BEAM's own way: the pixel's place in its line judged by the line's own profile, not by the brightest
+ *  light within 4 px - beside another line that was the other's, and a faint line's core turned blue. The spot's falloff itself, 1 on a
+ *  line's crest: lpf[0] the lines' added up - between two close ones their halves together -, lpf[1] the resting spots' and short pieces'
+ *  largest (a spot on its line's end, a dash of raster text in several pieces: one core). A picture in grey only; the 3D Imager's colours as before: vt_share. A thin line's crest between
+ *  two pixels' middles: against the pixel nearest to it) */
+static float *pf_[2][2], *lpf[2], vt_lift; static int vt_own;
+static float vt_lift_at (int h) { static float ol = -2; if (ol == -2) { const char *z = getenv ("VX_OWNLIFT"); ol = z ? (float) atof (z) : -1; } const float x = 1.0f - h / 2020.0f; return ol >= 0 ? ol : x > 0 ? 0.67f * x : 0.0f; }   /* (gpu_phos.c
+                                           ph_olift; here measured on Spike, Mine Storm III, Veccy Road and Berzerk, 480 - 1600 px across) */
 static void splat_band (const pline *q, int ylo, int yhi)
 {
 	const int ox = q->to * EW;
@@ -1883,8 +1891,17 @@ static void splat_band (const pline *q, int ylo, int yhi)
 	const double ax = q->ax, ay = q->ay, dx = q->bx - ax, dy = q->by - ay, L2 = dx * dx + dy * dy, iL2 = L2 > 0 ? 1.0 / L2 : 0;
 	const double R2 = R * R, tk = q->k2 * (GTAB / GX);
 	const int c0 = q->cut & 1, c1 = q->cut & 2;
+	const int pk = !vt_own || (q->cut & 32) ? 0 : (q->cut & 16) ? 2 : 1, thin = pk && q->k2 > 0.195f;   /* (thin: sigma under 1.6 px) */
+	const int steep = fabs (dy) >= fabs (dx); double sl = 0, sw2 = 0; float nr = 1.0f; float nrx[8192];
+	if (thin) {
+		if (pk == 2 || L2 < 1e-9) { const double ex = ax - floor (ax) - 0.5, ey = ay - floor (ay) - 0.5; nr = 1.0f / gtab[(int) ((ex * ex + ey * ey) * tk)]; }
+		else { sl = steep ? dx / dy : dy / dx; sw2 = (steep ? dy * dy : dx * dx) * iL2;
+			if (!steep) for (int xx = xa; xx <= xb; xx++) { double w = ay + (xx + 0.5 - ax) * sl; w -= floor (w) + 0.5; nrx[xx] = 1.0f / gtab[(int) (w * w * sw2 * tk)]; } } }
+	const int nrc = thin && pk == 1 && !steep && L2 >= 1e-9, nrr = thin && pk == 1 && steep && L2 >= 1e-9;
 	for (int yy = ya; yy <= yb; yy++) {
 		const double py = yy + 0.5;
+		float *p0 = pk ? lpf[pk - 1] + (size_t) yy * FW + ox : NULL;
+		if (nrr) { double w = ax + (py - ay) * sl; w -= floor (w) + 0.5; nr = 1.0f / gtab[(int) (w * w * sw2 * tk)]; }
 		float *a0 = lacc[0] + (size_t) yy * FW + ox, *a1 = lacc[1] + (size_t) yy * FW + ox, *a2 = lacc[2] + (size_t) yy * FW + ox;
 		for (int xx = xa; xx <= xb; xx++) {
 			const double px = xx + 0.5;
@@ -1897,6 +1914,7 @@ static void splat_band (const pline *q, int ylo, int yhi)
 			const float k = gtab[(int) (d2 * tk)];
 			a0[xx] += q->r * k;
 			if (NC == 3) { a1[xx] += q->g * k; a2[xx] += q->b * k; }
+			if (pk == 1) p0[xx] += k * (nrc ? nrx[xx] : nr); else if (pk) { const float v = k * nr; if (v > p0[xx]) p0[xx] = v; }
 		}
 	}
 }
@@ -2345,6 +2363,8 @@ static float vt_share (float *const *cur, int x, int y, int W, int H)
 	#undef VT_L
 	return rid > sr ? rid : sr;
 }
+/* (the share by the line's own profile: lpf) */
+VX_INLINE float vt_shown (size_t i) { const float a = lpf[0][i], b = lpf[1][i], p = a > b ? a : b; return vt_lift + (1.0f - vt_lift) * vt_sr[p >= 1.0f ? VT_Q : (int) (p * VT_Q)]; }
 VX_INLINE void vt_colour (const float *f, const float *o, float sc, float *v)
 {
 	if (NC == 3) { for (int c = 0; c < 3; c++) v[c] = f[c] * (vt_halo[c] + (vt_core[c] - vt_halo[c]) * sc) + (o[c] - f[c]) * vt_tavg[c]; }
@@ -3003,6 +3023,8 @@ static int build_lines (wline *L, int n, int to, double esh, int npl)
 	if (!bgpu) for (int i = 1; i < n; i++)                   /* one stroke in several pieces: the joined ends open */
 		if (fabs (L[i].x0 - L[i - 1].x1) <= 1.5 && fabs (L[i].y0 - L[i - 1].y1) <= 1.5 && fabs (L[i].t - (L[i - 1].t + L[i - 1].cyc)) <= 1.5
 		    && !halo[i] && !halo[i - 1]) { if (!zl[i]) jo[i] |= 1; if (!zl[i - 1]) jo[i - 1] |= 2; }
+	static float stl[NW];                          /* (each piece's whole stroke, units: the joined pieces together - splat_band's profile) */
+	if (!bgpu) for (int i = 0; i < n; ) { double w = 0; int j = i; do { w += hypot (L[j].x1 - L[j].x0, L[j].y1 - L[j].y0); j++; } while (j < n && (jo[j] & 1) && (jo[j - 1] & 2)); for (; i < j; i++) stl[i] = (float) w; }
 	const double sx = EW / SHEET_W, sy = FH / SHEET_H, gp = GAME_PX * sy, bk = opt_sigma / 0.689;   /* (px per game px;
 	                                                    the beam width option: "thin" = 0.55 px at 1x for intensity 127) */
 	const double cxm = ALG_MAX_X / 2.0, cym = ALG_MAX_Y / 2.0;
@@ -3093,7 +3115,7 @@ static int build_lines (wline *L, int n, int to, double esh, int npl)
 		q->to = to; q->x0 = (float) x0; q->y0 = (float) y0; q->x1 = (float) x1; q->y1 = (float) y1;
 		q->ax = (float) x0; q->ay = (float) y0; q->bx = (float) x1; q->by = (float) y1;
 		q->k2 = (float) (1.0 / (2.0 * sw * sw)); q->R = (float) (sw * 3.0); q->r = r; q->g = g; q->b = b; q->hx = (float) hx;
-		q->cut = (!dot && lp > 1e-3) ? jo[i] : 0;          /* (open ends: cut below, when the neighbour is open too) */
+		q->cut = ((!dot && lp > 1e-3) ? jo[i] : 0) | (halo[i] && !bt ? 32 : dot || !(lp > 1e-3) || stl[i] * sy < 5 * sw ? 16 : 0);   /* (16: a spot or a short dash, 32: the glass's glow - splat_band's profile) */          /* (open ends: cut below, when the neighbour is open too) */
 		q->n0x = q->n0y = q->n1x = q->n1y = 0; q->c0 = q->c1 = 0;
 	}
 	/* the joints' cuts: the bisector of the two pieces' directions (a turn sharper than ~120 degrees: round ends) */
@@ -3115,7 +3137,7 @@ static int build_lines (wline *L, int n, int to, double esh, int npl)
 		double dx = q->bx - q->ax, dy = q->by - q->ay, L = sqrt (dx * dx + dy * dy);
 		if ((q->cut & 1) && (q->cut & 8)) { c |= 1; if (L > 0) { q->ax -= (float) (dx / L * 4 * q->R); q->ay -= (float) (dy / L * 4 * q->R); } }
 		if ((q->cut & 2) && (q->cut & 4)) { c |= 2; if (L > 0) { q->bx += (float) (dx / L * 4 * q->R); q->by += (float) (dy / L * 4 * q->R); } }
-		q->cut = c;
+		q->cut = c | (q->cut & 48);
 	}
 	return npl;
 }
@@ -3134,6 +3156,7 @@ static unsigned long long run_t; static double run_frac;   /* (v0.13: saved) */
 VXS_OFF
 static long sm_runs, sm_mixed;   /* (test: refreshes, those between two frames) */
            /* (the emulated time this refresh has to reach, cycles) */
+/* (pf_: the lines' profiles, splat_band) */
 static float *pb[2][3], *g1b[3], *g2b[3]; static int pbi;
 
 /* the picture's buffers at its size (a game's start; a new size, area or rotation): the lit light now and a refresh ago,
@@ -3182,12 +3205,14 @@ static void pic_setup (void)
 		for (int c = 0; c < 3; c++) {
 			if (c < NC) { pb[0][c] = calloc (NP, 4); pb[1][c] = calloc (NP, 4); g1b[c] = calloc (NP, 4); g2b[c] = calloc (NP, 4); shown[c] = calloc (NP, 4); }
 			else { pb[0][c] = pb[0][0]; pb[1][c] = pb[1][0]; g1b[c] = g1b[0]; g2b[c] = g2b[0]; shown[c] = shown[0]; } }
+		for (int k = 0; k < 4; k++) { free (pf_[k >> 1][k & 1]); pf_[k >> 1][k & 1] = calloc (NP, 4); }
 		had = NP; hadc = NC;
 		for (int k = 0; k < 2; k++) { free (sp_l0[k]); free (sp_l1[k]); sp_l0[k] = malloc (FH * sizeof (int)); sp_l1[k] = malloc (FH * sizeof (int)); }
 		free (sp_g0); free (sp_g1); free (sp_f0); free (sp_f1);
 		sp_g0 = malloc (FH * sizeof (int)); sp_g1 = malloc (FH * sizeof (int)); sp_f0 = malloc (FH * sizeof (int)); sp_f1 = malloc (FH * sizeof (int));
 		spans_reset (FH, 1);
-	  } else { for (int c = 0; c < NC; c++) { memset (pb[0][c], 0, NP * 4); memset (pb[1][c], 0, NP * 4); memset (g1b[c], 0, NP * 4); memset (g2b[c], 0, NP * 4); }
+	  } else { for (int k = 0; k < 4; k++) if (pf_[k >> 1][k & 1]) memset (pf_[k >> 1][k & 1], 0, NP * 4);
+	           for (int c = 0; c < NC; c++) { memset (pb[0][c], 0, NP * 4); memset (pb[1][c], 0, NP * 4); memset (g1b[c], 0, NP * 4); memset (g2b[c], 0, NP * 4); }
 	           spans_reset (FH, 1); } }
 }
 /* (2026-11-25, route (a): EmuVR too - the PC's beam on the phosphor on the GPU; there the glass, the case, the room's light and
@@ -3857,6 +3882,8 @@ static void retro_run_one (void)
 	const int cb = pbi; float **cur = pb[pbi], **prv = pb[pbi ^ 1]; pbi ^= 1;
 	for (int c = 0; c < 3; c++) lacc[c] = cur[c];
 	const int vtc = vx_beam;                   /* (the beam on the phosphor: the vectors' colour - vt_share, vt_colour) */
+	{ static int on = -1; if (on < 0) on = !(getenv ("VX_OWN") && !atoi (getenv ("VX_OWN")));   /* (VX_OWN=0: as before 2026-12-27) */
+	  lpf[0] = pf_[cb][0]; lpf[1] = pf_[cb][1]; vt_own = on && vtc && NC == 1 && EW <= 8192 && lpf[0] && lpf[1]; vt_lift = vt_lift_at (FH); }
 	cur_l0 = sp_l0[cb]; cur_l1 = sp_l1[cb];
 	const int *pl0 = sp_l0[cb ^ 1], *pl1 = sp_l1[cb ^ 1];
 	const int NB = 64, BH = (H + NB - 1) / NB;
@@ -3875,6 +3902,7 @@ static void retro_run_one (void)
 		if (y0b < ry0) y0b = ry0; if (y1b > ry1) y1b = ry1;
 		if (y0b > y1b) continue;
 		for (int y = y0b; y <= y1b; y++) {               /* (this buffer's light of two refreshes ago: cleared where it was) */
+			if (cur_l0[y] <= cur_l1[y] && lpf[0] && lpf[1]) for (int k = 0; k < 2; k++) memset (lpf[k] + (size_t) y * Wd + cur_l0[y], 0, (size_t) (cur_l1[y] - cur_l0[y] + 1) * 4);
 			if (cur_l0[y] <= cur_l1[y]) for (int c = 0; c < NC; c++) memset (cur[c] + (size_t) y * Wd + cur_l0[y], 0, (size_t) (cur_l1[y] - cur_l0[y] + 1) * 4);
 			cur_l0[y] = SP_NONE; cur_l1[y] = -1; }
 		for (int k = 0; k < npl; k++) splat_band (&pl[k], y0b, y1b);
@@ -3920,7 +3948,7 @@ static void retro_run_one (void)
 				}
 				if (glow) { for (int c = 0; c < NC; c++) shown[c][i] = o[c]; continue; }
 				if (!any) { frow[x] = painted ? bgimg[i] : 0; continue; }   /* (no light: black, or the background made once) */
-				if (vtc) { float v[3]; vt_colour (f, o, vt_share (cur, x, y, Wd, H), v); frow[x] = pixel_out (v[0], v[1], v[2], x, y); }
+				if (vtc) { float v[3]; vt_colour (f, o, vt_own ? vt_shown (i) : vt_share (cur, x, y, Wd, H), v); frow[x] = pixel_out (v[0], v[1], v[2], x, y); }
 				else frow[x] = NC == 3 ? pixel_out (o[0], o[1], o[2], x, y) : pixel_out (o[0], o[0], o[0], x, y);
 				if (x < nf0) nf0 = x; nf1 = x;
 			}
@@ -3956,7 +3984,7 @@ static void retro_run_one (void)
 				const float G0 = cr[0][k] + (cr[0][k + 1] - cr[0][k]) * wx;
 				float r, g, b;
 				if (vtc) { float f[3], o[3], v[3]; int lit = 0; for (int c = 0; c < nc; c++) { f[c] = cur[c][i]; o[c] = shown[c][i]; lit |= f[c] > 0; }
-					vt_colour (f, o, lit ? vt_share (cur, x, yy, Wd, H) : 0.0f, v);
+					vt_colour (f, o, !lit ? 0.0f : vt_own ? vt_shown (i) : vt_share (cur, x, yy, Wd, H), v);
 					if (nc == 3) { const float G1 = cr[1][k] + (cr[1][k + 1] - cr[1][k]) * wx, G2 = cr[2][k] + (cr[2][k + 1] - cr[2][k]) * wx;
 						r = v[0] + t0 * G0; g = v[1] + t1 * G1; b = v[2] + t2 * G2; }
 					else { r = v[0] + t0 * G0; g = v[1] + t1 * G0; b = v[2] + t2 * G0; } }

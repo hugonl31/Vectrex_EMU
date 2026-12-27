@@ -17,6 +17,7 @@
 | **macOS** 10.13 or later, Intel and Apple Silicon | [Vectrex_EMU-mac-app.zip](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU-mac-app.zip) | `Vectrex_EMU.app` |
 | **Linux** x86-64 (Ubuntu 22.04, Debian 12, Fedora 36 or later) | [Vectrex_EMU-linux-bin.zip](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU-linux-bin.zip) | `./Vectrex_EMU` |
 | **Android** 9 or later, 64-bit (phones, tablets, handhelds) | [Vectrex_EMU-android.apk](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU-android.apk) | open the APK to install it |
+| **Raspberry Pi 5**: a whole SD card, no other system needed (new) | [Vectrex_EMU_RaspberryPi5.img.xz](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU_RaspberryPi5.img.xz) | write it to a card, switch the Pi on: [guide](#raspberry-pi-5-the-sd-card) |
 
 **RetroArch cores** (each zip has RetroArch's folders and an `INSTALL.txt`):
 [Windows x64](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU_RetroArch_Windows-x64.zip) -
@@ -51,6 +52,7 @@ it also finds RetroArch's folders (`ROMs/vectrex`, `BIOS/vectrex_emu`). Updates 
 * [Using it](#using-it) - first start, keys, controls, Config, quality, the screen, overlays, the games list, speech,
   3D Imager and light pen, cartridge hardware, UVMC2, PiTrex, online play, VecLink, recording, head tracking,
   the command line and launchers, Mac and Linux
+* [Raspberry Pi 5: the SD card](#raspberry-pi-5-the-sd-card)
 * [The RetroArch core](#the-retroarch-core)
 * [Building from source](#building-from-source) - [Technical details](docs/TECHNICAL.md) -
   [Release notes](RELEASE_NOTES.md) - [Credits and license](#credits-and-license)
@@ -234,6 +236,8 @@ recording and measurement, and every call on how it should look, sound and feel.
 ### Platforms
 
 * **Windows, macOS, Linux** - the full program described on this page. The Steam Deck runs the Linux build.
+* **Raspberry Pi 5**: an SD card image that turns the Pi into a Vectrex - switch it on and Mine Storm starts
+  ([guide](#raspberry-pi-5-the-sd-card)).
 * **RetroArch core** for Windows, macOS, Linux (x64 and arm64) and Android: the same emulation and picture (on the
   GPU), overlays, the Vectrex unit, UVMC2 and PiTrex, a game library, a control deck, tate mode for handhelds,
   netplay; ES-DE support on Android.
@@ -1174,9 +1178,72 @@ The same emulator; everything above applies.
   picture? Then OpenGL did not start, and the emulator says why.
 * **Steam Deck**: the Linux build runs in Desktop Mode; for Game Mode add `Vectrex_EMU` as a non-Steam game - it skips
   the setup and starts switched on, and the TV mode shortcuts do the rest.
-* **Raspberry Pi 5**: runs at the Low or Basic quality.
+* **Raspberry Pi 5**: runs at the Low or Basic quality. For a Pi that does nothing else there is
+  [an SD card of its own](#raspberry-pi-5-the-sd-card).
 
 Settings files move between all three systems as they are.
+
+---
+
+## Raspberry Pi 5: the SD card
+
+An SD card image that turns a Raspberry Pi 5 into a Vectrex: switch it on and Mine Storm is on the screen. No desktop, no
+keyboard or mouse needed. It is made for built-in use too, such as a small case with its own screen: the picture turns,
+shrinks and moves to fit, and you can switch the power off whenever you like.
+
+<p align="center">
+<img src="docs/images/page/pi5_setup_menu.jpg" width="340" alt="The setup menu of the Raspberry Pi 5 card over Mine Storm: rotation, picture size, position, overlay, lines, volume; tabs for the network and online play"><br>
+<em>The setup menu, worked with a stick and four buttons.</em>
+</p>
+
+**You need:** a Raspberry Pi 5 (not a Pi 4 or older), an SD card of 2 GB or more, a screen on HDMI, a USB controller or keyboard.
+
+**1. Write the card** (everything on it is erased)
+
+* Download [Vectrex_EMU_RaspberryPi5.img.xz](https://github.com/hugonl31/Vectrex_EMU/releases/latest/download/Vectrex_EMU_RaspberryPi5.img.xz).
+* **Raspberry Pi Imager:** choose *Use custom* and the file as it is. If it offers to change settings, answer *No*.
+* **Win32 Disk Imager** and other programs: unpack the `.xz` first (with 7-Zip, for example), then write the `.img`. A card
+  written with the packed file does not start.
+* Windows may offer to **format** a drive of the card afterwards: always say no. Those are the system's own parts.
+
+**2. Start it**
+
+* Card in, screen and controller connected, power on. Your Pi may show its own red start screen first.
+* At the first start the drive for your games grows to the size of the card.
+
+**3. Add your games**
+
+* Switch off and put the card in a PC. Copy your games (`.bin`, `.vec`, `.um2`) into the folder `roms` of the drive **VECTREX**.
+  `overlays`, `uvmc2`, `pitrex` and `speech` are there too, each with a note on what goes in. `settings.txt` has all settings.
+* Or over the network, without taking the card out: setup menu > NETWORK > *Add games (SFTP)*. The menu shows the address,
+  user and password for a program such as WinSCP or FileZilla.
+
+**4. Play**
+
+| | Controller | Four buttons only (hold the stick that way and all four buttons for a second) | Keyboard |
+|---|---|---|---|
+| Games list | SELECT | up | L |
+| Overlay on / off | START | right | O |
+| Reset button | L | down | Ctrl+R |
+| Setup menu | | left | F10 |
+
+In every menu button 4 is OK and button 1 is back. Common USB controllers are recognised, and so is a Vectrex's own controller
+on the [Vectrex_USB](https://github.com/hugonl31/Vectrex_USB) adapter.
+
+**The picture is turned, too large or off the screen?** Setup menu: *Rotation*, *Picture size*, *Move*. If you see nothing, hold all
+four buttons while it starts: safe picture settings and the setup menu.
+
+**Network and online play** (both optional): a cable works when plugged in; Wi-Fi is set up in the NETWORK tab. The ONLINE tab plays
+with other boxes, PCs, phones and tablets.
+
+**Included:** Mine Storm, Last Human and its UVMC2 edition, the UVMC2 Movie Player and the overlays. You add your own games.
+
+**New, so not tried everywhere:** it was tested on one Pi 5 with an HDMI screen. Joining a real Wi-Fi network, screens on the Pi's DSI socket and
+the power button were not tested yet. The heaviest UVMC2 games, such as Veccy Road, show fewer pictures a second than on
+a PC. Please [report](https://github.com/hugonl31/Vectrex_EMU/issues) what works and what doesn't.
+
+The system is Raspberry Pi OS Lite made smaller; the licences of its packages are on the card in `/usr/share/doc`. The source of the card and
+its programs: [branch rpi5, folder pi5box](https://github.com/hugonl31/Vectrex_EMU/tree/rpi5/pi5box).
 
 ---
 

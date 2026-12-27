@@ -15,6 +15,15 @@ All systems: the PC program, RetroArch and the apps.
 * The 3D Imager's colours are unchanged.
 * Online play works with 2.0.8 and 2.0.9.
 
+New: **an SD card image for the Raspberry Pi 5** (Vectrex_EMU_RaspberryPi5.img.xz).
+
+* It turns the Pi into a Vectrex: switch it on and Mine Storm starts. A stick and four buttons are enough for everything.
+* The picture turns, shrinks and moves to fit a built-in screen. The power can be switched off at any time.
+* Your games go on the card's drive VECTREX, from a PC or over the network. UVMC2, PiTrex and online play work too.
+* To write it: Raspberry Pi Imager, *Use custom*, the file as it is. Win32 Disk Imager needs it unpacked first.
+* Only for the Pi 5, and tested on one so far. Not tested yet: a real Wi-Fi network, DSI screens, the power button.
+* [The guide](https://github.com/hugonl31/Vectrex_EMU#raspberry-pi-5-the-sd-card)
+
 ## v2.0.9
 
 The iPhone/iPad and Android apps. The PC program and RetroArch are the same as 2.0.8.

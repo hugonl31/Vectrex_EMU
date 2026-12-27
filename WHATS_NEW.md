@@ -4,6 +4,11 @@ The short list the emulator shows when a new version is out (the update message)
 newest on top, each line short enough for that small window (at most about 70 characters). Every new version adds
 its lines here before it is pushed. RELEASE_NOTES.md has the whole story.
 
+## v2.1.0
+- No more blue patches where lines cross or run close together
+- Each line keeps its white core, also next to a brighter one
+- Online play: works with 2.0.8 and 2.0.9 too
+
 ## v2.0.9
 - Apps, games list: each folder you make in roms is a tab
 - Apps, games list: tab names are whole on narrow phones

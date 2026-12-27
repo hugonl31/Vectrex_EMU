@@ -3,6 +3,18 @@
 The newest version is at the top. `VERSION` holds the version every push to GitHub publishes: the
 build workflow replaces that release (title = the version, marked Latest) with the new build.
 
+## v2.1.0
+
+All systems: the PC program, RetroArch and the apps.
+
+* **No more blue patches where lines cross or run close together.** Every line has a white core and a blue edge. Where a
+  faint line met a brighter one, the emulator took the faint line's core for the bright one's edge and coloured it blue.
+  You saw it on a large screen, for example in Veccy Road, Vectrexians, VecDoom and the web of Web Wars. Now each line's
+  colour comes from the line itself. The brightness, the width of the lines and the colour of a single line are as
+  before. The speed is the same.
+* The 3D Imager's colours are unchanged.
+* Online play works with 2.0.8 and 2.0.9.
+
 ## v2.0.9
 
 The iPhone/iPad and Android apps. The PC program and RetroArch are the same as 2.0.8.

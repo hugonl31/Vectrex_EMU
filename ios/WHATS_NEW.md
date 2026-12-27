@@ -3,6 +3,11 @@
 Only what concerns the iPhone and iPad app (tools/asc_submit.py takes the section of the version submitted; WHATS_NEW.md
 is the PC program's update message).
 
+## v2.1.0
+- No more blue patches where lines cross or run close together
+- Each line keeps its white core, also next to a brighter one
+- Online play: works with 2.0.8 and 2.0.9 too
+
 ## v2.0.9
 - Games list: each folder you make in the roms folder is a tab with its name
 - Games list: the names of the tabs are no longer cut off

@@ -11,7 +11,7 @@ At the first start `vxgrow` makes VECTREX as large as the card (no restart; trie
 The screen: its own size at the rate nearest 60 (over 1920 x 1200: its largest up to that); the picture at most 800 lines, larger screens get it enlarged.
 `vxrw` in cmdline.txt: the system written to as usual. No account can log in, except over SFTP while that is switched on (the games drive only).
 
-Not tested yet (2026-12-26): a start from a card, a real screen, real sound, controllers, the power button.
+Tried on a Pi 5 from a card (2026-12-26): the start, an HDMI screen, a USB controller, the setup menu. Not tried yet: joining a real Wi-Fi network, a DSI screen, the power button.
 
 ## Since 2026-12-26
 

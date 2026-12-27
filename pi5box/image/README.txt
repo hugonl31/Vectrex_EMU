@@ -56,4 +56,9 @@ GOOD TO KNOW
   The first UVMC2 or PiTrex game takes longer to start: its SD card is made once from the folder.
   The games list's "PiTrex: get it" works once the box has a network; or copy the files into pitrex yourself.
 
+LICENCES AND SOURCE
+  Vectrex_EMU is free software (GPL): its source, also of this card, is on the page below, branch rpi5, folder pi5box.
+  The system is Raspberry Pi OS Lite made smaller, its packages unchanged: each one's licence is on the card's system
+  part in /usr/share/doc, with a list of the versions; their source: deb.debian.org and archive.raspberrypi.com.
+
 https://github.com/hugonl31/Vectrex_EMU

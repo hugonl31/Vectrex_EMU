@@ -54,6 +54,11 @@ setup() {
 	install -m 755 "$F/vxoverlay" "$R/etc/initramfs-tools/scripts/init-bottom/vxoverlay"; grep -qx overlay "$R/etc/initramfs-tools/modules" || echo overlay >> "$R/etc/initramfs-tools/modules"
 	mkdir -p "$R/etc/systemd/journald.conf.d" "$R/etc/systemd/system.conf.d"; printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=16M\n' > "$R/etc/systemd/journald.conf.d/vectrex.conf"
 	printf '[Manager]\nRuntimeWatchdogSec=15\nRebootWatchdogSec=30\nDefaultTimeoutStopSec=5s\n' > "$R/etc/systemd/system.conf.d/vectrex.conf"   # (the Pi's own watchdog: a system that stands still starts again)
+	# the licence text of every package that is in it (trim takes /usr/share/doc away): from the official system, else this Pi's; a list with the versions
+	local D="$R/usr/share/doc" LB p v miss=""; rm -rf "$D"; mkdir -p "$D" "$W/m2"; LB=$(losetup -rPf --show "$W/base.img"); mount -o ro,noload "${LB}p2" "$W/m2"
+	in_root dpkg-query -W -f '${Package} ${Version} ${source:Package} ${source:Version}\n' > "$D/packages.txt"
+	while read -r p v _; do mkdir -p "$D/$p"; cp -L "$W/m2/usr/share/doc/$p/copyright" "$D/$p/" 2>/dev/null || cp -L "/usr/share/doc/$p/copyright" "$D/$p/" 2>/dev/null || miss="$miss $p"; done < "$D/packages.txt"
+	umount "$W/m2"; losetup -d "$LB"; rmdir "$W/m2"; echo "licence texts: $(ls "$D"/*/copyright | wc -l) of $(wc -l < "$D/packages.txt") packages; without:$miss"
 	echo vectrex > "$R/etc/hostname"; sed -i 's/127.0.1.1.*/127.0.1.1\tvectrex/' "$R/etc/hosts"; : > "$R/etc/machine-id"; rm -f "$R"/etc/ssh/ssh_host_*
 	printf 'proc /proc proc defaults 0 0\nLABEL=VECTREX /games vfat ro,nofail,x-systemd.device-timeout=5s,uid=vectrex,gid=vectrex,umask=022,utf8,quiet 0 0\nLABEL=vxsaves /saves ext4 rw,noatime,nofail,commit=1,errors=continue,x-systemd.device-timeout=5s 0 2\n' > "$R/etc/fstab"
 	in_root update-initramfs -c -k "$(ls "$R/lib/modules" | grep 2712 | tail -1)"
